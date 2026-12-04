@@ -1,0 +1,279 @@
+package com.hanul.autoclick
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.res.ColorStateList
+import android.graphics.Point
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** 디자인 시안 C(웜 소프트)의 색. */
+object Palette {
+    val BG = 0xFFF5F2EC.toInt()
+    val CARD = 0xFFFFFFFF.toInt()
+    val TEXT = 0xFF24211D.toInt()
+    val TEXT2 = 0xFF6B655C.toInt()
+    val SOFT = 0xFFEAE5DC.toInt()
+    val LINE = 0xFFE4DED3.toInt()
+    val DARK = 0xFF24211D.toInt()
+    val ON_DARK = 0xFFF5F2EC.toInt()
+    val ACCENT = 0xFFC8461F.toInt()
+    val ACCENT_SOFT = 0xFFFBE3D9.toInt()
+    val LONG = 0xFF2F6B4F.toInt()
+    val SWIPE = 0xFF4B4FC9.toInt()
+    val TINTS = intArrayOf(0xFFFBE3D9.toInt(), 0xFFE3ECE4.toInt(), 0xFFE4E5F7.toInt(), 0xFFF4ECD3.toInt())
+
+    fun forType(type: StepType) = when (type) {
+        StepType.TAP -> ACCENT
+        StepType.LONG -> LONG
+        StepType.SWIPE -> SWIPE
+    }
+}
+
+class Prefs private constructor(private val p: SharedPreferences) {
+    var lastScenarioId: String?
+        get() = p.getString("last_id", null)
+        set(v) = p.edit().putString("last_id", v).apply()
+
+    var defaultDelayMs: Long
+        get() = p.getLong("default_delay", 500)
+        set(v) = p.edit().putLong("default_delay", v).apply()
+
+    var controllerX: Int
+        get() = p.getInt("ctrl_x", Int.MIN_VALUE)
+        set(v) = p.edit().putInt("ctrl_x", v).apply()
+
+    var controllerY: Int
+        get() = p.getInt("ctrl_y", Int.MIN_VALUE)
+        set(v) = p.edit().putInt("ctrl_y", v).apply()
+
+    var askedNotification: Boolean
+        get() = p.getBoolean("asked_notif", false)
+        set(v) = p.edit().putBoolean("asked_notif", v).apply()
+
+    companion object {
+        fun of(context: Context) =
+            Prefs(context.applicationContext.getSharedPreferences("prefs", Context.MODE_PRIVATE))
+    }
+}
+
+object Screen {
+    /** 화면 전체 크기(px, 상태바·내비게이션 바 포함). */
+    fun size(context: Context): Point {
+        val wm = context.getSystemService(WindowManager::class.java)
+        return if (Build.VERSION.SDK_INT >= 30) {
+            val b = wm.maximumWindowMetrics.bounds
+            Point(b.width(), b.height())
+        } else {
+            val p = Point()
+            @Suppress("DEPRECATION") wm.defaultDisplay.getRealSize(p)
+            p
+        }
+    }
+}
+
+const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+fun Context.dp(v: Float): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+fun Context.dp(v: Int): Int = dp(v.toFloat())
+
+val BOLD: Typeface = Typeface.create(Typeface.DEFAULT, 700, false)
+val HEAVY: Typeface = Typeface.create(Typeface.DEFAULT, 800, false)
+val MEDIUM: Typeface = Typeface.create(Typeface.DEFAULT, 500, false)
+
+fun roundRect(color: Int, radius: Float, strokeWidth: Int = 0, strokeColor: Int = 0) = GradientDrawable().apply {
+    setColor(color)
+    cornerRadius = radius
+    if (strokeWidth > 0) setStroke(strokeWidth, strokeColor)
+}
+
+fun oval(color: Int, strokeWidth: Int = 0, strokeColor: Int = 0) = GradientDrawable().apply {
+    shape = GradientDrawable.OVAL
+    setColor(color)
+    if (strokeWidth > 0) setStroke(strokeWidth, strokeColor)
+}
+
+fun pressable(content: Drawable, onDark: Boolean = false): Drawable =
+    RippleDrawable(ColorStateList.valueOf(if (onDark) 0x33FFFFFF else 0x1A000000), content, null)
+
+fun Context.label(text: CharSequence, sizeSp: Float, color: Int = Palette.TEXT, face: Typeface = Typeface.DEFAULT) =
+    TextView(this).apply {
+        this.text = text
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        setTextColor(color)
+        typeface = face
+        includeFontPadding = true
+    }
+
+fun Context.icon(res: Int, tint: Int, sizeDp: Int = 24) = ImageView(this).apply {
+    setImageResource(res)
+    imageTintList = ColorStateList.valueOf(tint)
+    layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+}
+
+/** 원형 아이콘 버튼 (44dp). */
+fun Context.circleButton(res: Int, description: String, bg: Int, tint: Int, onClick: () -> Unit) = ImageView(this).apply {
+    setImageResource(res)
+    imageTintList = ColorStateList.valueOf(tint)
+    background = pressable(oval(bg), onDark = bg == Palette.DARK)
+    val pad = dp(12)
+    setPadding(pad, pad, pad, pad)
+    contentDescription = description
+    setOnClickListener { onClick() }
+    layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+}
+
+fun Context.vbox(gap: Int = 0) = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    if (gap > 0) {
+        showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+        dividerDrawable = GradientDrawable().apply { setSize(0, dp(gap)); setColor(0) }
+    }
+}
+
+fun Context.hbox(gap: Int = 0) = LinearLayout(this).apply {
+    orientation = LinearLayout.HORIZONTAL
+    gravity = Gravity.CENTER_VERTICAL
+    if (gap > 0) {
+        showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+        dividerDrawable = GradientDrawable().apply { setSize(dp(gap), 0); setColor(0) }
+    }
+}
+
+fun lp(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
+
+/** 흰 카드. */
+fun Context.card(radiusDp: Int = 22, padDp: Int = 18) = vbox().apply {
+    background = roundRect(Palette.CARD, dp(radiusDp).toFloat())
+    setPadding(dp(padDp), dp(padDp), dp(padDp), dp(padDp))
+}
+
+/** 버튼처럼 쓰는 텍스트 (둥근 알약). */
+fun Context.pillButton(text: String, bg: Int, fg: Int, iconRes: Int = 0, heightDp: Int = 52, onClick: () -> Unit) =
+    hbox(8).apply {
+        gravity = Gravity.CENTER
+        background = pressable(roundRect(bg, dp(heightDp / 2).toFloat()), onDark = bg != Palette.CARD && bg != Palette.SOFT)
+        isClickable = true
+        isFocusable = true
+        contentDescription = text
+        if (iconRes != 0) addView(icon(iconRes, fg, 18))
+        addView(label(text, 16f, fg, BOLD))
+        setOnClickListener { onClick() }
+        layoutParams = lp(MATCH, dp(heightDp))
+    }
+
+fun Context.numberField(value: Long, hint: String = "") = EditText(this).apply {
+    setText(value.toString())
+    this.hint = hint
+    inputType = InputType.TYPE_CLASS_NUMBER
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+    setTextColor(Palette.TEXT)
+    typeface = BOLD
+    background = roundRect(Palette.BG, dp(14).toFloat())
+    setPadding(dp(14), dp(10), dp(14), dp(10))
+    minHeight = dp(48)
+    setSingleLine()
+    selectAllOnFocus = true
+}
+
+fun EditText.longValue(default: Long, min: Long = 0, max: Long = Long.MAX_VALUE): Long =
+    (text.toString().trim().toLongOrNull() ?: default).coerceIn(min, max)
+
+fun EditText.onChange(block: (String) -> Unit) = addTextChangedListener(object : TextWatcher {
+    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+    override fun afterTextChanged(s: Editable?) = block(s?.toString() ?: "")
+})
+
+/**
+ * 알약 모양 선택 버튼 묶음. 고른 칸은 흰 바탕 + 굵은 글씨.
+ * 반환값의 select(i)로 바꾸면 onSelect가 불린다.
+ */
+class Segment(context: Context, labels: List<String>, selected: Int, private val onSelect: (Int) -> Unit) {
+    val view = context.hbox().apply {
+        background = roundRect(Palette.SOFT, context.dp(24).toFloat())
+        setPadding(context.dp(4), context.dp(4), context.dp(4), context.dp(4))
+        layoutParams = lp(MATCH, context.dp(48))
+    }
+    private val items = labels.mapIndexed { i, text ->
+        context.label(text, 14f, Palette.TEXT2, MEDIUM).apply {
+            gravity = Gravity.CENTER
+            isClickable = true
+            setOnClickListener { select(i) }
+            view.addView(this, lp(0, MATCH, 1f))
+        }
+    }
+    var index = selected
+        private set
+
+    init { paint() }
+
+    fun select(i: Int) {
+        if (i == index) return
+        index = i
+        paint()
+        onSelect(i)
+    }
+
+    private fun paint() {
+        items.forEachIndexed { i, t ->
+            val on = i == index
+            t.background = if (on) roundRect(Palette.CARD, t.context.dp(20).toFloat()) else null
+            t.setTextColor(if (on) Palette.TEXT else Palette.TEXT2)
+            t.typeface = if (on) BOLD else MEDIUM
+        }
+    }
+}
+
+/** 시스템 바 영역만큼 안쪽 여백을 더한다 (화면 끝까지 그리는 레이아웃용). */
+fun Activity.applyInsets(view: View, top: Boolean = true, bottom: Boolean = true) {
+    if (Build.VERSION.SDK_INT >= 30) {
+        window.setDecorFitsSystemWindows(false)
+    } else {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+    }
+    val base = intArrayOf(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
+    view.setOnApplyWindowInsetsListener { v, insets ->
+        val b: IntArray = if (Build.VERSION.SDK_INT >= 30) {
+            val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+            intArrayOf(i.left, i.top, i.right, i.bottom)
+        } else {
+            @Suppress("DEPRECATION")
+            intArrayOf(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+        }
+        v.setPadding(base[0] + b[0], base[1] + if (top) b[1] else 0, base[2] + b[2], base[3] + if (bottom) b[3] else 0)
+        insets
+    }
+    view.requestApplyInsets()
+}
+
+fun AlertDialog.tint(): AlertDialog {
+    getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(Palette.ACCENT)
+    getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(Palette.TEXT2)
+    getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(Palette.TEXT2)
+    return this
+}
+
+fun AlertDialog.Builder.showTinted(): AlertDialog = show().tint()

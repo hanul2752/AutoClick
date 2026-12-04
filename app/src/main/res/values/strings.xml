@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">자동클릭</string>
+    <string name="a11y_description">화면의 정한 위치를 대신 눌러 줍니다. 탭, 길게 누르기, 스와이프 동작을 보내는 데만 쓰며 화면 내용은 읽지 않습니다.</string>
+</resources>
