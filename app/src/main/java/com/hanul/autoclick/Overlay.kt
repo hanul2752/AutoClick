@@ -32,6 +32,12 @@ import kotlin.math.sin
 @SuppressLint("ClickableViewAccessibility")
 class Overlay(private val service: ClickService, val scenario: Scenario) {
 
+    companion object {
+        /** 타깃 원 투명도 (편집 중 / 실행 중). */
+        const val MARKER_ALPHA = 0.6f
+        const val MARKER_ALPHA_RUNNING = 0.35f
+    }
+
     private val ctx: Context = ContextThemeWrapper(service, R.style.Theme_AutoClick)
     private val wm = service.getSystemService(WindowManager::class.java)
     private val prefs = Prefs.of(service)
@@ -345,7 +351,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         markers.forEach { m ->
             m.params.flags = if (value) m.params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             else m.params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            m.view.alpha = if (value) 0.45f else 1f
+            m.view.alpha = if (value) MARKER_ALPHA_RUNNING else MARKER_ALPHA
             update(m.view, m.params)
         }
         lines.alpha = if (value) 0.45f else 1f
@@ -385,10 +391,23 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
     private fun addMarker(index: Int, isEnd: Boolean, cx: Int, cy: Int) {
         val type = scenario.steps[index].type
         val color = Palette.forType(type)
-        val view = ctx.label(if (isEnd) "" else (index + 1).toString(), 15f * prefs.markerDp / 44f, Palette.CARD, HEAVY).apply {
+        // 1개 포인트 모드는 숫자 대신 가운데 점을 찍는다 (누르는 정확한 자리).
+        val text = if (isEnd || scenario.single) "" else (index + 1).toString()
+        val view = ctx.label(text, 15f * prefs.markerDp / 44f, Palette.CARD, HEAVY).apply {
             gravity = Gravity.CENTER
-            background = if (isEnd) oval(0x33FFFFFF, ctx.dp(3), color) else oval(color, ctx.dp(3), Palette.CARD)
-            elevation = ctx.dp(4).toFloat()
+            background = when {
+                isEnd -> oval(0x33FFFFFF, ctx.dp(3), color)
+                scenario.single -> {
+                    val dot = (markerSize * 0.22f).toInt().coerceAtLeast(ctx.dp(6))
+                    val inset = (markerSize - dot) / 2
+                    android.graphics.drawable.LayerDrawable(arrayOf(oval(color, ctx.dp(3), Palette.CARD), oval(Palette.CARD))).apply {
+                        setLayerInset(1, inset, inset, inset, inset)
+                    }
+                }
+                else -> oval(color, ctx.dp(3), Palette.CARD)
+            }
+            // 반투명: 아래 화면이 비쳐 보이게 한다.
+            alpha = MARKER_ALPHA
             contentDescription = if (isEnd) "${index + 1}번 스와이프 끝" else "${index + 1}번 ${type.label}"
         }
         val m = Marker(index, isEnd, view)

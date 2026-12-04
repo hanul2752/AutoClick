@@ -210,6 +210,7 @@ class SettingsActivity : Activity() {
         val m = dp(markerDp)
         previewMarker.layoutParams = (previewMarker.layoutParams as FrameLayout.LayoutParams).apply { width = m; height = m }
         previewMarker.background = oval(Palette.ACCENT, dp(3), Palette.CARD)
+        previewMarker.alpha = Overlay.MARKER_ALPHA
         previewMarker.textSize = 15f * markerDp / 44f
         val s = scale / 100f
         val b = dp(36 * s)
