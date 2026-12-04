@@ -180,7 +180,7 @@ class Prefs private constructor(private val p: SharedPreferences) {
 
         const val MARKER_MIN = 28
         const val MARKER_MAX = 72
-        const val SCALE_MIN = 70
+        const val SCALE_MIN = 40
         const val SCALE_MAX = 140
 
         fun of(context: Context) =
