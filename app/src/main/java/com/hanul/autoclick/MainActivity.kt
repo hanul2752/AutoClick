@@ -41,12 +41,15 @@ class MainActivity : Activity() {
         super.onResume()
         ClickService.addListener(listener)
         Store.addListener(listener)
+        Updater.addListener(listener)
+        Updater.autoCheck(this)
         render()
     }
 
     override fun onPause() {
         ClickService.removeListener(listener)
         Store.removeListener(listener)
+        Updater.removeListener(listener)
         super.onPause()
     }
 
@@ -63,6 +66,7 @@ class MainActivity : Activity() {
     private fun render() {
         content.removeAllViews()
         content.addView(header())
+        (Updater.state as? Updater.State.Ready)?.let { content.addView(updateCard(it.release.version)) }
         if (ClickService.instance == null) content.addView(serviceCard())
         val list = Store.all(this)
         val hero = Store.get(this, Prefs.of(this).lastScenarioId) ?: list.firstOrNull()
@@ -84,6 +88,18 @@ class MainActivity : Activity() {
         addView(circleButton(R.drawable.ic_more, "설정", Palette.SOFT, Palette.TEXT) {
             startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
         })
+    }
+
+    /** 새 버전을 받아 뒀을 때만 보이는 카드. */
+    private fun updateCard(version: String) = hbox(12).apply {
+        background = roundRect(Palette.CARD, dp(22).toFloat())
+        setPadding(dp(18), dp(14), dp(14), dp(14))
+        val texts = vbox(2)
+        texts.addView(label("새 버전 $version", 16f, Palette.TEXT, BOLD))
+        texts.addView(label("받아 뒀어요. 눌러서 설치하세요.", 13f, Palette.TEXT2))
+        addView(texts, lp(0, WRAP, 1f))
+        addView(pillButton("설치", Palette.ACCENT, Palette.CARD, heightDp = 44) { Updater.install(this@MainActivity) }
+            .apply { setPadding(dp(20), 0, dp(20), 0) }, lp(WRAP, dp(44)))
     }
 
     private fun serviceCard() = card(22, 18).apply {

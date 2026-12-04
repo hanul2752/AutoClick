@@ -73,6 +73,8 @@ class SettingsActivity : Activity() {
         content.addView(sizeCard())
         content.addView(section("백업", "시나리오를 파일로 내보내거나, 내보낸 파일을 가져와요."))
         content.addView(backupCard())
+        content.addView(section("업데이트", "GitHub에 새 버전이 올라오면 미리 받아 두고 설치를 물어봐요."))
+        content.addView(updateCard())
         content.addView(section("권한과 도움말", null))
         content.addView(linksCard())
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
@@ -82,7 +84,19 @@ class SettingsActivity : Activity() {
         }, lp(MATCH, WRAP))
     }
 
+    private val updateListener: () -> Unit = { paintUpdate() }
+    private lateinit var updateStatus: TextView
+    private lateinit var updateButton: LinearLayout
+    private lateinit var autoSwitch: android.widget.Switch
+
+    override fun onResume() {
+        super.onResume()
+        Updater.addListener(updateListener)
+        paintUpdate()
+    }
+
     override fun onPause() {
+        Updater.removeListener(updateListener)
         super.onPause()
         prefs.defaultDelayMs = delayField.valueMs(500, 0, 3_600_000)
         prefs.tapMs = tapField.valueMs(40, 1, 59_000)
@@ -213,6 +227,60 @@ class SettingsActivity : Activity() {
             })
         }
         previewPill.requestLayout()
+    }
+
+    private fun updateCard() = card().apply {
+        autoSwitch = android.widget.Switch(context).apply {
+            text = "자동 업데이트"
+            textSize = 16f
+            setTextColor(Palette.TEXT)
+            typeface = BOLD
+            minHeight = dp(48)
+            isChecked = Updater.isAutoEnabled(context)
+            thumbTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Palette.ACCENT, Palette.CARD),
+            )
+            trackTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(0x66C8461F, Palette.LINE),
+            )
+            setOnCheckedChangeListener { _, on -> Updater.setAutoEnabled(context, on) }
+        }
+        addView(autoSwitch, lp(MATCH, WRAP))
+        updateStatus = label("", 14f, Palette.TEXT2).apply { setPadding(0, dp(4), 0, dp(14)) }
+        addView(updateStatus, lp(MATCH, WRAP))
+        updateButton = pillButton("업데이트 확인", Palette.ACCENT, Palette.CARD, heightDp = 48) { onUpdateButton() }
+        addView(updateButton, lp(MATCH, dp(48)))
+    }
+
+    private fun onUpdateButton() {
+        when (val s = Updater.state) {
+            is Updater.State.Idle, is Updater.State.UpToDate -> Updater.check(this, download = true)
+            is Updater.State.Available -> Updater.download(this)
+            is Updater.State.Ready -> Updater.install(this)
+            is Updater.State.Failed -> if (s.release != null) Updater.download(this) else Updater.check(this, download = true)
+            else -> Unit
+        }
+    }
+
+    private fun paintUpdate() {
+        if (!::updateStatus.isInitialized) return
+        val current = Updater.currentVersion(this)
+        val (status, button) = when (val s = Updater.state) {
+            is Updater.State.Idle -> "지금 버전 $current" to "업데이트 확인"
+            is Updater.State.Checking -> "확인하는 중…" to null
+            is Updater.State.UpToDate -> "최신 버전이에요 ($current)" to "다시 확인"
+            is Updater.State.Available -> "새 버전 ${s.release.version}이 있어요" to "받기"
+            is Updater.State.Downloading -> "새 버전 ${s.release.version} 받는 중 ${s.progress}%" to null
+            is Updater.State.Ready -> "새 버전 ${s.release.version}을 받아 뒀어요" to "설치하기"
+            is Updater.State.Installing -> "설치하는 중…" to null
+            is Updater.State.Failed -> s.message to "다시 시도"
+        }
+        updateStatus.text = status
+        updateButton.isEnabled = button != null
+        updateButton.alpha = if (button != null) 1f else 0.5f
+        ((updateButton.getChildAt(updateButton.childCount - 1)) as? TextView)?.text = button ?: "잠시만요"
     }
 
     private fun backupCard() = card().apply {

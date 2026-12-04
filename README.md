@@ -12,6 +12,7 @@
 - 시나리오 저장·복제·이름 바꾸기·삭제, 목록에서 ▶ 바로 실행, 내보내기·가져오기(JSON)
 - 설정: 새 시나리오 기본값, 타깃 원·컨트롤러 크기, 사용 방법
 - 빠른 설정 타일, 알림(시작/정지, 닫기)
+- 자동 업데이트: GitHub Releases에서 새 버전을 받아 두고 설치를 물어봄 (설정 › 업데이트)
 
 ## 처음 설정
 1. APK 설치 후 앱을 엽니다.
@@ -21,5 +22,13 @@
 
 ## 빌드
 - Android SDK 35, JDK 17
-- `./gradlew assembleRelease` (저장소의 `signing/autoclick.jks`로 서명, 개인용)
+- `./gradlew assembleRelease` (서명 키가 없으면 서명 없는 APK)
 - 기본 브랜치에 push하면 GitHub Actions가 APK를 빌드하고, 새 버전이면 Release를 만듭니다.
+
+## 서명 키 시크릿
+릴리스 APK는 GitHub Actions 시크릿의 키로 서명합니다 (키 파일은 저장소에 두지 않음).
+저장소 Settings › Secrets and variables › Actions에 다음 4개가 있어야 릴리스가 만들어집니다.
+- `AUTOCLICK_KEYSTORE_BASE64`: 키 파일(.jks)을 base64로 바꾼 글자
+- `AUTOCLICK_KEYSTORE_PASSWORD`, `AUTOCLICK_KEY_ALIAS`, `AUTOCLICK_KEY_PASSWORD`
+
+같은 키로 서명해야 자동 업데이트(덮어 설치)가 됩니다. 키를 잃어버리면 앱을 지우고 다시 설치해야 합니다.

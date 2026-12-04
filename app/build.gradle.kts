@@ -11,27 +11,27 @@ android {
         applicationId = "com.hanul.autoclick"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0" // 형식: 주.부.수
+        versionCode = 4
+        versionName = "1.3.0" // 형식: 주.부.수
     }
 
-    // 개인용 앱: 저장소에 있는 고정 키로 서명한다. 어디서 빌드해도 같은 키라 덮어 설치가 된다.
+    // 릴리스 서명: 환경 변수로 키를 받는다 (GitHub Actions 시크릿). 키 파일은 저장소에 두지 않는다.
+    val keystorePath = System.getenv("AUTOCLICK_KEYSTORE")
     signingConfigs {
-        create("fixed") {
-            storeFile = rootProject.file("signing/autoclick.jks")
-            storePassword = "autoclick"
-            keyAlias = "autoclick"
-            keyPassword = "autoclick"
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("AUTOCLICK_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("AUTOCLICK_KEY_ALIAS")
+                keyPassword = System.getenv("AUTOCLICK_KEY_PASSWORD")
+            }
         }
     }
 
     buildTypes {
-        debug {
-            signingConfig = signingConfigs.getByName("fixed")
-        }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("fixed")
+            if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
