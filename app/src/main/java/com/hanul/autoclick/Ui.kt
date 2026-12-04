@@ -192,7 +192,7 @@ fun Context.numberField(value: Long, hint: String = "") = EditText(this).apply {
     setPadding(dp(14), dp(10), dp(14), dp(10))
     minHeight = dp(48)
     setSingleLine()
-    selectAllOnFocus = true
+    setSelectAllOnFocus(true)
 }
 
 fun EditText.longValue(default: Long, min: Long = 0, max: Long = Long.MAX_VALUE): Long =
