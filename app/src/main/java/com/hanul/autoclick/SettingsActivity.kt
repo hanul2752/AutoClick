@@ -41,6 +41,8 @@ class SettingsActivity : Activity() {
     private var vertical = false
     private var markerT = 45
     private var ctrlT = 0
+    private var markerColor = 0
+    private var menuColor = 0
     private var uiChanged = false
 
     private lateinit var previewMarker: TextView
@@ -55,6 +57,8 @@ class SettingsActivity : Activity() {
         vertical = prefs.controllerVertical
         markerT = prefs.markerTransparency
         ctrlT = prefs.controllerTransparency
+        markerColor = prefs.markerColor
+        menuColor = prefs.menuColor
 
         val root = vbox()
         val content = vbox(16).apply { setPadding(dp(20), dp(8), dp(20), dp(32)) }
@@ -115,6 +119,8 @@ class SettingsActivity : Activity() {
             prefs.controllerVertical = vertical
             prefs.markerTransparency = markerT
             prefs.controllerTransparency = ctrlT
+            prefs.markerColor = markerColor
+            prefs.menuColor = menuColor
             uiChanged = false
             ClickService.instance?.reloadOverlay()
         }
@@ -200,6 +206,18 @@ class SettingsActivity : Activity() {
         addView(label("100%로 해도 흐릿하게 보이도록 남겨 둬요. 플로팅 메뉴의 설정 버튼에서도 바꿀 수 있어요.", 12f, Palette.TEXT2).apply {
             setPadding(0, dp(4), 0, 0)
         })
+        addView(fieldLabel("타깃 원 색"))
+        addView(Segment(context, Palette.COLOR_NAMES, markerColor) { i ->
+            markerColor = i
+            uiChanged = true
+            paintPreview()
+        }.view)
+        addView(fieldLabel("컨트롤러 색"))
+        addView(Segment(context, Palette.COLOR_NAMES, menuColor) { i ->
+            menuColor = i
+            uiChanged = true
+            paintPreview()
+        }.view)
         addView(fieldLabel("컨트롤러 방향"))
         addView(Segment(context, listOf("가로", "세로"), if (vertical) 1 else 0) { i ->
             vertical = i == 1
@@ -230,7 +248,7 @@ class SettingsActivity : Activity() {
     private fun paintPreview() {
         val m = dp(markerDp)
         previewMarker.layoutParams = (previewMarker.layoutParams as FrameLayout.LayoutParams).apply { width = m; height = m }
-        previewMarker.background = oval(Palette.ACCENT, dp(3), Palette.CARD)
+        previewMarker.background = oval(Palette.marker(markerColor, StepType.TAP), dp(3), Palette.CARD)
         previewMarker.alpha = Prefs.alphaFor(markerT)
         previewPill.alpha = Prefs.alphaFor(ctrlT)
         previewMarker.textSize = 15f * markerDp / 44f
@@ -238,12 +256,12 @@ class SettingsActivity : Activity() {
         val b = dp(36 * s)
         previewPill.removeAllViews()
         previewPill.orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        previewPill.background = roundRect(Palette.DARK, dp(30 * s).toFloat())
+        previewPill.background = roundRect(Palette.menu(menuColor), dp(30 * s).toFloat())
         val pad = dp(5 * s)
         previewPill.setPadding(pad, pad, pad, pad)
         listOf(R.drawable.ic_play, R.drawable.ic_save, R.drawable.ic_settings, R.drawable.ic_close).forEachIndexed { i, res ->
-            previewPill.addView(icon(res, if (i == 0) Palette.CARD else Palette.ON_DARK).apply {
-                if (i == 0) background = oval(Palette.ACCENT)
+            previewPill.addView(icon(res, if (i == 0) Palette.menuPlayIcon(menuColor) else Palette.ON_DARK).apply {
+                if (i == 0) background = oval(Palette.menuPlayBg(menuColor))
                 val p = dp(9 * s)
                 setPadding(p, p, p, p)
                 layoutParams = lp(b, b)

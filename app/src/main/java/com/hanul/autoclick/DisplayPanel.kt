@@ -102,6 +102,18 @@ class DisplayPanel(private val service: ClickService) {
             prefs.controllerTransparency = it
             service.applyAlpha()
         }, lp(MATCH, WRAP))
+        content.addView(caption("타깃 원 색"))
+        content.addView(View(c), lp(1, c.dp(6)))
+        content.addView(Segment(c, Palette.COLOR_NAMES, prefs.markerColor) { i ->
+            prefs.markerColor = i
+            scheduleReload()
+        }.view)
+        content.addView(caption("메뉴 색"))
+        content.addView(View(c), lp(1, c.dp(6)))
+        content.addView(Segment(c, Palette.COLOR_NAMES, prefs.menuColor) { i ->
+            prefs.menuColor = i
+            scheduleReload()
+        }.view)
         content.addView(caption("메뉴 방향"))
         content.addView(View(c), lp(1, c.dp(6)))
         content.addView(Segment(c, listOf("가로", "세로"), if (prefs.controllerVertical) 1 else 0) { i ->

@@ -106,7 +106,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
     }
 
     private fun buildController() {
-        pill.background = roundRect(Palette.DARK, sdp(30).toFloat())
+        pill.background = roundRect(Palette.menu(prefs.menuColor), sdp(30).toFloat())
         if (vertical) pill.setPadding(sdp(6), sdp(4), sdp(6), sdp(6)) else pill.setPadding(sdp(4), sdp(6), sdp(6), sdp(6))
         pill.elevation = ctx.dp(10).toFloat()
 
@@ -121,8 +121,8 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
 
         playButton = ImageView(ctx).apply {
             setImageResource(R.drawable.ic_play)
-            imageTintList = android.content.res.ColorStateList.valueOf(Palette.CARD)
-            background = pressable(oval(Palette.ACCENT), onDark = true)
+            imageTintList = android.content.res.ColorStateList.valueOf(Palette.menuPlayIcon(prefs.menuColor))
+            background = pressable(oval(Palette.menuPlayBg(prefs.menuColor)), onDark = true)
             val pad = sdp(15)
             setPadding(pad, pad, pad, pad)
             contentDescription = "시작"
@@ -150,7 +150,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         pill.addView(pillIcon(R.drawable.ic_close, "닫기") { service.closeController() })
 
         // + 를 누르면 나오는 종류 선택
-        addMenu.background = roundRect(Palette.DARK, sdp(24).toFloat())
+        addMenu.background = roundRect(Palette.menu(prefs.menuColor), sdp(24).toFloat())
         addMenu.setPadding(sdp(6), sdp(6), sdp(6), sdp(6))
         addMenu.elevation = ctx.dp(10).toFloat()
         addMenu.visibility = View.GONE
@@ -172,7 +172,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
 
         // 접은 모양: 어두운 원 + 손 아이콘. 실행 중이면 테두리가 주황색.
         val size = sdp(56)
-        bubble.background = oval(Palette.DARK)
+        bubble.background = oval(Palette.menu(prefs.menuColor))
         bubble.elevation = ctx.dp(10).toFloat()
         bubble.contentDescription = "메뉴 펼치기"
         bubbleRing = oval(0x00000000, ctx.dp(3), 0x00000000)
@@ -425,7 +425,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         if (value) setCollapsed(true)
         playButton.setImageResource(if (value) R.drawable.ic_stop else R.drawable.ic_play)
         playButton.contentDescription = if (value) "정지" else "시작"
-        bubbleRing.setStroke(ctx.dp(3), if (value) Palette.ACCENT else 0x00000000)
+        bubbleRing.setStroke(ctx.dp(3), if (value) Palette.menuRunningRing(prefs.menuColor) else 0x00000000)
         addMenu.visibility = View.GONE
         for (b in listOf(addButton, removeButton)) {
             b.isEnabled = !value
@@ -474,7 +474,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
 
     private fun addMarker(index: Int, isEnd: Boolean, cx: Int, cy: Int) {
         val type = scenario.steps[index].type
-        val color = Palette.forType(type)
+        val color = Palette.marker(prefs.markerColor, type)
         // 1개 포인트 모드는 숫자 대신 가운데 점을 찍는다 (누르는 정확한 자리).
         val text = if (isEnd || scenario.single) "" else (index + 1).toString()
         val view = ctx.label(text, 15f * prefs.markerDp / 44f, Palette.CARD, HEAVY).apply {
@@ -592,7 +592,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
             style = Paint.Style.STROKE
             strokeWidth = context.dp(4).toFloat()
             strokeCap = Paint.Cap.ROUND
-            color = Palette.SWIPE
+            color = Palette.swipeLine(prefs.markerColor)
         }
         private val loc = IntArray(2)
 

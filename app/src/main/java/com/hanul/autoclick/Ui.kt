@@ -41,6 +41,23 @@ object Palette {
     val SWIPE = 0xFF4B4FC9.toInt()
     val TINTS = intArrayOf(0xFFFBE3D9.toInt(), 0xFFE3ECE4.toInt(), 0xFFE4E5F7.toInt(), 0xFFF4ECD3.toInt())
 
+    /** 사용자가 고르는 색: 0 기본, 1 빨강, 2 파랑, 3 녹색. */
+    val COLOR_NAMES = listOf("기본", "빨강", "파랑", "녹색")
+    private val CHOICES = intArrayOf(0, 0xFFE5393B.toInt(), 0xFF2F6FED.toInt(), 0xFF1E9E5A.toInt())
+    private fun custom(choice: Int) = choice in 1..3
+
+    /** 타깃 원 색. 기본이면 종류별 색(탭 주황, 길게 녹색, 스와이프 남색). */
+    fun marker(choice: Int, type: StepType) = if (custom(choice)) CHOICES[choice] else forType(type)
+    /** 스와이프 화살표 색. */
+    fun swipeLine(choice: Int) = if (custom(choice)) CHOICES[choice] else SWIPE
+    /** 메뉴 바탕색. */
+    fun menu(choice: Int) = if (custom(choice)) CHOICES[choice] else DARK
+    /** 메뉴의 ▶ 버튼: 기본은 주황 바탕, 색을 고르면 흰 바탕에 그 색 아이콘. */
+    fun menuPlayBg(choice: Int) = if (custom(choice)) CARD else ACCENT
+    fun menuPlayIcon(choice: Int) = if (custom(choice)) CHOICES[choice] else CARD
+    /** 접은 원의 실행 중 테두리. */
+    fun menuRunningRing(choice: Int) = if (custom(choice)) CARD else ACCENT
+
     fun forType(type: StepType) = when (type) {
         StepType.TAP -> ACCENT
         StepType.LONG -> LONG
@@ -129,6 +146,16 @@ class Prefs private constructor(private val p: SharedPreferences) {
     var controllerTransparency: Int
         get() = p.getInt("ctrl_transp", 0).coerceIn(0, 100)
         set(v) = p.edit().putInt("ctrl_transp", v).apply()
+
+    /** 타깃 원 색 (Palette.COLOR_NAMES 순서). */
+    var markerColor: Int
+        get() = p.getInt("marker_color", 0).coerceIn(0, 3)
+        set(v) = p.edit().putInt("marker_color", v).apply()
+
+    /** 메뉴 색 (Palette.COLOR_NAMES 순서). */
+    var menuColor: Int
+        get() = p.getInt("menu_color", 0).coerceIn(0, 3)
+        set(v) = p.edit().putInt("menu_color", v).apply()
 
     var controllerVertical: Boolean
         get() = p.getBoolean("ctrl_vertical", false)
