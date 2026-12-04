@@ -7,7 +7,11 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.ContextThemeWrapper
+import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.widget.FrameLayout
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -39,22 +43,21 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
     /** 컨트롤러 크기 비율을 적용한 dp. */
     private fun sdp(v: Int) = ctx.dp(v * scale)
 
-    private val controller = if (vertical) ctx.hbox(8).apply { gravity = Gravity.TOP } else ctx.vbox(8)
+    /** 펼친 메뉴(알약 + 추가 메뉴). */
+    private val body = if (vertical) ctx.hbox(8).apply { gravity = Gravity.TOP } else ctx.vbox(8)
+    /** 접은 메뉴(작은 원). */
+    private val bubble = FrameLayout(ctx)
+    private lateinit var bubbleRing: GradientDrawable
+    /** 컨트롤러 창의 뿌리. 어디를 길게 눌러도 끌어서 옮길 수 있다. */
+    private val controller = DragFrame(ctx)
+    private var collapsed = prefs.controllerCollapsed
     private val pill = if (vertical) ctx.vbox(2).apply { gravity = Gravity.CENTER_HORIZONTAL } else ctx.hbox(2)
     private val addMenu = if (vertical) ctx.vbox(4) else ctx.hbox(4)
     private lateinit var playButton: ImageView
     private lateinit var addButton: ImageView
     private lateinit var removeButton: ImageView
-    private lateinit var countText: TextView
     private val controllerParams = params(WRAP, WRAP, touchable = true)
 
-    private val statusTicker = object : Runnable {
-        override fun run() {
-            if (!shown || !running) return
-            countText.text = service.statusText().ifEmpty { "0회" }
-            countText.postDelayed(this, 500)
-        }
-    }
 
     private val lines = LinesView(ctx)
     private val linesParams = params(MATCH, MATCH, touchable = false)
@@ -127,19 +130,6 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         }
         pill.addView(playButton)
 
-        // 실행 상태: 횟수 · 경과 시간 (· 남은 바퀴/시간)
-        countText = ctx.label("0회", 13f * scale, Palette.ON_DARK, BOLD).apply {
-            fontFeatureSettings = "tnum"
-            gravity = Gravity.CENTER
-            if (vertical) {
-                maxWidth = sdp(48)
-                setPadding(0, sdp(6), 0, sdp(6))
-            } else {
-                setPadding(sdp(10), 0, sdp(8), 0)
-            }
-            visibility = View.GONE
-        }
-        pill.addView(countText)
 
         addButton = pillIcon(R.drawable.ic_add_circle, "타깃 추가") {
             addMenu.visibility = if (addMenu.visibility == View.VISIBLE) View.GONE else View.VISIBLE
@@ -155,6 +145,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
             Toast.makeText(service, "저장했어요", Toast.LENGTH_SHORT).show()
         })
         pill.addView(pillIcon(R.drawable.ic_settings, "시나리오 설정") { service.openEditor() })
+        pill.addView(pillIcon(R.drawable.ic_minimize, "접기") { setCollapsed(true) })
         pill.addView(pillIcon(R.drawable.ic_close, "닫기") { service.closeController() })
 
         // + 를 누르면 나오는 종류 선택
@@ -175,8 +166,103 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
             })
         }
 
-        controller.addView(pill, lp(WRAP, WRAP))
-        controller.addView(addMenu, lp(WRAP, WRAP))
+        body.addView(pill, lp(WRAP, WRAP))
+        body.addView(addMenu, lp(WRAP, WRAP))
+
+        // 접은 모양: 어두운 원 + 손 아이콘. 실행 중이면 테두리가 주황색.
+        val size = sdp(56)
+        bubble.background = oval(Palette.DARK)
+        bubble.elevation = ctx.dp(10).toFloat()
+        bubble.contentDescription = "메뉴 펼치기"
+        bubbleRing = oval(0x00000000, ctx.dp(3), 0x00000000)
+        bubble.addView(View(ctx).apply { background = bubbleRing }, FrameLayout.LayoutParams(MATCH, MATCH))
+        bubble.addView(ctx.icon(R.drawable.ic_hand, Palette.ON_DARK, 24), FrameLayout.LayoutParams(sdp(24), sdp(24), Gravity.CENTER))
+        bubble.setOnClickListener { setCollapsed(false) }
+
+        controller.addView(body, FrameLayout.LayoutParams(WRAP, WRAP))
+        controller.addView(bubble, FrameLayout.LayoutParams(size, size))
+        applyCollapsed()
+    }
+
+    private fun setCollapsed(value: Boolean) {
+        if (collapsed == value) return
+        collapsed = value
+        prefs.controllerCollapsed = value
+        applyCollapsed()
+        controller.post { clampController() }
+    }
+
+    private fun applyCollapsed() {
+        body.visibility = if (collapsed) View.GONE else View.VISIBLE
+        bubble.visibility = if (collapsed) View.VISIBLE else View.GONE
+        if (collapsed) addMenu.visibility = View.GONE
+    }
+
+    /**
+     * 컨트롤러 뿌리. 손가락을 길게 누르고 있으면(버튼 위라도) 끌기 모드가 되어 옮길 수 있다.
+     * 끌기 모드가 되면 버튼의 누름은 취소되어 눌리지 않는다.
+     */
+    private inner class DragFrame(context: Context) : FrameLayout(context) {
+        private var downX = 0f
+        private var downY = 0f
+        private var startX = 0
+        private var startY = 0
+        private var pending = false
+        private var dragging = false
+        private val longPress = Runnable {
+            if (!pending) return@Runnable
+            pending = false
+            dragging = true
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            animate().scaleX(1.06f).scaleY(1.06f).setDuration(120).start()
+            cancelChildren()
+        }
+
+        private fun cancelChildren() {
+            val now = SystemClock.uptimeMillis()
+            val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+            super.dispatchTouchEvent(cancel)
+            cancel.recycle()
+        }
+
+        override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY
+                    startX = controllerParams.x; startY = controllerParams.y
+                    dragging = false
+                    pending = true
+                    postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    if (pending && hypot(dx, dy) > touchSlop) {
+                        pending = false
+                        removeCallbacks(longPress)
+                    }
+                    if (dragging) {
+                        controllerParams.x = startX + dx.toInt()
+                        controllerParams.y = startY + dy.toInt()
+                        update(controller, controllerParams)
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    pending = false
+                    removeCallbacks(longPress)
+                    if (dragging) {
+                        dragging = false
+                        animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                        clampController()
+                        return true
+                    }
+                }
+            }
+            super.dispatchTouchEvent(e)
+            // 빈 곳을 눌러도 이후 이벤트를 받도록 항상 true.
+            return true
+        }
     }
 
     private inner class ControllerDrag : View.OnTouchListener {
@@ -238,7 +324,6 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
     fun dismiss() {
         if (!shown) return
         shown = false
-        countText.removeCallbacks(statusTicker)
         markers.forEach { m -> runCatching { wm.removeViewImmediate(m.view) } }
         markers.clear()
         runCatching { wm.removeViewImmediate(lines) }
@@ -250,10 +335,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         if (!shown) return
         playButton.setImageResource(if (value) R.drawable.ic_stop else R.drawable.ic_play)
         playButton.contentDescription = if (value) "정지" else "시작"
-        countText.visibility = if (value) View.VISIBLE else View.GONE
-        countText.text = "0회"
-        countText.removeCallbacks(statusTicker)
-        if (value) countText.post(statusTicker)
+        bubbleRing.setStroke(ctx.dp(3), if (value) Palette.ACCENT else 0x00000000)
         addMenu.visibility = View.GONE
         for (b in listOf(addButton, removeButton)) {
             b.isEnabled = !value

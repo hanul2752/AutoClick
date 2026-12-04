@@ -105,6 +105,10 @@ class Prefs private constructor(private val p: SharedPreferences) {
         get() = p.getInt("ctrl_scale", 100).coerceIn(SCALE_MIN, SCALE_MAX)
         set(v) = p.edit().putInt("ctrl_scale", v).apply()
 
+    var controllerCollapsed: Boolean
+        get() = p.getBoolean("ctrl_collapsed", false)
+        set(v) = p.edit().putBoolean("ctrl_collapsed", v).apply()
+
     var controllerVertical: Boolean
         get() = p.getBoolean("ctrl_vertical", false)
         set(v) = p.edit().putBoolean("ctrl_vertical", v).apply()

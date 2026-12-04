@@ -27,32 +27,10 @@ class ClickService : AccessibilityService() {
     private var overlay: Overlay? = null
     private var runner: Runner? = null
     private val startSoon = Runnable { startRun() }
-    /** 실행 중 알림 글자를 몇 초마다 새로 고친다. */
-    private val notifyTicker = object : Runnable {
-        override fun run() {
-            if (!running) return
-            Notifier.show(this@ClickService)
-            main.postDelayed(this, 3000)
-        }
-    }
 
     val running: Boolean get() = runner?.running == true
     val currentScenario: Scenario? get() = overlay?.scenario
     val actions: Int get() = runner?.actions ?: 0
-
-    /** 실행 상태 한 줄: "128회 · 0:42" (횟수 모드면 "3/10바퀴"도). */
-    fun statusText(): String {
-        val r = runner ?: return ""
-        val s = r.elapsedMs() / 1000
-        val time = if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
-        val sc = currentScenario
-        val extra = when (sc?.repeatMode) {
-            RepeatMode.COUNT -> " · ${r.cycles}/${sc.repeatCount}바퀴"
-            RepeatMode.DURATION -> " · 남은 " + Format.duration(((sc.durationSec * 1000L - r.elapsedMs()) / 1000).toInt().coerceAtLeast(0))
-            else -> ""
-        }
-        return "${r.actions}회 · $time$extra"
-    }
 
     /** 컨트롤러의 설정 버튼: 이 시나리오 편집 화면을 연다. */
     fun openEditor() {
@@ -160,8 +138,7 @@ class ClickService : AccessibilityService() {
         o.setRunning(true)
         r.start()
         changed()
-        main.removeCallbacks(notifyTicker)
-        main.postDelayed(notifyTicker, 3000)
+
     }
 
     fun stopRun() {

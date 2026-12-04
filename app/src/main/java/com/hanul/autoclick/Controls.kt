@@ -47,7 +47,7 @@ object Notifier {
             .setSmallIcon(R.drawable.ic_hand)
             .setColor(Palette.ACCENT)
             .setContentTitle(s.name)
-            .setContentText(if (running) "실행 중 · " + service.statusText() else "대기 중 · 컨트롤러의 ▶를 누르면 시작")
+            .setContentText(if (running) "실행 중" else "대기 중 · 컨트롤러의 ▶를 누르면 시작")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(open)

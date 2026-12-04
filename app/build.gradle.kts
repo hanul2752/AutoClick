@@ -11,8 +11,8 @@ android {
         applicationId = "com.hanul.autoclick"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0" // 형식: 주.부.수
+        versionCode = 3
+        versionName = "1.2.0" // 형식: 주.부.수
     }
 
     // 개인용 앱: 저장소에 있는 고정 키로 서명한다. 어디서 빌드해도 같은 키라 덮어 설치가 된다.
