@@ -34,6 +34,7 @@ class ClickService : AccessibilityService() {
 
     /** 컨트롤러의 설정 버튼: 이 시나리오 편집 화면을 연다. */
     fun openEditor() {
+        closePanel()
         val s = currentScenario ?: return
         stopRun()
         Store.save(this)
@@ -49,9 +50,32 @@ class ClickService : AccessibilityService() {
     /** 설정에서 UI 크기·방향을 바꾸면 떠 있는 컨트롤러를 다시 만든다. */
     fun reloadOverlay() {
         val s = currentScenario ?: return
-        if (running) return
         overlay?.dismiss()
-        overlay = Overlay(this, s).also { it.show() }
+        overlay = Overlay(this, s).also {
+            it.show()
+            if (running) it.setRunning(true)
+        }
+    }
+
+    private var panel: DisplayPanel? = null
+
+    /** 컨트롤러의 설정 버튼: 크기·투명도·방향 설정 창을 열고 닫는다. */
+    fun toggleDisplayPanel() {
+        val p = panel
+        if (p != null && p.isShown) {
+            p.dismiss()
+        } else {
+            panel = DisplayPanel(this).also { it.show() }
+        }
+    }
+
+    fun applyAlpha() {
+        overlay?.applyAlpha()
+    }
+
+    private fun closePanel() {
+        panel?.dismiss()
+        panel = null
     }
 
     override fun onServiceConnected() {
@@ -74,6 +98,7 @@ class ClickService : AccessibilityService() {
     }
 
     private fun shutdown() {
+        closePanel()
         main.removeCallbacks(startSoon)
         runner?.stop()
         runner = null
@@ -95,6 +120,7 @@ class ClickService : AccessibilityService() {
 
     /** 컨트롤러와 타깃 표시를 띄운다 (실행은 ▶를 눌러야 시작). */
     fun showController(scenario: Scenario) {
+        closePanel()
         main.removeCallbacks(startSoon)
         runner?.stop()
         overlay?.dismiss()
@@ -104,6 +130,7 @@ class ClickService : AccessibilityService() {
     }
 
     fun closeController() {
+        closePanel()
         main.removeCallbacks(startSoon)
         runner?.stop()
         if (overlay != null) Store.save(this)
@@ -127,10 +154,10 @@ class ClickService : AccessibilityService() {
         Store.save(this)
         val r = Runner(
             this, o.scenario,
-            onStep = { i -> o.onStep(i, runner?.actions ?: 0) },
+            onStep = { i -> overlay?.onStep(i, runner?.actions ?: 0) },
             onFinish = {
                 runner = null
-                o.setRunning(false)
+                overlay?.setRunning(false)
                 changed()
             },
         )

@@ -109,6 +109,16 @@ class Prefs private constructor(private val p: SharedPreferences) {
         get() = p.getBoolean("ctrl_collapsed", false)
         set(v) = p.edit().putBoolean("ctrl_collapsed", v).apply()
 
+    /** 타깃 원 투명도 (0~100, 클수록 투명). */
+    var markerTransparency: Int
+        get() = p.getInt("marker_transp", 45).coerceIn(0, 100)
+        set(v) = p.edit().putInt("marker_transp", v).apply()
+
+    /** 메뉴 투명도 (0~100, 클수록 투명). */
+    var controllerTransparency: Int
+        get() = p.getInt("ctrl_transp", 0).coerceIn(0, 100)
+        set(v) = p.edit().putInt("ctrl_transp", v).apply()
+
     var controllerVertical: Boolean
         get() = p.getBoolean("ctrl_vertical", false)
         set(v) = p.edit().putBoolean("ctrl_vertical", v).apply()
@@ -124,6 +134,12 @@ class Prefs private constructor(private val p: SharedPreferences) {
         Step(type, x, y, delayMs = defaultDelayMs, holdMs = holdFor(type))
 
     companion object {
+        /** 투명도 100%여도 이만큼은 보인다. */
+        const val MIN_ALPHA = 0.15f
+
+        /** 투명도(0~100) → 화면 불투명도. 100이어도 MIN_ALPHA는 남긴다. */
+        fun alphaFor(transparency: Int): Float = 1f - transparency.coerceIn(0, 100) / 100f * (1f - MIN_ALPHA)
+
         const val MARKER_MIN = 28
         const val MARKER_MAX = 72
         const val SCALE_MIN = 70

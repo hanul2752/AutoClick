@@ -39,6 +39,8 @@ class SettingsActivity : Activity() {
     private var markerDp = 44
     private var scale = 100
     private var vertical = false
+    private var markerT = 45
+    private var ctrlT = 0
     private var uiChanged = false
 
     private lateinit var previewMarker: TextView
@@ -51,6 +53,8 @@ class SettingsActivity : Activity() {
         markerDp = prefs.markerDp
         scale = prefs.controllerScale
         vertical = prefs.controllerVertical
+        markerT = prefs.markerTransparency
+        ctrlT = prefs.controllerTransparency
 
         val root = vbox()
         val content = vbox(16).apply { setPadding(dp(20), dp(8), dp(20), dp(32)) }
@@ -109,6 +113,8 @@ class SettingsActivity : Activity() {
             prefs.markerDp = markerDp
             prefs.controllerScale = scale
             prefs.controllerVertical = vertical
+            prefs.markerTransparency = markerT
+            prefs.controllerTransparency = ctrlT
             uiChanged = false
             ClickService.instance?.reloadOverlay()
         }
@@ -173,12 +179,27 @@ class SettingsActivity : Activity() {
             uiChanged = true
             paintPreview()
         }, lp(MATCH, WRAP))
+        addView(fieldLabel("타깃 원 투명도"))
+        addView(slider(0, 100, markerT, { "$it%" }) {
+            markerT = it
+            uiChanged = true
+            paintPreview()
+        }, lp(MATCH, WRAP))
         addView(fieldLabel("컨트롤러"))
         addView(slider(Prefs.SCALE_MIN, Prefs.SCALE_MAX, scale, { "$it%" }) {
             scale = it
             uiChanged = true
             paintPreview()
         }, lp(MATCH, WRAP))
+        addView(fieldLabel("컨트롤러 투명도"))
+        addView(slider(0, 100, ctrlT, { "$it%" }) {
+            ctrlT = it
+            uiChanged = true
+            paintPreview()
+        }, lp(MATCH, WRAP))
+        addView(label("100%로 해도 흐릿하게 보이도록 남겨 둬요. 플로팅 메뉴의 설정 버튼에서도 바꿀 수 있어요.", 12f, Palette.TEXT2).apply {
+            setPadding(0, dp(4), 0, 0)
+        })
         addView(fieldLabel("컨트롤러 방향"))
         addView(Segment(context, listOf("가로", "세로"), if (vertical) 1 else 0) { i ->
             vertical = i == 1
@@ -210,7 +231,8 @@ class SettingsActivity : Activity() {
         val m = dp(markerDp)
         previewMarker.layoutParams = (previewMarker.layoutParams as FrameLayout.LayoutParams).apply { width = m; height = m }
         previewMarker.background = oval(Palette.ACCENT, dp(3), Palette.CARD)
-        previewMarker.alpha = Overlay.MARKER_ALPHA
+        previewMarker.alpha = Prefs.alphaFor(markerT)
+        previewPill.alpha = Prefs.alphaFor(ctrlT)
         previewMarker.textSize = 15f * markerDp / 44f
         val s = scale / 100f
         val b = dp(36 * s)

@@ -32,11 +32,6 @@ import kotlin.math.sin
 @SuppressLint("ClickableViewAccessibility")
 class Overlay(private val service: ClickService, val scenario: Scenario) {
 
-    companion object {
-        /** 타깃 원 투명도 (편집 중 / 실행 중). */
-        const val MARKER_ALPHA = 0.6f
-        const val MARKER_ALPHA_RUNNING = 0.35f
-    }
 
     private val ctx: Context = ContextThemeWrapper(service, R.style.Theme_AutoClick)
     private val wm = service.getSystemService(WindowManager::class.java)
@@ -150,7 +145,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
             Store.save(service)
             Toast.makeText(service, "저장했어요", Toast.LENGTH_SHORT).show()
         })
-        pill.addView(pillIcon(R.drawable.ic_settings, "시나리오 설정") { service.openEditor() })
+        pill.addView(pillIcon(R.drawable.ic_settings, "화면 설정") { service.toggleDisplayPanel() })
         pill.addView(pillIcon(R.drawable.ic_minimize, "접기") { setCollapsed(true) })
         pill.addView(pillIcon(R.drawable.ic_close, "닫기") { service.closeController() })
 
@@ -314,6 +309,20 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
 
     // endregion
 
+    /** 타깃 원 불투명도. 실행 중에는 더 흐리게 하되 최소한은 보이게. */
+    private fun markerAlpha(): Float {
+        val a = Prefs.alphaFor(prefs.markerTransparency)
+        return if (running) (a * 0.6f).coerceAtLeast(Prefs.MIN_ALPHA) else a
+    }
+
+    /** 설정 창에서 투명도를 바꾸면 바로 적용한다. */
+    fun applyAlpha() {
+        if (!shown) return
+        markers.forEach { it.view.alpha = markerAlpha() }
+        lines.alpha = markerAlpha()
+        controller.alpha = Prefs.alphaFor(prefs.controllerTransparency)
+    }
+
     fun show() {
         if (shown) return
         shown = true
@@ -325,6 +334,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         runCatching { wm.addView(controller, controllerParams) }
         controller.post { clampController() }
         setRunning(false)
+        applyAlpha()
     }
 
     fun dismiss() {
@@ -351,10 +361,10 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         markers.forEach { m ->
             m.params.flags = if (value) m.params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             else m.params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            m.view.alpha = if (value) MARKER_ALPHA_RUNNING else MARKER_ALPHA
+            m.view.alpha = markerAlpha()
             update(m.view, m.params)
         }
-        lines.alpha = if (value) 0.45f else 1f
+        lines.alpha = markerAlpha()
     }
 
     /** 동작을 보낼 때마다: 횟수 표시를 바꾸고 해당 타깃을 살짝 튕긴다. */
@@ -407,7 +417,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
                 else -> oval(color, ctx.dp(3), Palette.CARD)
             }
             // 반투명: 아래 화면이 비쳐 보이게 한다.
-            alpha = MARKER_ALPHA
+            alpha = markerAlpha()
             contentDescription = if (isEnd) "${index + 1}번 스와이프 끝" else "${index + 1}번 ${type.label}"
         }
         val m = Marker(index, isEnd, view)
