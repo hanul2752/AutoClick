@@ -2,6 +2,7 @@ package com.hanul.autoclick
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -78,9 +79,32 @@ class ClickService : AccessibilityService() {
         panel = null
     }
 
+    private var lastScreen = ""
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            main.removeCallbacks(screenCheck)
+            main.postDelayed(screenCheck, 300)
+        }
+    }
+
+    /** 화면 크기가 바뀌면(폴드폰 접기·펼치기, 회전) 그 화면에 맞는 위치로 타깃을 다시 그린다. */
+    private val screenCheck = Runnable {
+        val p = Screen.size(this)
+        val key = "${p.x}x${p.y}"
+        if (key == lastScreen) return@Runnable
+        lastScreen = key
+        val s = currentScenario ?: return@Runnable
+        if (s.adaptTo(p.x, p.y)) Store.save(this)
+        reloadOverlay()
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        lastScreen = Screen.size(this).let { "${it.x}x${it.y}" }
+        getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, main)
         changed()
     }
 
@@ -99,6 +123,8 @@ class ClickService : AccessibilityService() {
 
     private fun shutdown() {
         closePanel()
+        main.removeCallbacks(screenCheck)
+        runCatching { getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener) }
         main.removeCallbacks(startSoon)
         runner?.stop()
         runner = null
@@ -123,6 +149,7 @@ class ClickService : AccessibilityService() {
         closePanel()
         main.removeCallbacks(startSoon)
         runner?.stop()
+        if (scenario.adaptTo(this)) Store.save(this)
         overlay?.dismiss()
         overlay = Overlay(this, scenario).also { it.show() }
         Prefs.of(this).lastScenarioId = scenario.id

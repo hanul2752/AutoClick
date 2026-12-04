@@ -45,6 +45,8 @@ class EditorActivity : Activity() {
             return
         }
         scenario = s
+        // 지금 화면 크기에 맞는 위치로 보여 준다 (폴드폰 접힘/펼침).
+        if (s.adaptTo(this)) Store.save(this)
         if (s.single && s.steps.isEmpty()) {
             val screen = Screen.size(this)
             s.steps += Prefs.of(this).newStep(StepType.TAP, screen.x / 2, screen.y / 2)

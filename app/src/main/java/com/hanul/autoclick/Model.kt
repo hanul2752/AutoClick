@@ -28,11 +28,15 @@ class Step(
     /** 이 타깃을 연달아 누르는 횟수. */
     var repeat: Int = 1,
 ) {
+    /** 다른 화면 크기(폴드폰 접힘/펼침 등)에서 쓰던 위치: "가로x세로" → [x, y, x2, y2]. */
+    val alt: MutableMap<String, IntArray> = mutableMapOf()
+
     fun toJson() = JSONObject()
         .put("type", type.name).put("x", x).put("y", y).put("x2", x2).put("y2", y2)
         .put("delay", delayMs).put("hold", holdMs).put("repeat", repeat)
+        .put("alt", JSONObject().also { o -> alt.forEach { (k, v) -> o.put(k, JSONArray(v.toList())) } })
 
-    fun copy() = Step(type, x, y, x2, y2, delayMs, holdMs, repeat)
+    fun copy() = Step(type, x, y, x2, y2, delayMs, holdMs, repeat).also { c -> alt.forEach { (k, v) -> c.alt[k] = v.copyOf() } }
 
     companion object {
         fun defaultHold(type: StepType): Long = when (type) {
@@ -45,10 +49,17 @@ class Step(
             val type = runCatching { StepType.valueOf(o.getString("type")) }.getOrDefault(StepType.TAP)
             val x = o.optInt("x")
             val y = o.optInt("y")
-            return Step(
+            val step = Step(
                 type, x, y, o.optInt("x2", x), o.optInt("y2", y),
                 o.optLong("delay", 500), o.optLong("hold", defaultHold(type)), o.optInt("repeat", 1).coerceAtLeast(1),
             )
+            o.optJSONObject("alt")?.let { a ->
+                a.keys().forEach { k ->
+                    val arr = a.optJSONArray(k) ?: return@forEach
+                    if (arr.length() == 4) step.alt[k] = IntArray(4) { arr.optInt(it) }
+                }
+            }
+            return step
         }
     }
 }
@@ -66,7 +77,51 @@ class Scenario(
     var posJitterPx: Int = 0,
     /** 1개 포인트 모드: 한 점만 반복해서 탭한다. */
     var single: Boolean = false,
+    /** 지금 x, y 좌표가 맞춰진 화면 크기 ("가로x세로"). */
+    var screenKey: String? = null,
 ) {
+    /**
+     * 화면 크기가 바뀌면(폴드폰을 접거나 펼침, 회전) 그 화면용 위치로 바꾼다.
+     * 지금 위치는 원래 화면 몫으로 기억해 두고, 새 화면에서 쓰던 위치가 있으면 그것을,
+     * 없으면 화면 비율에 맞춰 옮긴 위치를 쓴다. 바뀌었으면 true.
+     */
+    fun adaptTo(w: Int, h: Int): Boolean {
+        val key = "${w}x$h"
+        val old = screenKey
+        if (old == key) return false
+        screenKey = key
+        if (old == null) {
+            // 예전 버전에서 만든 시나리오: 어느 화면 기준인지 몰라 화면 안으로만 맞춘다.
+            steps.forEach { s ->
+                s.x = s.x.coerceIn(0, (w - 1).coerceAtLeast(0)); s.y = s.y.coerceIn(0, (h - 1).coerceAtLeast(0))
+                s.x2 = s.x2.coerceIn(0, (w - 1).coerceAtLeast(0)); s.y2 = s.y2.coerceIn(0, (h - 1).coerceAtLeast(0))
+            }
+            return true
+        }
+        val parts = old.split("x").map { it.toIntOrNull() ?: 0 }
+        val ow = parts.getOrElse(0) { 0 }
+        val oh = parts.getOrElse(1) { 0 }
+        fun sx(v: Int) = if (ow > 0) (v.toLong() * w / ow).toInt() else v
+        fun sy(v: Int) = if (oh > 0) (v.toLong() * h / oh).toInt() else v
+        steps.forEach { s ->
+            s.alt[old] = intArrayOf(s.x, s.y, s.x2, s.y2)
+            val saved = s.alt[key]
+            if (saved != null && saved.size == 4) {
+                s.x = saved[0]; s.y = saved[1]; s.x2 = saved[2]; s.y2 = saved[3]
+            } else {
+                s.x = sx(s.x); s.y = sy(s.y); s.x2 = sx(s.x2); s.y2 = sy(s.y2)
+            }
+            s.x = s.x.coerceIn(0, (w - 1).coerceAtLeast(0)); s.y = s.y.coerceIn(0, (h - 1).coerceAtLeast(0))
+            s.x2 = s.x2.coerceIn(0, (w - 1).coerceAtLeast(0)); s.y2 = s.y2.coerceIn(0, (h - 1).coerceAtLeast(0))
+        }
+        return true
+    }
+
+    fun adaptTo(context: Context): Boolean {
+        val p = Screen.size(context)
+        return adaptTo(p.x, p.y)
+    }
+
     fun toJson(): JSONObject {
         val arr = JSONArray()
         steps.forEach { arr.put(it.toJson()) }
@@ -75,6 +130,7 @@ class Scenario(
             .put("repeatMode", repeatMode.name).put("repeatCount", repeatCount)
             .put("durationSec", durationSec).put("jitter", jitterMs)
             .put("posJitter", posJitterPx).put("single", single)
+            .put("screen", screenKey ?: JSONObject.NULL)
     }
 
     fun intervalText(): String {
@@ -127,6 +183,7 @@ class Scenario(
                 jitterMs = o.optInt("jitter", 0).coerceAtLeast(0),
                 posJitterPx = o.optInt("posJitter", 0).coerceAtLeast(0),
                 single = o.optBoolean("single", false),
+                screenKey = o.optString("screen").takeIf { it.contains('x') },
             )
             val arr = o.optJSONArray("steps") ?: JSONArray()
             for (i in 0 until arr.length()) s.steps += Step.fromJson(arr.getJSONObject(i))
@@ -205,6 +262,7 @@ object Store {
             single = single,
         )
         val screen = Screen.size(context)
+        s.screenKey = "${screen.x}x${screen.y}"
         s.steps += prefs.newStep(StepType.TAP, screen.x / 2, screen.y / 2)
         list += s
         save(context)
