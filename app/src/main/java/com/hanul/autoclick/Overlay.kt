@@ -185,31 +185,72 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         applyCollapsed()
     }
 
+    /** 접은 원에서 펼쳤을 때 그 원의 자리. 다시 접으면 여기로 돌아간다. 펼친 메뉴를 옮기면 지운다. */
+    private var anchor: android.graphics.Point? = null
+
     private fun setCollapsed(value: Boolean) {
         if (collapsed == value) return
-        collapsed = value
-        prefs.controllerCollapsed = value
-        applyCollapsed()
-        // 펼친 메뉴와 접은 원은 위치를 따로 기억한다. 저장된 게 없으면 지금 자리에서 바뀐다.
-        prefs.controllerPos(posKey())?.let {
-            controllerParams.x = it.x
-            controllerParams.y = it.y
-            update(controller, controllerParams)
+        if (!value) {
+            // 펼치기: 원 자리를 기억하고, 원이 붙어 있던 쪽에서 반대 방향으로 펼친다.
+            val bubbleW = bubble.width.takeIf { it > 0 } ?: sdp(56)
+            val bubbleH = bubble.height.takeIf { it > 0 } ?: sdp(56)
+            val ax = controllerParams.x
+            val ay = controllerParams.y
+            anchor = android.graphics.Point(ax, ay)
+            collapsed = false
+            prefs.controllerCollapsed = false
+            applyCollapsed()
+            afterLayout {
+                val screen = Screen.size(ctx)
+                val w = controller.width
+                val h = controller.height
+                controllerParams.x = if (ax + bubbleW / 2 > screen.x / 2) ax + bubbleW - w else ax
+                controllerParams.y = if (ay + bubbleH / 2 > screen.y / 2) ay + bubbleH - h else ay
+                clampController(save = false)
+            }
+        } else {
+            // 접기: 펼친 뒤 메뉴를 옮기지 않았으면 원래 원 자리로, 옮겼으면 메뉴의 가까운 모서리로.
+            val menuW = controller.width
+            val menuH = controller.height
+            val mx = controllerParams.x
+            val my = controllerParams.y
+            val back = anchor
+            anchor = null
+            collapsed = true
+            prefs.controllerCollapsed = true
+            applyCollapsed()
+            if (back != null) {
+                controllerParams.x = back.x
+                controllerParams.y = back.y
+                update(controller, controllerParams)
+                afterLayout { clampController(save = false) }
+            } else {
+                afterLayout {
+                    val screen = Screen.size(ctx)
+                    val bw = controller.width
+                    val bh = controller.height
+                    controllerParams.x = if (mx + menuW / 2 > screen.x / 2) mx + menuW - bw else mx
+                    controllerParams.y = if (my + menuH / 2 > screen.y / 2) my + menuH - bh else my
+                    clampController(save = true)
+                }
+            }
         }
-        clampAfterLayout()
     }
 
-    /** 실제 크기를 잰 뒤에 화면 안으로 맞춘다 (재기 전에 맞추면 엉뚱하게 밀림). 저장은 안 한다. */
-    private fun clampAfterLayout() {
+    /** 실제 크기를 잰 뒤에 [block]을 한 번 실행한다. */
+    private fun afterLayout(block: () -> Unit) {
         controller.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
             override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, oldL: Int, oldT: Int, oldR: Int, oldB: Int) {
                 if (v.width == 0) return
                 v.removeOnLayoutChangeListener(this)
-                clampController(save = false)
+                block()
             }
         })
         controller.requestLayout()
     }
+
+    /** 실제 크기를 잰 뒤에 화면 안으로 맞춘다 (재기 전에 맞추면 엉뚱하게 밀림). 저장은 안 한다. */
+    private fun clampAfterLayout() = afterLayout { clampController(save = false) }
 
     private fun applyCollapsed() {
         body.visibility = if (collapsed) View.GONE else View.VISIBLE
@@ -325,7 +366,10 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         controllerParams.x = controllerParams.x.coerceIn(0, (screen.x - w).coerceAtLeast(0))
         controllerParams.y = controllerParams.y.coerceIn(ctx.dp(24), (screen.y - h - ctx.dp(24)).coerceAtLeast(ctx.dp(24)))
         update(controller, controllerParams)
-        if (save) prefs.setControllerPos(posKey(), controllerParams.x, controllerParams.y)
+        if (save) {
+            prefs.setControllerPos(posKey(), controllerParams.x, controllerParams.y)
+            if (!collapsed) anchor = null
+        }
     }
 
     private fun screenKey() = Screen.size(ctx).let { "${it.x}x${it.y}" }
