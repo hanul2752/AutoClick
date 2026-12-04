@@ -190,7 +190,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         collapsed = value
         prefs.controllerCollapsed = value
         applyCollapsed()
-        controller.post { clampController() }
+        controller.post { clampController(save = false) }
     }
 
     private fun applyCollapsed() {
@@ -255,7 +255,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
                     if (dragging) {
                         dragging = false
                         animate().scaleX(1f).scaleY(1f).setDuration(120).start()
-                        clampController()
+                        clampController(save = true)
                         return true
                     }
                 }
@@ -290,22 +290,27 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
                         update(controller, controllerParams)
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (moved) clampController()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (moved) clampController(save = true)
             }
             return true
         }
     }
 
-    private fun clampController() {
+    /**
+     * 메뉴를 화면 안으로 맞춘다. [save]는 사용자가 옮겼을 때만 true:
+     * 자동으로 맞춘 위치(접기·크기 변경·작은 화면)로 저장된 위치를 덮어쓰지 않는다.
+     */
+    private fun clampController(save: Boolean) {
         val screen = Screen.size(ctx)
         val w = controller.width.takeIf { it > 0 } ?: ctx.dp(300)
         val h = controller.height.takeIf { it > 0 } ?: ctx.dp(60)
         controllerParams.x = controllerParams.x.coerceIn(0, (screen.x - w).coerceAtLeast(0))
         controllerParams.y = controllerParams.y.coerceIn(ctx.dp(24), (screen.y - h - ctx.dp(24)).coerceAtLeast(ctx.dp(24)))
         update(controller, controllerParams)
-        prefs.controllerX = controllerParams.x
-        prefs.controllerY = controllerParams.y
+        if (save) prefs.setControllerPos(screenKey(), controllerParams.x, controllerParams.y)
     }
+
+    private fun screenKey() = Screen.size(ctx).let { "${it.x}x${it.y}" }
 
     // endregion
 
@@ -329,10 +334,19 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         runCatching { wm.addView(lines, linesParams) }
         rebuildMarkers()
         val screen = Screen.size(ctx)
-        controllerParams.x = prefs.controllerX.takeIf { it != Int.MIN_VALUE } ?: ctx.dp(16)
-        controllerParams.y = prefs.controllerY.takeIf { it != Int.MIN_VALUE } ?: (screen.y * 0.7f).toInt()
+        // 화면 크기(폴드폰 접힘/펼침, 회전)마다 따로 저장한 위치. 없으면 예전 위치, 그것도 없으면 왼쪽 아래.
+        val saved = prefs.controllerPos(screenKey())
+        controllerParams.x = saved?.x ?: prefs.controllerX.takeIf { it != Int.MIN_VALUE } ?: ctx.dp(16)
+        controllerParams.y = saved?.y ?: prefs.controllerY.takeIf { it != Int.MIN_VALUE } ?: (screen.y * 0.7f).toInt()
         runCatching { wm.addView(controller, controllerParams) }
-        controller.post { clampController() }
+        // 실제 크기를 잰 뒤에 화면 안으로 맞춘다 (재기 전에 맞추면 엉뚱하게 밀림).
+        controller.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, oldL: Int, oldT: Int, oldR: Int, oldB: Int) {
+                if (v.width == 0) return
+                v.removeOnLayoutChangeListener(this)
+                clampController(save = false)
+            }
+        })
         setRunning(false)
         applyAlpha()
     }

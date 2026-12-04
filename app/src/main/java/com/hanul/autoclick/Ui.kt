@@ -57,6 +57,17 @@ class Prefs private constructor(private val p: SharedPreferences) {
         get() = p.getLong("default_delay", 500)
         set(v) = p.edit().putLong("default_delay", v).apply()
 
+    /** 화면 크기("가로x세로")별 메뉴 위치. */
+    fun controllerPos(screenKey: String): Point? {
+        val v = p.getString("ctrl_pos_$screenKey", null) ?: return null
+        val parts = v.split(",").mapNotNull { it.toIntOrNull() }
+        return if (parts.size == 2) Point(parts[0], parts[1]) else null
+    }
+
+    fun setControllerPos(screenKey: String, x: Int, y: Int) {
+        p.edit().putString("ctrl_pos_$screenKey", "$x,$y").putInt("ctrl_x", x).putInt("ctrl_y", y).apply()
+    }
+
     var controllerX: Int
         get() = p.getInt("ctrl_x", Int.MIN_VALUE)
         set(v) = p.edit().putInt("ctrl_x", v).apply()
