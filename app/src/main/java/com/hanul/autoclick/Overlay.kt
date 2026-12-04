@@ -177,7 +177,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         bubble.contentDescription = "메뉴 펼치기"
         bubbleRing = oval(0x00000000, ctx.dp(3), 0x00000000)
         bubble.addView(View(ctx).apply { background = bubbleRing }, FrameLayout.LayoutParams(MATCH, MATCH))
-        bubble.addView(ctx.icon(R.drawable.ic_hand, Palette.ON_DARK, 24), FrameLayout.LayoutParams(sdp(24), sdp(24), Gravity.CENTER))
+        bubble.addView(ctx.icon(R.drawable.ic_hand, Palette.ON_DARK, 34), FrameLayout.LayoutParams(sdp(34), sdp(34), Gravity.CENTER))
         bubble.setOnClickListener { setCollapsed(false) }
 
         controller.addView(body, FrameLayout.LayoutParams(WRAP, WRAP))
