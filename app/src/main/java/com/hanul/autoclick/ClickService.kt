@@ -11,7 +11,7 @@ import android.widget.Toast
 
 /**
  * 접근성 서비스. 플로팅 컨트롤러와 타깃 표시를 띄우고, 정한 위치에 동작(탭·길게·스와이프)을 보낸다.
- * 앱 화면·타일·알림은 instance를 통해 이 서비스를 제어한다.
+ * 앱 화면·타일은 instance를 통해 이 서비스를 제어한다.
  */
 class ClickService : AccessibilityService() {
 
@@ -104,6 +104,7 @@ class ClickService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         lastScreen = Screen.size(this).let { "${it.x}x${it.y}" }
+        Notifier.cancel(this)
         getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, main)
         changed()
     }
@@ -135,11 +136,10 @@ class ClickService : AccessibilityService() {
         changed()
     }
 
-    /** 상태가 바뀌었음을 앱 화면·타일·알림에 알린다. */
+    /** 상태가 바뀌었음을 앱 화면·타일에 알린다. */
     fun changed() {
         listeners.toList().forEach { it() }
         ControlTile.refresh(this)
-        if (overlay != null) Notifier.show(this) else Notifier.cancel(this)
     }
 
     fun isShowing(scenarioId: String) = overlay?.scenario?.id == scenarioId
@@ -202,7 +202,7 @@ class ClickService : AccessibilityService() {
 
     fun toggleRun() = if (running) stopRun() else startRun()
 
-    /** 알림창에서 시작할 때: 알림창을 닫고 잠시 뒤 시작한다 (알림창을 누르지 않도록). */
+    /** 알림창(빠른 설정 타일)에서 시작할 때: 알림창을 닫고 잠시 뒤 시작한다 (알림창을 누르지 않도록). */
     fun startRunAfterShade() {
         if (overlay == null || running) return
         if (Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)

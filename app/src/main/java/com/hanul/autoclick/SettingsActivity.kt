@@ -352,13 +352,6 @@ class SettingsActivity : Activity() {
         addView(linkRow(R.drawable.ic_target, "앱 정보 (제한된 설정 허용)") {
             runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
         }, lp(MATCH, WRAP))
-        if (Build.VERSION.SDK_INT >= 33) {
-            addView(linkRow(R.drawable.ic_more, "알림 설정") {
-                runCatching {
-                    startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-                }
-            }, lp(MATCH, WRAP))
-        }
     }
 
     // endregion

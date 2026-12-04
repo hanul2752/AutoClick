@@ -34,7 +34,6 @@ class MainActivity : Activity() {
         }
         setContentView(scroll)
         applyInsets(content)
-        askNotificationOnce()
     }
 
     override fun onResume() {
@@ -51,16 +50,6 @@ class MainActivity : Activity() {
         Store.removeListener(listener)
         Updater.removeListener(listener)
         super.onPause()
-    }
-
-    private fun askNotificationOnce() {
-        val prefs = Prefs.of(this)
-        if (Build.VERSION.SDK_INT >= 33 && !prefs.askedNotification &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            prefs.askedNotification = true
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        }
     }
 
     private fun render() {
