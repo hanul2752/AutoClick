@@ -81,7 +81,9 @@ class MainActivity : Activity() {
         titles.addView(label("오늘도 대신 눌러 드릴게요", 13f, Palette.TEXT2, MEDIUM))
         titles.addView(label("자동클릭", 28f, Palette.TEXT, HEAVY).apply { letterSpacing = -0.02f })
         addView(titles, lp(0, WRAP, 1f))
-        addView(circleButton(R.drawable.ic_more, "설정", Palette.SOFT, Palette.TEXT) { showSettings() })
+        addView(circleButton(R.drawable.ic_more, "설정", Palette.SOFT, Palette.TEXT) {
+            startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+        })
     }
 
     private fun serviceCard() = card(22, 18).apply {
@@ -109,7 +111,10 @@ class MainActivity : Activity() {
             addView(label("누를 위치를 화면에 놓고, 간격과 반복을 정하면 끝이에요.", 14f, Palette.CARD).apply {
                 setLineSpacing(0f, 1.3f)
             })
-            addView(pillButton("새로 만들기", Palette.CARD, Palette.TEXT, R.drawable.ic_plus) { createScenario() })
+            val row = hbox(8)
+            row.addView(pillButton("1개 포인트", Palette.CARD, Palette.TEXT) { createScenario(true) }, lp(0, dp(52), 1f))
+            row.addView(pillButton("다중 포인트", Palette.CARD, Palette.TEXT) { createScenario(false) }, lp(0, dp(52), 1f))
+            addView(row, lp(MATCH, WRAP))
             return@apply
         }
         val top = hbox()
@@ -141,7 +146,7 @@ class MainActivity : Activity() {
             minHeight = dp(44)
             setPadding(dp(8), 0, dp(4), 0)
             isClickable = true
-            setOnClickListener { createScenario() }
+            setOnClickListener { chooseKind() }
         })
     }
 
@@ -164,7 +169,16 @@ class MainActivity : Activity() {
             background = roundRect(Palette.TINTS[index % Palette.TINTS.size], dp(14).toFloat())
             addView(icon(R.drawable.ic_hand, Palette.TEXT, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
         }
-        addView(box, lp(dp(40), dp(40)))
+        val top = hbox()
+        top.addView(box, lp(dp(40), dp(40)))
+        top.addView(View(context), lp(0, 1, 1f))
+        // 목록에서 바로 실행
+        val running = ClickService.instance?.let { it.isShowing(s.id) && it.running } == true
+        top.addView(circleButton(if (running) R.drawable.ic_stop else R.drawable.ic_play,
+            if (running) "정지" else "${s.name} 실행", Palette.ACCENT_SOFT, Palette.ACCENT) {
+            if (running) ClickService.instance?.stopRun() else launch(s)
+        }.apply { setPadding(dp(14), dp(14), dp(14), dp(14)) })
+        addView(top, lp(MATCH, WRAP))
         val texts = vbox(3)
         texts.addView(label(s.name, 15f, Palette.TEXT, BOLD).apply { maxLines = 2 })
         texts.addView(label(s.shortSummary(), 12f, Palette.TEXT2))
@@ -177,8 +191,18 @@ class MainActivity : Activity() {
 
     // region actions
 
-    private fun createScenario() {
-        openEditor(Store.create(this))
+    private fun createScenario(single: Boolean) {
+        openEditor(Store.create(this, single))
+    }
+
+    private fun chooseKind() {
+        AlertDialog.Builder(this)
+            .setTitle("새 시나리오")
+            .setItems(arrayOf(
+                "1개 포인트 — 한 점을 정한 간격으로 반복해서 탭",
+                "다중 포인트 — 여러 탭·길게 누르기·스와이프를 순서대로",
+            )) { _, which -> createScenario(which == 0) }
+            .showTinted()
     }
 
     private fun openEditor(s: Scenario) {
@@ -255,45 +279,6 @@ class MainActivity : Activity() {
             .showTinted()
     }
 
-    private fun showSettings() {
-        val prefs = Prefs.of(this)
-        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
-        val items = mutableListOf(
-            "접근성 설정 열기",
-            "앱 정보 열기 (제한된 설정 허용)",
-            "새 타깃 기본 간격: ${Format.ms(prefs.defaultDelayMs)}",
-        )
-        val notifIndex = if (Build.VERSION.SDK_INT >= 33) items.size.also { items += "알림 권한 설정" } else -1
-        items += "버전 $version"
-        AlertDialog.Builder(this)
-            .setTitle("설정")
-            .setItems(items.toTypedArray()) { _, which ->
-                when (which) {
-                    0 -> openAccessibility()
-                    1 -> openAppInfo()
-                    2 -> editDefaultDelay()
-                    notifIndex -> openNotificationSettings()
-                }
-            }
-            .showTinted()
-    }
-
-    private fun editDefaultDelay() {
-        val prefs = Prefs.of(this)
-        val field = numberField(prefs.defaultDelayMs)
-        val box = vbox(8).apply {
-            setPadding(dp(22), dp(8), dp(22), 0)
-            addView(field, lp(MATCH, WRAP))
-            addView(label("밀리초(ms) 단위. 1000ms = 1초", 13f, Palette.TEXT2))
-        }
-        AlertDialog.Builder(this)
-            .setTitle("새 타깃 기본 간격")
-            .setView(box)
-            .setPositiveButton("저장") { _, _ -> prefs.defaultDelayMs = field.longValue(500, 0, 3_600_000) }
-            .setNegativeButton("취소", null)
-            .showTinted()
-    }
-
     private fun openAccessibility() {
         runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
     }
@@ -301,12 +286,6 @@ class MainActivity : Activity() {
     private fun openAppInfo() {
         runCatching {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        }
-    }
-
-    private fun openNotificationSettings() {
-        runCatching {
-            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
         }
     }
 

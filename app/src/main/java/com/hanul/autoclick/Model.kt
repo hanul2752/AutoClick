@@ -62,6 +62,10 @@ class Scenario(
     var durationSec: Int = 600,
     /** 간격에 더하는 무작위 오차 (± ms). */
     var jitterMs: Int = 0,
+    /** 누르는 위치에 더하는 무작위 오차 (± px). */
+    var posJitterPx: Int = 0,
+    /** 1개 포인트 모드: 한 점만 반복해서 탭한다. */
+    var single: Boolean = false,
 ) {
     fun toJson(): JSONObject {
         val arr = JSONArray()
@@ -70,6 +74,7 @@ class Scenario(
             .put("id", id).put("name", name).put("steps", arr)
             .put("repeatMode", repeatMode.name).put("repeatCount", repeatCount)
             .put("durationSec", durationSec).put("jitter", jitterMs)
+            .put("posJitter", posJitterPx).put("single", single)
     }
 
     fun intervalText(): String {
@@ -90,18 +95,22 @@ class Scenario(
     fun summary(): String {
         val parts = mutableListOf(intervalText(), repeatText())
         if (jitterMs > 0) parts += "무작위 ±${jitterMs}ms"
+        if (posJitterPx > 0) parts += "위치 ±${posJitterPx}px"
         return parts.joinToString(" · ")
     }
 
     fun shortSummary(): String {
         if (steps.isEmpty()) return "타깃 없음"
+        if (single) return "1개 포인트 · " + Format.ms(steps[0].delayMs) + " · " + repeatShort()
         val types = steps.map { it.type }.distinct()
         val kind = if (types.size == 1 && types[0] != StepType.TAP) types[0].label else "타깃"
-        return "$kind ${steps.size}개 · " + when (repeatMode) {
-            RepeatMode.INFINITE -> "무한"
-            RepeatMode.COUNT -> "${repeatCount}회"
-            RepeatMode.DURATION -> Format.duration(durationSec)
-        }
+        return "$kind ${steps.size}개 · " + repeatShort()
+    }
+
+    private fun repeatShort() = when (repeatMode) {
+        RepeatMode.INFINITE -> "무한"
+        RepeatMode.COUNT -> "${repeatCount}회"
+        RepeatMode.DURATION -> Format.duration(durationSec)
     }
 
     companion object {
@@ -113,6 +122,8 @@ class Scenario(
                 repeatCount = o.optInt("repeatCount", 10).coerceAtLeast(1),
                 durationSec = o.optInt("durationSec", 600).coerceAtLeast(1),
                 jitterMs = o.optInt("jitter", 0).coerceAtLeast(0),
+                posJitterPx = o.optInt("posJitter", 0).coerceAtLeast(0),
+                single = o.optBoolean("single", false),
             )
             val arr = o.optJSONArray("steps") ?: JSONArray()
             for (i in 0 until arr.length()) s.steps += Step.fromJson(arr.getJSONObject(i))
@@ -179,13 +190,19 @@ object Store {
         listeners.toList().forEach { it() }
     }
 
-    fun create(context: Context): Scenario {
+    fun create(context: Context, single: Boolean = false): Scenario {
         val list = load(context)
-        var n = list.size + 1
-        while (list.any { it.name == "시나리오 $n" }) n++
-        val s = Scenario(UUID.randomUUID().toString(), "시나리오 $n")
+        val base = if (single) "한 점" else "시나리오"
+        var n = 1
+        while (list.any { it.name == "$base $n" }) n++
+        val prefs = Prefs.of(context)
+        val s = Scenario(
+            UUID.randomUUID().toString(), "$base $n",
+            repeatMode = prefs.repeatMode, repeatCount = prefs.repeatCount, durationSec = prefs.durationSec,
+            single = single,
+        )
         val screen = Screen.size(context)
-        s.steps += Step(StepType.TAP, screen.x / 2, screen.y / 2, delayMs = Prefs.of(context).defaultDelayMs)
+        s.steps += prefs.newStep(StepType.TAP, screen.x / 2, screen.y / 2)
         list += s
         save(context)
         return s
@@ -198,6 +215,29 @@ object Store {
         list.add(list.indexOf(source) + 1, s)
         save(context)
         return s
+    }
+
+    /** 내보내기용 JSON (모든 시나리오). */
+    fun exportJson(context: Context): String {
+        val arr = JSONArray()
+        load(context).forEach { arr.put(it.toJson()) }
+        return JSONObject().put("app", "autoclick").put("format", 1).put("scenarios", arr).toString(2)
+    }
+
+    /** 가져오기: 기존 시나리오는 그대로 두고 뒤에 더한다. 더한 개수를 돌려준다. */
+    fun importJson(context: Context, text: String): Int {
+        val trimmed = text.trim()
+        val arr = if (trimmed.startsWith("[")) JSONArray(trimmed) else JSONObject(trimmed).getJSONArray("scenarios")
+        val list = load(context)
+        var added = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (list.any { it.id == o.optString("id") }) o.put("id", UUID.randomUUID().toString())
+            list += Scenario.fromJson(o)
+            added++
+        }
+        save(context)
+        return added
     }
 
     fun delete(context: Context, s: Scenario) {

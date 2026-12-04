@@ -110,13 +110,17 @@ class Runner(
     }
 
     private fun build(step: Step): GestureDescription {
+        // 위치 무작위 오차: 시작·끝을 같은 만큼 옮긴다.
+        val j = scenario.posJitterPx
+        val dx = if (j > 0) Random.nextInt(-j, j + 1) else 0
+        val dy = if (j > 0) Random.nextInt(-j, j + 1) else 0
         val path = Path()
-        path.moveTo(step.x.coerceAtLeast(0).toFloat(), step.y.coerceAtLeast(0).toFloat())
+        path.moveTo((step.x + dx).coerceAtLeast(0).toFloat(), (step.y + dy).coerceAtLeast(0).toFloat())
         val duration: Long = when (step.type) {
-            StepType.TAP -> 40
+            StepType.TAP -> step.holdMs.coerceIn(1, 59_000)
             StepType.LONG -> step.holdMs.coerceIn(100, 59_000)
             StepType.SWIPE -> {
-                path.lineTo(step.x2.coerceAtLeast(0).toFloat(), step.y2.coerceAtLeast(0).toFloat())
+                path.lineTo((step.x2 + dx).coerceAtLeast(0).toFloat(), (step.y2 + dy).coerceAtLeast(0).toFloat())
                 step.holdMs.coerceIn(50, 59_000)
             }
         }

@@ -69,7 +69,62 @@ class Prefs private constructor(private val p: SharedPreferences) {
         get() = p.getBoolean("asked_notif", false)
         set(v) = p.edit().putBoolean("asked_notif", v).apply()
 
+    /** 새 타깃 기본 누르는 시간. */
+    var tapMs: Long
+        get() = p.getLong("tap_ms", 40)
+        set(v) = p.edit().putLong("tap_ms", v).apply()
+
+    var longMs: Long
+        get() = p.getLong("long_ms", 800)
+        set(v) = p.edit().putLong("long_ms", v).apply()
+
+    var swipeMs: Long
+        get() = p.getLong("swipe_ms", 300)
+        set(v) = p.edit().putLong("swipe_ms", v).apply()
+
+    /** 새 시나리오 기본 정지 조건. */
+    var repeatMode: RepeatMode
+        get() = runCatching { RepeatMode.valueOf(p.getString("repeat_mode", null) ?: "") }.getOrDefault(RepeatMode.INFINITE)
+        set(v) = p.edit().putString("repeat_mode", v.name).apply()
+
+    var repeatCount: Int
+        get() = p.getInt("repeat_count", 10)
+        set(v) = p.edit().putInt("repeat_count", v).apply()
+
+    var durationSec: Int
+        get() = p.getInt("duration_sec", 600)
+        set(v) = p.edit().putInt("duration_sec", v).apply()
+
+    /** 타깃 원 지름(dp). */
+    var markerDp: Int
+        get() = p.getInt("marker_dp", 44).coerceIn(MARKER_MIN, MARKER_MAX)
+        set(v) = p.edit().putInt("marker_dp", v).apply()
+
+    /** 컨트롤러 크기(%). */
+    var controllerScale: Int
+        get() = p.getInt("ctrl_scale", 100).coerceIn(SCALE_MIN, SCALE_MAX)
+        set(v) = p.edit().putInt("ctrl_scale", v).apply()
+
+    var controllerVertical: Boolean
+        get() = p.getBoolean("ctrl_vertical", false)
+        set(v) = p.edit().putBoolean("ctrl_vertical", v).apply()
+
+    fun holdFor(type: StepType): Long = when (type) {
+        StepType.TAP -> tapMs
+        StepType.LONG -> longMs
+        StepType.SWIPE -> swipeMs
+    }
+
+    /** 기본값을 넣은 새 타깃. */
+    fun newStep(type: StepType, x: Int, y: Int) =
+        Step(type, x, y, delayMs = defaultDelayMs, holdMs = holdFor(type))
+
     companion object {
+        const val MARKER_MIN = 28
+        const val MARKER_MAX = 72
+        const val SCALE_MIN = 70
+        const val SCALE_MAX = 140
+
         fun of(context: Context) =
             Prefs(context.applicationContext.getSharedPreferences("prefs", Context.MODE_PRIVATE))
     }
@@ -277,3 +332,86 @@ fun AlertDialog.tint(): AlertDialog {
 }
 
 fun AlertDialog.Builder.showTinted(): AlertDialog = show().tint()
+
+/** 시간 단위. */
+enum class TimeUnitChoice(val label: String, val ms: Long) {
+    MS("ms", 1),
+    SEC("초", 1000),
+    MIN("분", 60_000),
+}
+
+/**
+ * 숫자 입력 + 단위 버튼(눌러서 ms → 초 → 분 순으로 바꿈). 값은 ms로 주고받는다.
+ * 초·분에서는 소수(0.5초 등)도 넣을 수 있다.
+ */
+class TimeField(
+    context: Context,
+    valueMs: Long,
+    private val units: List<TimeUnitChoice> = TimeUnitChoice.values().toList(),
+) {
+    private val field = context.numberField(0).apply {
+        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+    }
+    private val unitButton = context.label("", 15f, Palette.TEXT, BOLD).apply {
+        gravity = Gravity.CENTER
+        background = pressable(roundRect(Palette.SOFT, context.dp(14).toFloat()))
+        minWidth = context.dp(64)
+        setPadding(context.dp(12), 0, context.dp(12), 0)
+        isClickable = true
+        contentDescription = "단위 바꾸기"
+    }
+    private var unit = bestUnit(valueMs)
+
+    val view = context.hbox(8).apply {
+        addView(field, lp(0, WRAP, 1f))
+        addView(unitButton, lp(WRAP, context.dp(48)))
+    }
+
+    init {
+        show(valueMs)
+        unitButton.setOnClickListener {
+            val current = valueMs(0)
+            unit = units[(units.indexOf(unit) + 1) % units.size]
+            show(current)
+        }
+    }
+
+    private fun bestUnit(ms: Long): TimeUnitChoice =
+        units.lastOrNull { ms >= it.ms && ms % (it.ms / 10).coerceAtLeast(1) == 0L } ?: units.first()
+
+    private fun show(ms: Long) {
+        unitButton.text = unit.label
+        val v = ms.toDouble() / unit.ms
+        field.setText(if (v == Math.floor(v)) v.toLong().toString() else "%.2f".format(v).trimEnd('0').trimEnd('.'))
+    }
+
+    fun valueMs(default: Long, min: Long = 0, max: Long = Long.MAX_VALUE): Long {
+        val v = field.text.toString().trim().replace(',', '.').toDoubleOrNull() ?: return default.coerceIn(min, max)
+        return (v * unit.ms).toLong().coerceIn(min, max)
+    }
+}
+
+/** 값 표시가 붙은 슬라이더. */
+fun Context.slider(min: Int, max: Int, value: Int, format: (Int) -> String, onChange: (Int) -> Unit): LinearLayout {
+    val valueText = label(format(value), 14f, Palette.TEXT, BOLD)
+    val bar = android.widget.SeekBar(this).apply {
+        this.max = max - min
+        progress = value - min
+        progressTintList = ColorStateList.valueOf(Palette.ACCENT)
+        thumbTintList = ColorStateList.valueOf(Palette.ACCENT)
+        progressBackgroundTintList = ColorStateList.valueOf(Palette.LINE)
+        setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                valueText.text = format(p + min)
+                onChange(p + min)
+            }
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+        })
+    }
+    return hbox(8).apply {
+        addView(bar, lp(0, dp(44), 1f))
+        addView(valueText, lp(dp(56), WRAP))
+        valueText.gravity = Gravity.END
+    }
+}

@@ -32,16 +32,29 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
     private val wm = service.getSystemService(WindowManager::class.java)
     private val prefs = Prefs.of(service)
     private val touchSlop = ViewConfiguration.get(ctx).scaledTouchSlop
-    private val markerSize = ctx.dp(44)
+    private val markerSize = ctx.dp(prefs.markerDp)
+    private val vertical = prefs.controllerVertical
+    private val scale = prefs.controllerScale / 100f
 
-    private val controller = ctx.vbox(8)
-    private val pill = ctx.hbox(2)
-    private val addMenu = ctx.hbox(4)
+    /** 컨트롤러 크기 비율을 적용한 dp. */
+    private fun sdp(v: Int) = ctx.dp(v * scale)
+
+    private val controller = if (vertical) ctx.hbox(8).apply { gravity = Gravity.TOP } else ctx.vbox(8)
+    private val pill = if (vertical) ctx.vbox(2).apply { gravity = Gravity.CENTER_HORIZONTAL } else ctx.hbox(2)
+    private val addMenu = if (vertical) ctx.vbox(4) else ctx.hbox(4)
     private lateinit var playButton: ImageView
     private lateinit var addButton: ImageView
     private lateinit var removeButton: ImageView
     private lateinit var countText: TextView
     private val controllerParams = params(WRAP, WRAP, touchable = true)
+
+    private val statusTicker = object : Runnable {
+        override fun run() {
+            if (!shown || !running) return
+            countText.text = service.statusText().ifEmpty { "0회" }
+            countText.postDelayed(this, 500)
+        }
+    }
 
     private val lines = LinesView(ctx)
     private val linesParams = params(MATCH, MATCH, touchable = false)
@@ -81,22 +94,23 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         setImageResource(res)
         imageTintList = android.content.res.ColorStateList.valueOf(Palette.ON_DARK)
         background = pressable(oval(0x00000000), onDark = true)
-        val pad = ctx.dp(13)
+        val pad = sdp(13)
         setPadding(pad, pad, pad, pad)
         contentDescription = description
         setOnClickListener { onClick() }
-        layoutParams = lp(ctx.dp(48), ctx.dp(48))
+        layoutParams = lp(sdp(48), sdp(48))
     }
 
     private fun buildController() {
-        pill.background = roundRect(Palette.DARK, ctx.dp(30).toFloat())
-        pill.setPadding(ctx.dp(4), ctx.dp(6), ctx.dp(6), ctx.dp(6))
+        pill.background = roundRect(Palette.DARK, sdp(30).toFloat())
+        if (vertical) pill.setPadding(sdp(6), sdp(4), sdp(6), sdp(6)) else pill.setPadding(sdp(4), sdp(6), sdp(6), sdp(6))
         pill.elevation = ctx.dp(10).toFloat()
 
         val handle = ctx.icon(R.drawable.ic_drag, 0x99F5F2EC.toInt(), 20).apply {
             contentDescription = "컨트롤러 옮기기"
-            layoutParams = lp(ctx.dp(26), ctx.dp(48))
+            layoutParams = if (vertical) lp(sdp(48), sdp(26)) else lp(sdp(26), sdp(48))
             scaleType = ImageView.ScaleType.CENTER_INSIDE
+            if (vertical) rotation = 90f
             setOnTouchListener(ControllerDrag())
         }
         pill.addView(handle)
@@ -105,17 +119,24 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
             setImageResource(R.drawable.ic_play)
             imageTintList = android.content.res.ColorStateList.valueOf(Palette.CARD)
             background = pressable(oval(Palette.ACCENT), onDark = true)
-            val pad = ctx.dp(15)
+            val pad = sdp(15)
             setPadding(pad, pad, pad, pad)
             contentDescription = "시작"
             setOnClickListener { service.toggleRun() }
-            layoutParams = lp(ctx.dp(48), ctx.dp(48))
+            layoutParams = lp(sdp(48), sdp(48))
         }
         pill.addView(playButton)
 
-        countText = ctx.label("0", 15f, Palette.ON_DARK, BOLD).apply {
+        // 실행 상태: 횟수 · 경과 시간 (· 남은 바퀴/시간)
+        countText = ctx.label("0회", 13f * scale, Palette.ON_DARK, BOLD).apply {
             fontFeatureSettings = "tnum"
-            setPadding(ctx.dp(8), 0, ctx.dp(6), 0)
+            gravity = Gravity.CENTER
+            if (vertical) {
+                maxWidth = sdp(48)
+                setPadding(0, sdp(6), 0, sdp(6))
+            } else {
+                setPadding(sdp(10), 0, sdp(8), 0)
+            }
             visibility = View.GONE
         }
         pill.addView(countText)
@@ -123,30 +144,34 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         addButton = pillIcon(R.drawable.ic_add_circle, "타깃 추가") {
             addMenu.visibility = if (addMenu.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
-        pill.addView(addButton)
         removeButton = pillIcon(R.drawable.ic_remove_circle, "마지막 타깃 빼기") { removeLast() }
-        pill.addView(removeButton)
+        // 1개 포인트 모드에는 타깃 추가·빼기가 없다.
+        if (!scenario.single) {
+            pill.addView(addButton)
+            pill.addView(removeButton)
+        }
         pill.addView(pillIcon(R.drawable.ic_save, "저장") {
             Store.save(service)
             Toast.makeText(service, "저장했어요", Toast.LENGTH_SHORT).show()
         })
+        pill.addView(pillIcon(R.drawable.ic_settings, "시나리오 설정") { service.openEditor() })
         pill.addView(pillIcon(R.drawable.ic_close, "닫기") { service.closeController() })
 
         // + 를 누르면 나오는 종류 선택
-        addMenu.background = roundRect(Palette.DARK, ctx.dp(24).toFloat())
-        addMenu.setPadding(ctx.dp(6), ctx.dp(6), ctx.dp(6), ctx.dp(6))
+        addMenu.background = roundRect(Palette.DARK, sdp(24).toFloat())
+        addMenu.setPadding(sdp(6), sdp(6), sdp(6), sdp(6))
         addMenu.elevation = ctx.dp(10).toFloat()
         addMenu.visibility = View.GONE
         StepType.values().forEach { type ->
-            addMenu.addView(ctx.label(type.label, 14f, Palette.ON_DARK, BOLD).apply {
+            addMenu.addView(ctx.label(type.label, 14f * scale, Palette.ON_DARK, BOLD).apply {
                 gravity = Gravity.CENTER
-                setPadding(ctx.dp(14), 0, ctx.dp(14), 0)
-                background = pressable(roundRect(0x22FFFFFF, ctx.dp(18).toFloat()), onDark = true)
+                setPadding(sdp(14), 0, sdp(14), 0)
+                background = pressable(roundRect(0x22FFFFFF, sdp(18).toFloat()), onDark = true)
                 setOnClickListener {
                     addMenu.visibility = View.GONE
                     addStep(type)
                 }
-                layoutParams = lp(WRAP, ctx.dp(40))
+                layoutParams = lp(if (vertical) MATCH else WRAP, sdp(40))
             })
         }
 
@@ -213,6 +238,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
     fun dismiss() {
         if (!shown) return
         shown = false
+        countText.removeCallbacks(statusTicker)
         markers.forEach { m -> runCatching { wm.removeViewImmediate(m.view) } }
         markers.clear()
         runCatching { wm.removeViewImmediate(lines) }
@@ -225,7 +251,9 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         playButton.setImageResource(if (value) R.drawable.ic_stop else R.drawable.ic_play)
         playButton.contentDescription = if (value) "정지" else "시작"
         countText.visibility = if (value) View.VISIBLE else View.GONE
-        countText.text = "0"
+        countText.text = "0회"
+        countText.removeCallbacks(statusTicker)
+        if (value) countText.post(statusTicker)
         addMenu.visibility = View.GONE
         for (b in listOf(addButton, removeButton)) {
             b.isEnabled = !value
@@ -242,9 +270,9 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
     }
 
     /** 동작을 보낼 때마다: 횟수 표시를 바꾸고 해당 타깃을 살짝 튕긴다. */
+    @Suppress("UNUSED_PARAMETER")
     fun onStep(index: Int, actions: Int) {
         if (!shown) return
-        countText.text = (actions + 1).toString()
         markers.filter { it.stepIndex == index && !it.isEnd }.forEach { m ->
             m.view.animate().cancel()
             m.view.scaleX = 0.7f
@@ -275,7 +303,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
     private fun addMarker(index: Int, isEnd: Boolean, cx: Int, cy: Int) {
         val type = scenario.steps[index].type
         val color = Palette.forType(type)
-        val view = ctx.label(if (isEnd) "" else (index + 1).toString(), 15f, Palette.CARD, HEAVY).apply {
+        val view = ctx.label(if (isEnd) "" else (index + 1).toString(), 15f * prefs.markerDp / 44f, Palette.CARD, HEAVY).apply {
             gravity = Gravity.CENTER
             background = if (isEnd) oval(0x33FFFFFF, ctx.dp(3), color) else oval(color, ctx.dp(3), Palette.CARD)
             elevation = ctx.dp(4).toFloat()
@@ -351,7 +379,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         val n = scenario.steps.size
         val cx = screen.x / 2 + ((n % 5) - 2) * ctx.dp(28)
         val cy = screen.y / 2 + ((n / 5) % 4) * ctx.dp(28)
-        val step = Step(type, cx, cy, delayMs = prefs.defaultDelayMs)
+        val step = prefs.newStep(type, cx, cy)
         if (type == StepType.SWIPE) {
             step.y = (screen.y * 0.65f).toInt()
             step.y2 = (screen.y * 0.35f).toInt()

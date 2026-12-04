@@ -1,0 +1,73 @@
+package com.hanul.autoclick
+
+import android.app.Activity
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ScrollView
+
+/** 사용 방법. */
+class HelpActivity : Activity() {
+
+    private val topics = listOf(
+        "처음 한 번: 접근성 서비스 켜기" to
+            "설정 › 접근성 › 설치된 앱 › 자동클릭을 켜세요. 화면을 대신 누르는 데만 쓰고 화면 내용은 읽지 않아요.\n" +
+            "Android 13 이상에서 켜지지 않으면 앱 정보 › 오른쪽 위 ⋮ › '제한된 설정 허용'을 누른 뒤 다시 켜세요.",
+        "1개 포인트 모드" to
+            "한 점을 정한 간격으로 계속 탭해요. '+ 추가' › 1개 포인트를 고르고 간격을 정한 뒤 '화면에서 위치 정하기'를 누르세요.",
+        "다중 포인트 모드" to
+            "여러 위치를 순서대로 눌러요. 컨트롤러의 ⊕로 탭·길게 누르기·스와이프를 더하고, ⊖로 마지막 타깃을 빼요. " +
+            "스와이프는 번호 원(시작)과 빈 원(끝) 두 개를 끌어서 정해요.",
+        "컨트롤러" to
+            "▶ 시작 / ■ 정지, 저장, 설정(이 시나리오 편집), ✕ 닫기. 점 여섯 개 손잡이를 끌면 옮겨져요. " +
+            "실행 중에는 누른 횟수와 경과 시간이 보이고, 번호 원은 흐려져서 터치를 막지 않아요.",
+        "목록에서 바로 실행" to
+            "첫 화면 카드의 ▶를 누르면 컨트롤러가 뜨고 앱이 뒤로 가요. 누를 앱으로 가서 컨트롤러의 ▶를 누르세요.",
+        "정지 조건" to
+            "멈추지 않음, 횟수(바퀴 수), 시간 중에서 골라요. 언제든 ■, 알림의 '정지', 빠른 설정 타일로 멈출 수 있어요.",
+        "사람처럼 누르기" to
+            "간격(± ms)과 위치(± px)에 무작위 오차를 넣으면 누를 때마다 조금씩 다르게 눌러요.",
+        "시간 단위" to
+            "시간 입력 칸 옆의 단위(ms·초·분)를 누르면 단위가 바뀌어요. 1.5초처럼 소수도 돼요.",
+        "빠른 설정 타일" to
+            "알림창 편집에서 '자동클릭' 타일을 추가하세요. 누를 때마다 띄우기 → 시작 → 정지 순으로 동작해요.",
+        "백업" to
+            "설정 › 백업에서 모든 시나리오를 파일로 내보내고, 다른 폰에서 가져올 수 있어요. 가져오면 기존 시나리오 뒤에 더해져요.",
+        "잘 안 눌릴 때" to
+            "누르는 시간을 조금 늘려 보세요 (탭 40ms → 80ms). 화면을 돌리면 좌표가 달라지니 같은 방향에서 쓰세요.",
+    )
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = vbox()
+        val content = vbox(12).apply { setPadding(dp(20), dp(8), dp(20), dp(32)) }
+        root.addView(hbox(8).apply {
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            addView(circleButton(R.drawable.ic_back, "뒤로", Palette.BG, Palette.TEXT) { finish() })
+            addView(label("사용 방법", 17f, Palette.TEXT, HEAVY).apply { gravity = Gravity.CENTER }, lp(0, WRAP, 1f))
+            addView(View(context), lp(dp(44), dp(44)))
+        })
+        root.addView(ScrollView(this).apply {
+            clipToPadding = false
+            addView(content, FrameLayout.LayoutParams(MATCH, WRAP))
+        }, lp(MATCH, 0, 1f))
+        setContentView(root)
+        applyInsets(root)
+        topics.forEachIndexed { i, (title, body) ->
+            content.addView(card().apply {
+                addView(hbox(10).apply {
+                    addView(label((i + 1).toString(), 13f, Palette.TEXT, HEAVY).apply {
+                        gravity = Gravity.CENTER
+                        background = oval(Palette.TINTS[i % Palette.TINTS.size])
+                    }, lp(dp(28), dp(28)))
+                    addView(label(title, 16f, Palette.TEXT, BOLD), lp(0, WRAP, 1f))
+                })
+                addView(label(body, 14f, Palette.TEXT2).apply {
+                    setLineSpacing(0f, 1.35f)
+                    setPadding(0, dp(10), 0, 0)
+                })
+            }, lp(MATCH, WRAP))
+        }
+    }
+}

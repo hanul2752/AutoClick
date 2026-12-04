@@ -26,6 +26,15 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".HelpActivity"
+            android:exported="false" />
+
         <service
             android:name=".ClickService"
             android:exported="true"
