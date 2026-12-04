@@ -18,7 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
 
-/** 첫 화면: 최근 시나리오 카드 + 내 시나리오 목록(2열). */
+/** 첫 화면: 가운데 큰 ▶(최근 시나리오) + 옆으로 넘기는 내 시나리오 칩. */
 class MainActivity : Activity() {
 
     private lateinit var content: LinearLayout
@@ -62,18 +62,15 @@ class MainActivity : Activity() {
         content.addView(heroCard(hero))
         if (list.isNotEmpty()) {
             content.addView(sectionHeader())
-            content.addView(grid(list))
+            content.addView(chips(list, hero))
         }
     }
 
     // region parts
 
     private fun header() = hbox().apply {
-        gravity = Gravity.BOTTOM
-        val titles = vbox(4)
-        titles.addView(label("오늘도 대신 눌러 드릴게요", 13f, Palette.TEXT2, MEDIUM))
-        titles.addView(label("자동클릭", 28f, Palette.TEXT, HEAVY).apply { letterSpacing = -0.02f })
-        addView(titles, lp(0, WRAP, 1f))
+        gravity = Gravity.CENTER_VERTICAL
+        addView(label("자동클릭", 28f, Palette.TEXT, HEAVY).apply { letterSpacing = -0.02f }, lp(0, WRAP, 1f))
         addView(circleButton(R.drawable.ic_more, "설정", Palette.SOFT, Palette.TEXT) {
             startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
         })
@@ -108,43 +105,56 @@ class MainActivity : Activity() {
         addView(row, lp(MATCH, WRAP))
     }
 
-    private fun heroCard(s: Scenario?) = vbox(16).apply {
-        background = roundRect(Palette.ACCENT, dp(28).toFloat())
-        setPadding(dp(22), dp(22), dp(22), dp(22))
+    private fun heroCard(s: Scenario?) = vbox().apply {
+        gravity = Gravity.CENTER_HORIZONTAL
         if (s == null) {
-            addView(label("첫 시나리오를 만들어 보세요", 22f, Palette.CARD, HEAVY))
-            addView(label("누를 위치를 화면에 놓고, 간격과 반복을 정하면 끝이에요.", 14f, Palette.CARD).apply {
+            background = roundRect(Palette.CARD, dp(28).toFloat())
+            setPadding(dp(22), dp(26), dp(22), dp(22))
+            addView(label("첫 시나리오를 만들어 보세요", 20f, Palette.TEXT, HEAVY).apply { gravity = Gravity.CENTER })
+            addView(label("누를 위치를 화면에 놓고, 간격과 반복을 정하면 끝이에요.", 14f, Palette.TEXT2).apply {
+                gravity = Gravity.CENTER
                 setLineSpacing(0f, 1.3f)
+                setPadding(0, dp(6), 0, dp(18))
             })
             val row = hbox(8)
-            row.addView(pillButton("1개 포인트", Palette.CARD, Palette.TEXT) { createScenario(true) }, lp(0, dp(52), 1f))
-            row.addView(pillButton("다중 포인트", Palette.CARD, Palette.TEXT) { createScenario(false) }, lp(0, dp(52), 1f))
+            row.addView(pillButton("1개 포인트", Palette.ACCENT, Palette.CARD) { createScenario(true) }, lp(0, dp(52), 1f))
+            row.addView(pillButton("다중 포인트", Palette.SOFT, Palette.TEXT) { createScenario(false) }, lp(0, dp(52), 1f))
             addView(row, lp(MATCH, WRAP))
             return@apply
         }
-        val top = hbox()
-        top.addView(label("최근 사용", 13f, Palette.CARD, MEDIUM).apply {
-            background = roundRect(0x2EFFFFFF, dp(14).toFloat())
-            setPadding(dp(11), dp(5), dp(11), dp(5))
-        })
-        top.addView(View(context), lp(0, 1, 1f))
-        top.addView(label("타깃 ${s.steps.size}개", 13f, Palette.CARD, MEDIUM))
-        addView(top, lp(MATCH, WRAP))
-        val texts = vbox(4)
-        texts.addView(label(s.name, 22f, Palette.CARD, HEAVY))
-        texts.addView(label(s.summary(), 14f, Palette.CARD))
-        texts.isClickable = true
-        texts.setOnClickListener { openEditor(s) }
-        addView(texts, lp(MATCH, WRAP))
+        setPadding(0, dp(8), 0, 0)
+        // 이름을 누르면 편집
+        val texts = vbox(3).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            isClickable = true
+            contentDescription = "${s.name} 편집"
+            setOnClickListener { openEditor(s) }
+            addView(label("최근 시나리오", 13f, Palette.TEXT2, MEDIUM))
+            addView(label(s.name, 22f, Palette.TEXT, HEAVY).apply { gravity = Gravity.CENTER; maxLines = 2 })
+            addView(label(s.summary(), 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
+        }
+        addView(texts, lp(WRAP, WRAP))
+        // 큰 시작 버튼: 옅은 원 안에 주황 원
         val running = ClickService.instance?.let { it.isShowing(s.id) && it.running } == true
-        addView(pillButton(if (running) "정지" else "바로 시작", Palette.CARD, Palette.TEXT,
-            if (running) R.drawable.ic_stop else R.drawable.ic_play) {
-            if (running) ClickService.instance?.stopRun() else launch(s)
+        val ring = FrameLayout(context).apply { background = oval(Palette.ACCENT_SOFT) }
+        val play = FrameLayout(context).apply {
+            background = pressable(oval(Palette.ACCENT), onDark = true)
+            elevation = dp(8).toFloat()
+            isClickable = true
+            contentDescription = if (running) "정지" else "${s.name} 시작"
+            addView(icon(if (running) R.drawable.ic_stop else R.drawable.ic_play, Palette.CARD, 44),
+                FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+            setOnClickListener { if (running) ClickService.instance?.stopRun() else launch(s) }
+        }
+        ring.addView(play, FrameLayout.LayoutParams(dp(112), dp(112), Gravity.CENTER))
+        addView(ring, lp(dp(150), dp(150)).apply { topMargin = dp(22) })
+        addView(label(if (running) "실행 중 · 눌러서 정지" else "눌러서 시작 · 편집은 이름을 탭", 12f, Palette.TEXT2).apply {
+            setPadding(0, dp(12), 0, 0)
         })
     }
 
     private fun sectionHeader() = hbox().apply {
-        setPadding(dp(4), dp(4), dp(4), 0)
+        setPadding(dp(4), dp(8), dp(4), 0)
         addView(label("내 시나리오", 17f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
         addView(label("+ 추가", 14f, Palette.ACCENT, BOLD).apply {
             gravity = Gravity.CENTER
@@ -155,40 +165,45 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun grid(list: List<Scenario>) = vbox(12).apply {
-        list.chunked(2).forEachIndexed { row, pair ->
-            val line = hbox(12).apply { gravity = Gravity.TOP }
-            pair.forEachIndexed { col, s -> line.addView(tile(s, row * 2 + col), lp(0, WRAP, 1f)) }
-            if (pair.size == 1) line.addView(View(context), lp(0, 1, 1f))
-            addView(line, lp(MATCH, WRAP))
+    /** 옆으로 넘기는 시나리오 칩. 누르면 위의 큰 버튼 대상으로, 길게 누르면 메뉴. */
+    private fun chips(list: List<Scenario>, hero: Scenario?) = android.widget.HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        clipToPadding = false
+        val row = hbox(10)
+        var selectedView: View? = null
+        list.forEachIndexed { i, s ->
+            val chip = chip(s, i, s.id == hero?.id)
+            if (s.id == hero?.id) selectedView = chip
+            row.addView(chip, lp(dp(124), WRAP))
         }
+        addView(row, FrameLayout.LayoutParams(WRAP, WRAP))
+        selectedView?.let { v -> post { smoothScrollTo((v.left - dp(20)).coerceAtLeast(0), 0) } }
     }
 
-    private fun tile(s: Scenario, index: Int) = vbox(14).apply {
-        background = pressable(roundRect(Palette.CARD, dp(22).toFloat()))
-        setPadding(dp(16), dp(16), dp(16), dp(16))
+    private fun chip(s: Scenario, index: Int, selected: Boolean) = vbox(10).apply {
+        background = pressable(
+            if (selected) roundRect(Palette.CARD, dp(20).toFloat(), dp(2), Palette.ACCENT)
+            else roundRect(Palette.CARD, dp(20).toFloat()),
+        )
+        setPadding(dp(14), dp(14), dp(14), dp(14))
         isClickable = true
         isLongClickable = true
         contentDescription = s.name
         val box = FrameLayout(context).apply {
-            background = roundRect(Palette.TINTS[index % Palette.TINTS.size], dp(14).toFloat())
-            addView(icon(R.drawable.ic_hand, Palette.TEXT, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+            background = roundRect(Palette.TINTS[index % Palette.TINTS.size], dp(12).toFloat())
+            addView(icon(R.drawable.ic_hand, Palette.TEXT, 18), FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER))
         }
-        val top = hbox()
-        top.addView(box, lp(dp(40), dp(40)))
-        top.addView(View(context), lp(0, 1, 1f))
-        // 목록에서 바로 실행
-        val running = ClickService.instance?.let { it.isShowing(s.id) && it.running } == true
-        top.addView(circleButton(if (running) R.drawable.ic_stop else R.drawable.ic_play,
-            if (running) "정지" else "${s.name} 실행", Palette.ACCENT_SOFT, Palette.ACCENT) {
-            if (running) ClickService.instance?.stopRun() else launch(s)
-        }.apply { setPadding(dp(14), dp(14), dp(14), dp(14)) })
-        addView(top, lp(MATCH, WRAP))
-        val texts = vbox(3)
-        texts.addView(label(s.name, 15f, Palette.TEXT, BOLD).apply { maxLines = 2 })
-        texts.addView(label(s.shortSummary(), 12f, Palette.TEXT2))
+        addView(box, lp(dp(36), dp(36)))
+        val texts = vbox(2)
+        texts.addView(label(s.name, 14f, Palette.TEXT, BOLD).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        texts.addView(label(s.shortSummary(), 12f, Palette.TEXT2).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         addView(texts, lp(MATCH, WRAP))
-        setOnClickListener { openEditor(s) }
+        setOnClickListener {
+            if (selected) openEditor(s) else {
+                Prefs.of(this@MainActivity).lastScenarioId = s.id
+                render()
+            }
+        }
         setOnLongClickListener { showTileMenu(s); true }
     }
 
@@ -238,11 +253,13 @@ class MainActivity : Activity() {
     private fun showTileMenu(s: Scenario) {
         AlertDialog.Builder(this)
             .setTitle(s.name)
-            .setItems(arrayOf("이름 바꾸기", "복제", "삭제")) { _, which ->
+            .setItems(arrayOf("시작", "편집", "이름 바꾸기", "복제", "삭제")) { _, which ->
                 when (which) {
-                    0 -> rename(s)
-                    1 -> Store.duplicate(this, s)
-                    2 -> confirmDelete(s)
+                    0 -> launch(s)
+                    1 -> openEditor(s)
+                    2 -> rename(s)
+                    3 -> Store.duplicate(this, s)
+                    4 -> confirmDelete(s)
                 }
             }
             .showTinted()
