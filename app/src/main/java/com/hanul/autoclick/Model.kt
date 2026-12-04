@@ -94,7 +94,7 @@ class Scenario(
 
     fun summary(): String {
         val parts = mutableListOf(intervalText(), repeatText())
-        if (jitterMs > 0) parts += "무작위 ±${jitterMs}ms"
+        if (jitterMs > 0) parts += "탐지 방지"
         if (posJitterPx > 0) parts += "위치 ±${posJitterPx}px"
         return parts.joinToString(" · ")
     }
@@ -114,6 +114,9 @@ class Scenario(
     }
 
     companion object {
+        /** 탐지 방지를 켜면 간격에 더하는 무작위 범위 (± 0.2초). */
+        const val ANTI_DETECT_MS = 200
+
         fun fromJson(o: JSONObject): Scenario {
             val s = Scenario(
                 o.optString("id").ifEmpty { UUID.randomUUID().toString() },

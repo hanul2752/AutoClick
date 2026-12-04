@@ -27,7 +27,7 @@ class EditorActivity : Activity() {
     private lateinit var nameField: EditText
     private lateinit var countField: EditText
     private lateinit var durationField: TimeField
-    private lateinit var jitterField: EditText
+    private lateinit var antiDetect: android.widget.Switch
     private lateinit var posJitterField: EditText
     private lateinit var countRow: View
     private lateinit var durationRow: View
@@ -97,7 +97,7 @@ class EditorActivity : Activity() {
         nameField.text.toString().trim().takeIf { it.isNotEmpty() }?.let { scenario.name = it }
         scenario.repeatCount = countField.longValue(10, 1, 1_000_000).toInt()
         scenario.durationSec = (durationField.valueMs(600_000, 1000, 24 * 3_600_000L) / 1000).toInt()
-        scenario.jitterMs = jitterField.longValue(0, 0, 60_000).toInt()
+        scenario.jitterMs = if (antiDetect.isChecked) Scenario.ANTI_DETECT_MS else 0
         scenario.posJitterPx = posJitterField.longValue(0, 0, 500).toInt()
         scenario.steps.firstOrNull()?.let { step ->
             singleDelay?.let { step.delayMs = it.valueMs(500, 0, 3_600_000) }
@@ -188,12 +188,30 @@ class EditorActivity : Activity() {
     }
 
     private fun jitterCard() = card().apply {
-        addView(fieldLabel("사람처럼 누르기 (무작위 오차)"))
-        jitterField = numberField(scenario.jitterMs.toLong())
+        addView(fieldLabel("사람처럼 누르기"))
+        antiDetect = android.widget.Switch(context).apply {
+            isChecked = scenario.jitterMs > 0
+            text = "탐지 방지"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(Palette.TEXT)
+            typeface = BOLD
+            minHeight = dp(48)
+            thumbTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Palette.ACCENT, Palette.CARD),
+            )
+            trackTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(0x66C8461F, Palette.LINE),
+            )
+        }
+        addView(antiDetect, lp(MATCH, WRAP))
+        addView(label("켜면 누를 때마다 간격을 기준값에서 ±0.2초 안에서 무작위로 바꿔요.", 12f, Palette.TEXT2).apply {
+            setLineSpacing(0f, 1.3f)
+        })
         posJitterField = numberField(scenario.posJitterPx.toLong())
-        addView(unitRow(jitterField, "± ms 간격"), lp(MATCH, WRAP))
-        addView(unitRow(posJitterField, "± px 위치"), lp(MATCH, WRAP))
-        addView(label("누를 때마다 간격과 위치를 이 범위 안에서 무작위로 바꿔요. 0이면 끔.", 12f, Palette.TEXT2).apply {
+        addView(unitRow(posJitterField, "± px 위치 오차"), lp(MATCH, WRAP))
+        addView(label("누르는 위치를 이 범위 안에서 무작위로 옮겨요. 0이면 끔.", 12f, Palette.TEXT2).apply {
             setLineSpacing(0f, 1.3f)
             setPadding(0, dp(8), 0, 0)
         })
