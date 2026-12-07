@@ -23,7 +23,8 @@ class SpotsTest {
 
     @Test fun defaults() {
         val s = Spots.defaults()
-        assertEquals(listOf("가경동", "복대동", "율량동", "산남동", "용암동", "분평동"), s.map { it.name })
+        assertEquals(listOf("가경동", "복대동", "율량동", "산남동", "용암동", "분평동", "봉명동"), s.map { it.name })
+        assertEquals(13600, s.first { it.name == "봉명동" }.prices["흥덕구 문암동"])
         val g = s.first { it.name == "가경동" }
         // 송절동 두 조각(15,200·16,000)은 하나로, 낮은 금액
         assertEquals(15200, g.prices["흥덕구 송절동"])
