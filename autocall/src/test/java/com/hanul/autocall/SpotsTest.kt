@@ -62,9 +62,12 @@ class SpotsTest {
     }
 
     @Test fun unpriced_usesTimeFare() {
-        // 산남동 금액표는 비어 있음 → 콜 선택 지역 + 운행 시간 요금 (20분 → 1.5분마다 → 20,000원)
-        assertEquals(Verdict.SKIP, v("산남동", "청주시청원구 오창읍양청리", 19200, min = 20))
-        assertEquals(Verdict.GRAB, v("산남동", "청주시청원구 오창읍양청리", 20000, min = 20))
+        // 용암동 금액표는 비어 있음 → 콜 선택 지역 + 운행 시간 요금 (20분 → 1.5분마다 → 20,000원)
+        assertEquals(Verdict.SKIP, v("용암동", "청주시청원구 오창읍양청리", 19200, min = 20))
+        assertEquals(Verdict.GRAB, v("용암동", "청주시청원구 오창읍양청리", 20000, min = 20))
+        // 산남동 금액표 (오창 양청리 22,400원)
+        assertEquals(Verdict.SKIP, v("산남동", "청주시청원구 오창읍양청리", 21600))
+        assertEquals(Verdict.GRAB, v("산남동", "청주시청원구 오창읍양청리", 22400))
         // 봉명동 금액표 (내수 23,200원)
         assertEquals(Verdict.SKIP, v("봉명동", "청주시청원구 내수읍내수리", 21600))
         assertEquals(Verdict.GRAB, v("봉명동", "청주시청원구 내수읍내수리", 23200))
