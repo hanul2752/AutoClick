@@ -12,7 +12,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 
 /**
- * '화면 글자 보기' 창: 오토콜이 지금 화면에서 읽을 수 있는 글자를 보여 준다.
+ * '화면 글자 보기' 창: 바로콜이 지금 화면에서 읽을 수 있는 글자를 보여 준다.
  * 이 앱에서 글자 인식(글자 찾아 누르기)을 쓸 수 있는지 확인하는 용도.
  */
 class TextPanel(private val service: CallService) {
@@ -65,7 +65,7 @@ class TextPanel(private val service: CallService) {
         if (items.isEmpty()) {
             list.addView(c.label(
                 "읽은 글자가 없어요.\n이 앱은 글자를 그림으로 그려서 '화면 글자 읽기'로는 찾을 수 없을 수 있어요. " +
-                    "접근성에서 오토콜을 껐다가 다시 켠 뒤 한 번 더 확인해 보세요.",
+                    "접근성에서 바로콜을 껐다가 다시 켠 뒤 한 번 더 확인해 보세요.",
                 13f, Palette.TEXT2,
             ).apply { setLineSpacing(0f, 1.3f) })
             return

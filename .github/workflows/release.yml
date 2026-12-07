@@ -89,7 +89,7 @@ jobs:
           if [ -s RELEASE_NOTES.md ]; then cp RELEASE_NOTES.md "$RUNNER_TEMP/notes.md"; else echo "새 버전" > "$RUNNER_TEMP/notes.md"; fi
           gh release create "v$NAME" "$OUT" --title "자동클릭 v$NAME" --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA"
 
-  # 오토콜(autocall 모듈): 같은 서명 키, 태그 autocall-v<버전>. 자동클릭 업데이트(releases/latest)에 끼지 않게 --latest=false.
+  # 바로콜(autocall 모듈): 같은 서명 키, 태그 autocall-v<버전>. 자동클릭 업데이트(releases/latest)에 끼지 않게 --latest=false.
   autocall:
     runs-on: ubuntu-latest
     steps:
@@ -109,7 +109,7 @@ jobs:
         run: |
           NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' autocall/build.gradle.kts)
           if ! [[ "$NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::오토콜 versionName($NAME)은 주.부.수 세 숫자 형식이어야 합니다."
+            echo "::error::바로콜 versionName($NAME)은 주.부.수 세 숫자 형식이어야 합니다."
             exit 1
           fi
           MODE=build
@@ -148,7 +148,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AutoCall-${{ steps.ver.outputs.name }}
+          name: BaroCall-${{ steps.ver.outputs.name }}
           path: autocall/build/outputs/apk/release/*.apk
           retention-days: 1
 
@@ -158,9 +158,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ steps.ver.outputs.name }}
         run: |
-          OUT="AutoCall-v$NAME.apk"
+          OUT="BaroCall-v$NAME.apk"
           APK=autocall/build/outputs/apk/release/autocall-release.apk
           test -f "$APK" || { echo "::error::서명된 APK가 없습니다."; exit 1; }
           cp "$APK" "$OUT"
           if [ -s autocall/RELEASE_NOTES.md ]; then cp autocall/RELEASE_NOTES.md "$RUNNER_TEMP/notes.md"; else echo "새 버전" > "$RUNNER_TEMP/notes.md"; fi
-          gh release create "autocall-v$NAME" "$OUT" --title "오토콜 v$NAME" --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" --latest=false
+          gh release create "autocall-v$NAME" "$OUT" --title "바로콜 v$NAME" --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" --latest=false

@@ -17,7 +17,7 @@ object ScreenText {
 
     /**
      * 읽을 창들: 앱 화면과 다른 앱 위에 뜬 팝업(콜 알림 등).
-     * 오토콜 자신, 키보드, 상태바·알림창은 뺀다.
+     * 바로콜 자신, 키보드, 상태바·알림창은 뺀다.
      */
     fun roots(service: AccessibilityService): List<AccessibilityNodeInfo> {
         val own = service.packageName

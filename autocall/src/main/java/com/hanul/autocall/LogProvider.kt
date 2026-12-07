@@ -14,7 +14,7 @@ import java.io.FileNotFoundException
 /** '기록 보내기' 파일 하나만 다른 앱(카톡·메일)에 잠깐 읽게 해 준다. */
 class LogProvider : ContentProvider() {
     companion object {
-        const val FILE = "autocall-log.txt"
+        const val FILE = "barocall-log.txt"
         private const val AUTHORITY = "com.hanul.autocall.log"
         fun uri(context: Context): Uri = Uri.parse("content://$AUTHORITY/$FILE")
     }

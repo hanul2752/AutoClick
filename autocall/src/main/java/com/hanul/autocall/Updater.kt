@@ -224,10 +224,10 @@ object Updater {
         return conn
     }
 
-    /** 오토콜 릴리스 태그 머리말. 같은 저장소의 자동클릭 릴리스(v...)와 구분한다. */
+    /** 바로콜 릴리스 태그 머리말. 같은 저장소의 자동클릭 릴리스(v...)와 구분한다. */
     private const val TAG_PREFIX = "autocall-v"
 
-    /** 최신 오토콜 릴리스. 아직 없으면 null = 최신 버전으로 본다. */
+    /** 최신 바로콜 릴리스. 아직 없으면 null = 최신 버전으로 본다. */
     private fun fetchLatest(): Release? {
         val conn = try {
             open("https://api.github.com/repos/$REPOSITORY/releases?per_page=30")

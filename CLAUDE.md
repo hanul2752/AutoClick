@@ -7,4 +7,4 @@
 - 버전을 올릴 때 `versionCode`(정수)도 반드시 1 올린다.
 - 버전을 올리면 `RELEASE_NOTES.md`를 그 버전의 변경 사항(한국어, • 목록)으로 바꾼다. 기본 브랜치에 push하면 자동으로 릴리스된다.
 - UI는 디자인 시안 C(웜 소프트)를 따른다: 바탕 #F5F2EC, 카드 흰색, 글자 #24211D, 포인트 #C8461F, 둥근 카드와 알약 버튼.
-- 오토콜(`autocall/`)도 같은 규칙: `autocall/build.gradle.kts`의 versionName·versionCode를 올리고 `autocall/RELEASE_NOTES.md`를 바꾼다. 태그는 `autocall-v1.0.0` 형식, 자동클릭과 버전 번호는 따로 간다.
+- 바로콜(`autocall/`)도 같은 규칙: `autocall/build.gradle.kts`의 versionName·versionCode를 올리고 `autocall/RELEASE_NOTES.md`를 바꾼다. 태그는 `autocall-v1.0.0` 형식, 자동클릭과 버전 번호는 따로 간다.

@@ -68,7 +68,7 @@ object CallLog {
     /** 보내기용 글 파일: 앱 버전, 설정(규칙), 기록과 화면 글자. */
     fun export(context: Context): File {
         val sb = StringBuilder()
-        sb.append("오토콜 기록 · 버전 ").append(Updater.currentVersion(context))
+        sb.append("바로콜 기록 · 버전 ").append(Updater.currentVersion(context))
             .append(" · 만든 때 ").append(time(System.currentTimeMillis())).append('\n')
         sb.append("화면 크기 ").append(Screen.size(context).let { "${it.x}x${it.y}" }).append("\n\n")
         sb.append("[설정]\n").append(ConfigStore.get(context).toJson().toString(1)).append("\n\n")

@@ -12,7 +12,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 
 /**
- * 판정 보기 창: 지금 화면의 콜을 오토콜이 어떻게 읽고 어떻게 판정하는지 보여 준다 (누르지 않음).
+ * 판정 보기 창: 지금 화면의 콜을 바로콜이 어떻게 읽고 어떻게 판정하는지 보여 준다 (누르지 않음).
  * 규칙을 바꾼 뒤 맞게 판정하는지 확인하는 용도.
  */
 class JudgePanel(private val service: CallService) {

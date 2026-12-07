@@ -43,7 +43,7 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
     }
 
     companion object {
-        /** 오토콜 자신·키보드·상태바를 뺀 창들을 읽는다. [onlyPackage]가 있으면 그 앱 창만. */
+        /** 바로콜 자신·키보드·상태바를 뺀 창들을 읽는다. [onlyPackage]가 있으면 그 앱 창만. */
         fun read(service: AccessibilityService, onlyPackage: String? = null): Snapshot {
             val out = mutableListOf<Node>()
             val pkgs = mutableSetOf<String>()

@@ -18,7 +18,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.Toast
 
-/** 오토콜 첫 화면: 띄우기, 공통 조건, 도착지 규칙 목록, 최근 기록. */
+/** 바로콜 첫 화면: 띄우기, 공통 조건, 도착지 규칙 목록, 최근 기록. */
 class MainActivity : Activity() {
 
     private lateinit var content: LinearLayout
@@ -91,7 +91,7 @@ class MainActivity : Activity() {
         renderTabs()
         when (tab) {
             0 -> {
-                content.addView(header("오토콜"))
+                content.addView(header("바로콜"))
                 (Updater.state as? Updater.State.Ready)?.let { content.addView(updateCard(it.release.version)) }
                 if (CallService.instance == null) content.addView(serviceCard())
                 content.addView(startCard())
@@ -164,7 +164,7 @@ class MainActivity : Activity() {
         background = roundRect(Palette.CARD, dp(22).toFloat(), dp(2), Palette.ACCENT)
         addView(label("접근성 서비스를 켜 주세요", 16f, Palette.TEXT, BOLD))
         addView(label(
-            "설정 › 접근성 › 설치된 앱 › 오토콜을 켜야 콜 화면을 읽고 누를 수 있어요.\n" +
+            "설정 › 접근성 › 설치된 앱 › 바로콜을 켜야 콜 화면을 읽고 누를 수 있어요.\n" +
                 "켜지지 않으면 앱 정보 › 오른쪽 위 ⋮ › '제한된 설정 허용'을 먼저 눌러 주세요.",
             13f, Palette.TEXT2,
         ).apply { setLineSpacing(0f, 1.3f); setPadding(0, dp(6), 0, dp(14)) })
@@ -407,8 +407,8 @@ class MainActivity : Activity() {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "오토콜 기록")
-            clipData = android.content.ClipData.newRawUri("오토콜 기록", uri)
+            putExtra(Intent.EXTRA_SUBJECT, "바로콜 기록")
+            clipData = android.content.ClipData.newRawUri("바로콜 기록", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         runCatching { startActivity(Intent.createChooser(send, "기록 보내기")) }
@@ -416,7 +416,7 @@ class MainActivity : Activity() {
     }
 
     private fun aboutCard() = card().apply {
-        addView(label("오토콜 ${Updater.currentVersion(context)}", 14f, Palette.TEXT, BOLD))
+        addView(label("바로콜 ${Updater.currentVersion(context)}", 14f, Palette.TEXT, BOLD))
         addView(label("업데이트 확인", 14f, Palette.ACCENT, BOLD).apply {
             minHeight = dp(40)
             gravity = Gravity.CENTER_VERTICAL

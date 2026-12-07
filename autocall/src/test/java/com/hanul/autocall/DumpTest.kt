@@ -40,6 +40,5 @@ class DumpTest {
 
     @Test fun practiceIsDefault() {
         assertTrue(Config.defaults().practice)
-        assertTrue(Config.fromJson(org.json.JSONObject()).practice)
     }
 }

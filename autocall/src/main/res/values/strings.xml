@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">오토콜</string>
+    <string name="app_name">바로콜</string>
     <string name="a11y_description">콜 대기 화면의 글자(거리, 금액, 도착지)를 읽어 정한 조건에 맞는 콜을 눌러 줍니다. 읽은 내용은 폰 밖으로 보내지 않습니다.</string>
     <string name="update_err_check">업데이트를 확인하지 못했어요</string>
     <string name="update_err_download">새 버전을 받지 못했어요</string>
