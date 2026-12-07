@@ -74,6 +74,7 @@ jobs:
         with:
           name: AutoClick-${{ steps.ver.outputs.name }}
           path: app/build/outputs/apk/release/*.apk
+          retention-days: 1
 
       - name: GitHub Release 생성
         if: steps.ver.outputs.mode == 'release'
@@ -145,6 +146,7 @@ jobs:
         with:
           name: AutoCall-${{ steps.ver.outputs.name }}
           path: autocall/build/outputs/apk/release/*.apk
+          retention-days: 1
 
       - name: GitHub Release 생성
         if: steps.ver.outputs.mode == 'release'
