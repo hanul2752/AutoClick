@@ -45,6 +45,9 @@ class Controller(private val service: CallService) {
     private var shown = false
     private lateinit var where: android.widget.TextView
     private lateinit var refreshOnly: android.widget.TextView
+    private lateinit var bubbleText: android.widget.TextView
+    /** 펼친 메뉴의 ▶ 아래: 새로고침 횟수. */
+    private lateinit var count: android.widget.TextView
     private val onConfig: () -> Unit = { where.post { showWhere() } }
 
     private fun key(): String {
@@ -88,6 +91,11 @@ class Controller(private val service: CallService) {
         refreshOnly.background = pressable(roundRect(if (only) Palette.ACCENT else 0x22FFFFFF, ctx.dp(16).toFloat()), onDark = true)
         refreshOnly.setTextColor(if (only) Palette.CARD else Palette.ON_DARK)
         if (value && !collapsed) setCollapsed(true)
+        if (!value) {
+            bubbleText.text = "콜"
+            bubbleText.textSize = 18f
+            count.visibility = View.GONE
+        }
     }
 
     private fun build() {
@@ -106,6 +114,8 @@ class Controller(private val service: CallService) {
             setOnClickListener { service.toggleRun() }
         }
         pill.addView(play, lp(ctx.dp(52), ctx.dp(52)))
+        count = ctx.label("", 11f, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
+        pill.addView(count, lp(ctx.dp(52), WRAP).apply { topMargin = ctx.dp(4) })
         // 내 위치: 누를 때마다 다음 대표지역으로 (마지막 다음은 대표지역 외).
         where = textButton("") { nextSpot() }.apply { textSize = 12f }
         showWhere()
@@ -115,6 +125,7 @@ class Controller(private val service: CallService) {
         pill.addView(refreshOnly)
         pill.addView(textButton("판정") { service.toggleJudgePanel() })
         pill.addView(textButton("글자") { service.toggleTextPanel() })
+        pill.addView(iconButton(R.drawable.ic_settings, "바로콜 설정 화면") { openApp() })
         pill.addView(iconButton(R.drawable.ic_minimize, "접기") { setCollapsed(true) })
         pill.addView(iconButton(R.drawable.ic_close, "닫기") { service.closeController() })
 
@@ -122,13 +133,37 @@ class Controller(private val service: CallService) {
         bubble.elevation = ctx.dp(10).toFloat()
         ring = oval(0, ctx.dp(3), 0)
         bubble.addView(View(ctx).apply { background = ring }, FrameLayout.LayoutParams(MATCH, MATCH))
-        bubble.addView(ctx.label("콜", 18f, Palette.ON_DARK, HEAVY).apply { gravity = Gravity.CENTER },
-            FrameLayout.LayoutParams(MATCH, MATCH))
+        bubbleText = ctx.label("콜", 18f, Palette.ON_DARK, HEAVY).apply { gravity = Gravity.CENTER }
+        bubble.addView(bubbleText, FrameLayout.LayoutParams(MATCH, MATCH))
         bubble.contentDescription = "메뉴 펼치기"
         bubble.setOnClickListener { setCollapsed(false) }
 
         root.addView(pill, FrameLayout.LayoutParams(WRAP, WRAP))
         root.addView(bubble, FrameLayout.LayoutParams(ctx.dp(54), ctx.dp(54)))
+    }
+
+    /** 새로고침을 누를 때마다: 횟수를 보이고 살짝 튀게 해서 돌고 있는 걸 알게 한다. 버튼을 못 찾으면 그렇게 표시. */
+    fun onRefresh(n: Int, found: Boolean) {
+        if (!shown) return
+        val t = if (found) "↻$n" else "↻못찾음"
+        bubbleText.text = t
+        bubbleText.textSize = if (t.length > 4) 11f else 14f
+        bubbleText.setTextColor(if (found) Palette.ON_DARK else 0xFFFF6B6B.toInt())
+        count.text = t
+        count.setTextColor(if (found) Palette.ON_DARK else 0xFFFF6B6B.toInt())
+        count.visibility = View.VISIBLE
+        listOf(bubble, play).forEach { v ->
+            v.animate().cancel()
+            v.scaleX = 0.82f; v.scaleY = 0.82f
+            v.animate().scaleX(1f).scaleY(1f).setDuration(220).start()
+        }
+    }
+
+    /** 바로콜 메인 화면 열기. */
+    private fun openApp() {
+        val i = android.content.Intent(service, MainActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        runCatching { service.startActivity(i) }
     }
 
     private fun showWhere() {

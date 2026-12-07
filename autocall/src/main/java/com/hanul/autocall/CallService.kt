@@ -90,6 +90,7 @@ class CallService : AccessibilityService() {
     }
 
     private val tapMark by lazy { TapMark(this) }
+    private var refreshCount = 0
 
     /** 지금 새로고침만 누르는 중인지. */
     val refreshOnly get() = engine?.refreshOnly == true
@@ -132,6 +133,7 @@ class CallService : AccessibilityService() {
             refreshOnly = refreshOnly,
             startTarget = target,
             onWatch = { pkg -> watchTrip(pkg) },
+            onRefresh = { found -> if (found) refreshCount++; controller?.onRefresh(refreshCount, found) },
         )
         if (refreshOnly) {
             if (Text.words(ConfigStore.get(this).refreshText).isEmpty()) {
@@ -140,6 +142,7 @@ class CallService : AccessibilityService() {
             }
             Toast.makeText(this, "바로콜 꺼짐: 새로고침만 누르는 중 (2초마다)", Toast.LENGTH_SHORT).show()
         }
+        refreshCount = 0
         engine = e
         controller?.setRunning(true)
         e.start()

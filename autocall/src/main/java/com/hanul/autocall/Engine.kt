@@ -28,6 +28,8 @@ class Engine(
     private val startTarget: String? = null,
     /** 수락했거나(누름·배정 화면) 직접 판단하라고 멈췄을 때: 이 앱의 화면을 지켜보게 한다. */
     private val onWatch: (pkg: String?) -> Unit = {},
+    /** 새로고침을 누를 때마다 (버튼을 찾았는지). 메뉴에 횟수 표시용. */
+    private val onRefresh: (found: Boolean) -> Unit = {},
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val ctx = service.applicationContext
@@ -95,7 +97,9 @@ class Engine(
         if (refreshOnly) {
             if (now >= nextRefreshAt) {
                 val app = s.only(target)
-                findRefresh(app, Text.words(cfg.refreshText))?.let { tap(it, cfg.jitter) }
+                val btn = findRefresh(app, Text.words(cfg.refreshText))
+                if (btn != null) tap(btn, cfg.jitter)
+                onRefresh(btn != null)
                 nextRefreshAt = now + refreshDelay()
             }
             later(200)
@@ -217,6 +221,7 @@ class Engine(
             // 새로고침은 실제 손가락처럼 화면을 톡 누른다 (앱이 접근성 클릭을 무시할 수 있어서).
             val btn = findRefresh(app, refreshWords)
             if (btn != null) tap(btn, cfg.jitter)
+            onRefresh(btn != null)
             nextRefreshAt = now + refreshDelay()
         }
         later(SCAN_MS)

@@ -10,7 +10,7 @@ import android.view.WindowManager
 class TapMark(private val service: CallService) {
     private val ctx = ContextThemeWrapper(service, R.style.Theme_AutoClick)
     private val wm = service.getSystemService(WindowManager::class.java)
-    private val size = ctx.dp(44)
+    private val size = ctx.dp(56)
     /** 창 좌표와 실제 화면 좌표 차이 (상태바·노치). 처음 한 번 재서 쓴다. */
     private var offX = 0
     private var offY = 0
@@ -23,7 +23,7 @@ class TapMark(private val service: CallService) {
             background = android.graphics.drawable.LayerDrawable(arrayOf(oval(Palette.ACCENT, ctx.dp(3), Palette.CARD), oval(Palette.CARD))).apply {
                 setLayerInset(1, inset, inset, inset, inset)
             }
-            alpha = 0.85f
+            alpha = 0.9f
         }
         val p = WindowManager.LayoutParams(
             size, size,
@@ -53,7 +53,7 @@ class TapMark(private val service: CallService) {
             view.scaleX = 0.7f
             view.scaleY = 0.7f
             view.animate().scaleX(1f).scaleY(1f).setDuration(160).withEndAction {
-                view.animate().alpha(0f).setStartDelay(250).setDuration(450).withEndAction {
+                view.animate().alpha(0f).setStartDelay(500).setDuration(500).withEndAction {
                     runCatching { wm.removeViewImmediate(view) }
                 }.start()
             }.start()
