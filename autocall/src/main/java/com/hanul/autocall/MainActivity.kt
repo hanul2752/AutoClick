@@ -100,8 +100,8 @@ class MainActivity : Activity() {
                 content.addView(aboutCard())
             }
             1 -> {
-                content.addView(sectionTitle("콜 선택 제외 지역", "+ 추가", 28f) { editRule(null) })
-                content.addView(label("공통 조건(거리·잡을 지역·최소 금액·콜 선택 제외지역)을 넘고, 여기 콜 선택 제외 지역에 걸리지 않으면 잡아요. " +
+                content.addView(sectionTitle("조건", "+ 추가", 28f) { editRule(null) })
+                content.addView(label("공통 조건(거리·잡을 지역·최소 금액·콜 선택 제외지역)을 넘고, 여기 조건에 걸리지 않으면 잡아요. " +
                     "제휴·경유 콜은 열기만 해요. 줄을 누르면 고치고, 고치는 창의 '더 보기'에서 순서를 바꿔요.", 12f, Palette.TEXT2)
                     .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
                 cfg.rules.forEachIndexed { i, r -> content.addView(ruleRow(i, r)) }
@@ -113,7 +113,7 @@ class MainActivity : Activity() {
     private fun renderTabs() {
         tabBar.removeAllViews()
         val on = cfg.rules.count { it.enabled }
-        val items = listOf("●" to "홈", "☰" to "제외 지역 $on", "⏱" to "기록")
+        val items = listOf("●" to "홈", "☰" to "조건 $on", "⏱" to "기록")
         items.forEachIndexed { i, (icon, name) ->
             val color = if (i == tab) Palette.ACCENT else Palette.TEXT2
             tabBar.addView(vbox().apply {
@@ -296,7 +296,7 @@ class MainActivity : Activity() {
             "선호 도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
             "잡는 순서" to "선호 도착지 → 금액 높은 순 → 가까운 순",
             "팝업" to "확인 눌러 상세에서 판정",
-            "콜 선택 제외 지역" to "${c.rules.count { it.enabled }}개 켜짐",
+            "조건" to "${c.rules.count { it.enabled }}개 켜짐",
             "연습 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
         )
         rows.forEachIndexed { i, (k, v) ->
@@ -464,7 +464,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("콜 선택 제외지역(공통) (여기로 가는 콜은 늘 안 잡음)"))
             addView(exclude, lp(MATCH, WRAP))
             addView(pickLink("콜 선택 제외지역 고르기 ›") { pick("콜 선택 제외지역(공통)", exclude) })
-            addView(label("여기 넣은 지역은 콜 선택 제외 지역(규칙)의 지역 고르기에서 미리 체크되어 보여요.", 12f, Palette.TEXT2))
+            addView(label("여기 넣은 지역은 조건의 지역 고르기에서 미리 체크되어 보여요.", 12f, Palette.TEXT2))
             addView(fieldLabel("최소 금액"))
             addView(unitRow(minPrice, "원 미만이면 안 잡음"), lp(MATCH, WRAP))
             addView(fieldLabel("단거리 예외 (0이면 안 씀)"))
@@ -514,7 +514,7 @@ class MainActivity : Activity() {
     /** 규칙 편집. r이 null이면 새 규칙. */
     private fun editRule(r: Rule?) {
         val rule = r ?: Rule()
-        val name = textField(rule.name, "규칙 이름")
+        val name = textField(rule.name, "조건 이름")
         val places = textField(rule.places, "예: 청주 / 내수읍내수리, 오창읍양청리", multi = true)
         val except = textField(rule.except, "예: 산남동", multi = true)
         val km = decimalField(rule.maxStartKm)
@@ -540,10 +540,10 @@ class MainActivity : Activity() {
         val cfgNow = cfg
         val idx = cfgNow.rules.indexOf(rule)
         val b = AlertDialog.Builder(this)
-            .setTitle(if (r == null) "새 제외 지역" else "${idx + 1}번 제외 지역")
+            .setTitle(if (r == null) "새 조건" else "${idx + 1}번 조건")
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("저장") { _, _ ->
-                rule.name = name.text.toString().trim().ifEmpty { "규칙" }
+                rule.name = name.text.toString().trim().ifEmpty { "조건" }
                 rule.places = places.text.toString().trim()
                 rule.except = except.text.toString().trim()
                 rule.maxStartKm = km.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
@@ -585,7 +585,7 @@ class MainActivity : Activity() {
                     2 -> list.add(i + 1, rule.copy().also { it.name = rule.name + " 사본" })
                     3 -> {
                         AlertDialog.Builder(this)
-                            .setTitle("'${rule.name}' 규칙을 삭제할까요?")
+                            .setTitle("'${rule.name}' 조건을 삭제할까요?")
                             .setPositiveButton("삭제") { _, _ -> list.remove(rule); save(); render() }
                             .setNegativeButton("취소", null)
                             .showTinted()

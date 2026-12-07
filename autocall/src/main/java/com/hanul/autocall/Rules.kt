@@ -18,7 +18,7 @@ enum class Action(val label: String) {
  */
 class Rule(
     val id: String = UUID.randomUUID().toString(),
-    var name: String = "새 규칙",
+    var name: String = "새 조건",
     var enabled: Boolean = true,
     /** 도착지에 이 글자 중 하나라도 있으면 해당 (쉼표로 여러 개). 비우면 모든 도착지. */
     var places: String = "",
@@ -55,7 +55,7 @@ class Rule(
     companion object {
         fun fromJson(o: JSONObject) = Rule(
             o.optString("id").ifEmpty { UUID.randomUUID().toString() },
-            o.optString("name", "규칙"),
+            o.optString("name", "조건"),
             o.optBoolean("enabled", true),
             o.optString("places", ""),
             o.optString("except", ""),

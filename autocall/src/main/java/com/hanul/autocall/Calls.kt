@@ -291,20 +291,20 @@ object Judge {
             dest = "$dest $found"
             Text.containsAny(dest, exclude)?.let { return Judgement(Verdict.SKIP, "콜 선택 제외지역(공통) '$it'") }
         }
-        // 콜 선택 제외 지역 (규칙)
+        // 조건 (콜 선택 제외 지역)
         for (r in cfg.rules) {
             if (!r.enabled) continue
             val places = Text.words(r.places)
             if (places.isNotEmpty() && Text.containsAny(dest, places) == null) continue
             if (Text.containsAny(dest, Text.words(r.except)) != null) continue
-            if (!r.hasCondition) return Judgement(Verdict.SKIP, "규칙 '${r.name}'")
+            if (!r.hasCondition) return Judgement(Verdict.SKIP, "조건 '${r.name}'")
             val why = when {
                 r.minPrice > 0 && c.price != null && c.price < r.minPrice -> "%,d원 미만".format(r.minPrice)
                 r.maxMinutes > 0 && c.minutes != null && c.minutes > r.maxMinutes -> "운행 ${r.maxMinutes}분 초과"
                 r.maxStartKm > 0 && c.startKm != null && c.startKm > r.maxStartKm -> "출발 ${Text.km(r.maxStartKm)}km 초과"
                 else -> null
             }
-            if (why != null) return Judgement(Verdict.SKIP, "규칙 '${r.name}' ($why)")
+            if (why != null) return Judgement(Verdict.SKIP, "조건 '${r.name}' ($why)")
         }
         // 최소 금액 (단거리 예외)
         val short = cfg.shortOn && c.startKm != null && c.startKm <= cfg.shortKm && c.minutes != null && c.minutes <= cfg.shortMinutes
