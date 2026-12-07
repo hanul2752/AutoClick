@@ -35,7 +35,7 @@ class MainActivity : Activity() {
         tab = savedInstanceState?.getInt("tab") ?: 0
         content = vbox(14).apply { setPadding(dp(20), dp(24), dp(20), dp(24)) }
         scroll = ScrollView(this).apply {
-            clipToPadding = false
+            clipToPadding = true
             addView(content, FrameLayout.LayoutParams(MATCH, WRAP))
         }
         tabBar = hbox().apply {
@@ -47,7 +47,7 @@ class MainActivity : Activity() {
             addView(tabBar, lp(MATCH, WRAP))
         }
         setContentView(root)
-        applyInsets(content, top = true, bottom = false)
+        applyInsets(scroll, top = true, bottom = false)
         applyInsets(tabBar, top = false, bottom = true)
     }
 
