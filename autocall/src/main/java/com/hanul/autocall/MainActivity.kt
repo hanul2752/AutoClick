@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -24,15 +25,42 @@ class MainActivity : Activity() {
     private val listener: () -> Unit = { runOnUiThread { render() } }
     private var editing = false
 
+    private lateinit var scroll: ScrollView
+    private lateinit var tabBar: LinearLayout
+    /** 0 홈, 1 규칙, 2 기록 */
+    private var tab = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        content = vbox(16).apply { setPadding(dp(20), dp(24), dp(20), dp(32)) }
-        val scroll = ScrollView(this).apply {
+        tab = savedInstanceState?.getInt("tab") ?: 0
+        content = vbox(14).apply { setPadding(dp(20), dp(24), dp(20), dp(24)) }
+        scroll = ScrollView(this).apply {
             clipToPadding = false
             addView(content, FrameLayout.LayoutParams(MATCH, WRAP))
         }
-        setContentView(scroll)
-        applyInsets(content)
+        tabBar = hbox().apply {
+            setBackgroundColor(Palette.CARD)
+            elevation = dp(8).toFloat()
+        }
+        val root = vbox().apply {
+            addView(scroll, lp(MATCH, 0, 1f))
+            addView(tabBar, lp(MATCH, WRAP))
+        }
+        setContentView(root)
+        applyInsets(content, top = true, bottom = false)
+        applyInsets(tabBar, top = false, bottom = true)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("tab", tab)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (tab != 0) { tab = 0; render(); return }
+        @Suppress("DEPRECATION")
+        super.onBackPressed()
     }
 
     override fun onResume() {
@@ -60,30 +88,58 @@ class MainActivity : Activity() {
     private fun render() {
         if (editing) return
         content.removeAllViews()
-        content.addView(header())
-        (Updater.state as? Updater.State.Ready)?.let { content.addView(updateCard(it.release.version)) }
-        if (CallService.instance == null) content.addView(serviceCard())
-        content.addView(startCard())
-        content.addView(commonCard())
-        content.addView(sectionTitle("도착지 규칙", "+ 추가") { editRule(null) })
-        content.addView(label("위에서부터 차례로 봐요. '안 잡음' 규칙에 걸리면 거기서 끝, '잡기' 규칙은 모든 조건이 맞아야 잡아요. " +
-            "어느 규칙에도 안 맞으면 안 잡아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
-        cfg.rules.forEachIndexed { i, r -> content.addView(ruleRow(i, r)) }
-        content.addView(addressCard())
-        content.addView(logCard())
-        content.addView(aboutCard())
+        renderTabs()
+        when (tab) {
+            0 -> {
+                content.addView(header("오토콜"))
+                (Updater.state as? Updater.State.Ready)?.let { content.addView(updateCard(it.release.version)) }
+                if (CallService.instance == null) content.addView(serviceCard())
+                content.addView(startCard())
+                content.addView(commonCard())
+                content.addView(addressCard())
+                content.addView(aboutCard())
+            }
+            1 -> {
+                content.addView(sectionTitle("규칙", "+ 추가", 28f) { editRule(null) })
+                content.addView(label("위에서부터 차례로 봐요. '안 잡음' 규칙에 걸리면 거기서 끝, '잡기' 규칙은 모든 조건이 맞아야 잡아요. " +
+                    "어느 규칙에도 안 맞으면 안 잡아요. 줄을 누르면 고치고, 고치는 창의 '더 보기'에서 순서를 바꿔요.", 12f, Palette.TEXT2)
+                    .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
+                cfg.rules.forEachIndexed { i, r -> content.addView(ruleRow(i, r)) }
+            }
+            else -> content.addView(logCard())
+        }
+    }
+
+    private fun renderTabs() {
+        tabBar.removeAllViews()
+        val on = cfg.rules.count { it.enabled }
+        val items = listOf("●" to "홈", "☰" to "규칙 $on", "⏱" to "기록")
+        items.forEachIndexed { i, (icon, name) ->
+            val color = if (i == tab) Palette.ACCENT else Palette.TEXT2
+            tabBar.addView(vbox().apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(8), 0, dp(10))
+                background = pressable(roundRect(0, 0f))
+                isClickable = true
+                addView(label(icon, 18f, color, BOLD).apply { gravity = Gravity.CENTER })
+                addView(label(name, 12f, color, if (i == tab) HEAVY else MEDIUM).apply { gravity = Gravity.CENTER })
+                setOnClickListener {
+                    if (tab != i) { tab = i; render(); scroll.scrollTo(0, 0) }
+                }
+            }, lp(0, WRAP, 1f))
+        }
     }
 
     // region parts
 
-    private fun header() = hbox().apply {
+    private fun header(title: String) = hbox().apply {
         gravity = Gravity.CENTER_VERTICAL
-        addView(label("오토콜", 28f, Palette.TEXT, HEAVY).apply { letterSpacing = -0.02f }, lp(0, WRAP, 1f))
+        addView(label(title, 28f, Palette.TEXT, HEAVY).apply { letterSpacing = -0.02f }, lp(0, WRAP, 1f))
     }
 
-    private fun sectionTitle(title: String, action: String?, onAction: () -> Unit = {}) = hbox().apply {
-        setPadding(dp(4), dp(8), dp(4), 0)
-        addView(label(title, 17f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
+    private fun sectionTitle(title: String, action: String?, size: Float = 17f, onAction: () -> Unit = {}) = hbox().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(label(title, size, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
         if (action != null) addView(label(action, 14f, Palette.ACCENT, BOLD).apply {
             gravity = Gravity.CENTER
             minHeight = dp(44)
@@ -122,31 +178,49 @@ class MainActivity : Activity() {
         addView(row, lp(MATCH, WRAP))
     }
 
+    /** B형 홈: 큰 ▶ 하나. 누르면 플로팅 메뉴를 띄우고(또는 닫고) 콜 화면으로 돌아간다. */
     private fun startCard() = card(28, 20).apply {
-        background = roundRect(Palette.ACCENT, dp(28).toFloat())
+        gravity = Gravity.CENTER_HORIZONTAL
         val svc = CallService.instance
         val state = when {
             svc == null -> "접근성 서비스가 꺼져 있어요"
             svc.running -> "콜 찾는 중"
-            svc.showing -> "메뉴가 떠 있어요 · 콜 화면에서 ▶"
+            svc.showing -> "메뉴가 떠 있어요"
             else -> "대기 중"
         }
-        addView(label(state, 14f, Palette.CARD, MEDIUM))
-        addView(label("콜 대기 화면을 띄운 뒤 메뉴의 ▶를 누르세요", 18f, Palette.CARD, HEAVY).apply {
-            setPadding(0, dp(4), 0, dp(14))
+        addView(label(state, 13f, Palette.TEXT2, MEDIUM).apply { gravity = Gravity.CENTER })
+        val ring = FrameLayout(context).apply {
+            background = oval(0, dp(10), Palette.ACCENT_SOFT)
+            val playing = svc?.showing == true
+            addView(ImageView(context).apply {
+                setImageResource(if (playing) R.drawable.ic_close else R.drawable.ic_play)
+                imageTintList = android.content.res.ColorStateList.valueOf(Palette.CARD)
+                background = pressable(oval(if (playing) Palette.DARK else Palette.ACCENT))
+                val pad = dp(34)
+                setPadding(pad, pad, pad, pad)
+                contentDescription = if (playing) "메뉴 닫기" else "메뉴 띄우기"
+                setOnClickListener { onStart() }
+            }, FrameLayout.LayoutParams(dp(112), dp(112), Gravity.CENTER))
+        }
+        addView(ring, lp(dp(150), dp(150)).apply { topMargin = dp(10) })
+        addView(label(if (svc?.showing == true) "메뉴 닫기" else "메뉴 띄우기", 17f, Palette.TEXT, HEAVY).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(2))
         })
-        addView(pillButton(if (svc?.showing == true) "메뉴 닫기" else "메뉴 띄우기", Palette.CARD, Palette.TEXT) {
-            val s = CallService.instance
-            if (s == null) {
-                runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-            } else if (s.showing) {
-                s.closeController()
-            } else {
-                s.showController()
-                Toast.makeText(this@MainActivity, "콜 대기 화면에서 ▶를 누르세요", Toast.LENGTH_LONG).show()
-                moveTaskToBack(true)
-            }
-        })
+        addView(label("콜 대기 화면에서 메뉴의 ▶를 누르세요", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
+    }
+
+    private fun onStart() {
+        val s = CallService.instance
+        if (s == null) {
+            runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        } else if (s.showing) {
+            s.closeController()
+        } else {
+            s.showController()
+            Toast.makeText(this, "콜 대기 화면에서 ▶를 누르세요", Toast.LENGTH_LONG).show()
+            moveTaskToBack(true)
+        }
     }
 
     private fun fieldLabel(text: String) = label(text, 13f, Palette.TEXT2, MEDIUM).apply { setPadding(0, dp(10), 0, dp(2)) }
@@ -195,21 +269,29 @@ class MainActivity : Activity() {
         setOnCheckedChangeListener { _, v -> onChange(v) }
     }
 
-    /** 공통 조건: 누르면 편집 창. */
+    /** 공통 조건 요약: 누르면 편집 창. */
     private fun commonCard() = card().apply {
         val c = cfg
         addView(hbox().apply {
             addView(label("공통 조건", 17f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
             addView(label("편집", 14f, Palette.ACCENT, BOLD))
-        }, lp(MATCH, WRAP))
-        val lines = listOf(
-            "출발지 ${if (c.maxStartKm > 0) Text.km(c.maxStartKm) + "km 넘으면 안 잡음" else "거리 제한 없음"}",
-            "열기만(수락은 직접): ${Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" }}",
-            "항상 안 잡음: ${Text.words(c.never).joinToString(", ").ifEmpty { "없음" }}",
-            "새로고침: '${c.refreshText.ifEmpty { "안 함" }}' ${c.refreshMs / 1000.0}초마다" + if (c.jitter) " (±0.2초)" else "",
-            "팝업이 공통 조건에 안 맞으면: " + if (c.popupSkip) "'넘기기'" else "그대로 둠",
+        }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
+        val rows = listOf(
+            "출발지 최대" to (if (c.maxStartKm > 0) Text.km(c.maxStartKm) + "km" else "제한 없음"),
+            "열기만" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
+            "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
+            "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초" + if (c.jitter) " ±0.2" else ""),
+            "안 맞는 팝업" to (if (c.popupSkip) "넘기기" else "그대로 둠"),
+            "켜진 규칙" to "${c.rules.count { it.enabled }}개",
         )
-        lines.forEach { addView(label("• $it", 13f, Palette.TEXT2).apply { setPadding(0, dp(4), 0, 0) }) }
+        rows.forEachIndexed { i, (k, v) ->
+            if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
+            addView(hbox(12).apply {
+                setPadding(0, dp(8), 0, dp(8))
+                addView(label(k, 13f, Palette.TEXT2))
+                addView(label(v, 13f, Palette.TEXT, BOLD).apply { gravity = Gravity.END }, lp(0, WRAP, 1f))
+            }, lp(MATCH, WRAP))
+        }
         isClickable = true
         background = pressable(roundRect(Palette.CARD, dp(22).toFloat()))
         setOnClickListener { editCommon() }
@@ -266,7 +348,7 @@ class MainActivity : Activity() {
     private fun logCard() = card().apply {
         val log = CallLog.all(context)
         addView(hbox().apply {
-            addView(label("최근 기록", 17f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
+            addView(label("기록", 28f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
             if (log.isNotEmpty()) addView(label("지우기", 14f, Palette.ACCENT, BOLD).apply {
                 isClickable = true
                 setOnClickListener { CallLog.clear(context) }
@@ -276,7 +358,7 @@ class MainActivity : Activity() {
             addView(label("아직 없어요.", 13f, Palette.TEXT2).apply { setPadding(0, dp(6), 0, 0) })
             return@apply
         }
-        log.take(30).forEach { e ->
+        log.forEach { e ->
             val color = when (e.verdict) {
                 Verdict.GRAB.label -> 0xFF1E9E5A.toInt()
                 Verdict.OPEN.label -> 0xFF2F6FED.toInt()
