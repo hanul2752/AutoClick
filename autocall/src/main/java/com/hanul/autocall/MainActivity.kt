@@ -199,7 +199,7 @@ class MainActivity : Activity() {
                 val pad = dp(34)
                 setPadding(pad, pad, pad, pad)
                 contentDescription = if (playing) "메뉴 닫기" else "메뉴 띄우기"
-                setOnClickListener { onStart() }
+                setOnClickListener { toggleMenu() }
             }, FrameLayout.LayoutParams(dp(112), dp(112), Gravity.CENTER))
         }
         addView(ring, lp(dp(150), dp(150)).apply { topMargin = dp(10) })
@@ -210,7 +210,7 @@ class MainActivity : Activity() {
         addView(label("콜 대기 화면에서 메뉴의 ▶를 누르세요", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
     }
 
-    private fun onStart() {
+    private fun toggleMenu() {
         val s = CallService.instance
         if (s == null) {
             runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
