@@ -371,13 +371,112 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("내 위치")
             .setSingleChoiceItems(names.toTypedArray(), cur) { d, which ->
-                c.here = c.spots.getOrNull(which)?.name ?: ""
-                save()
                 d.dismiss()
-                render()
-                Toast.makeText(this, "내 위치: ${c.hereLabel()}", Toast.LENGTH_SHORT).show()
+                val s = c.spots.getOrNull(which)
+                val apply = {
+                    c.here = s?.name ?: ""
+                    save()
+                    render()
+                    Toast.makeText(this, "내 위치: ${c.hereLabel()}", Toast.LENGTH_SHORT).show()
+                }
+                if (s == null || s.name == c.here) apply() else checkHere(s, apply)
             }
             .setNegativeButton("닫기", null)
+            .showTinted()
+    }
+
+    private var afterPerm: (() -> Unit)? = null
+    private val REQ_LOCATION = 7
+
+    /** 위치 권한이 있으면 바로, 없으면 물어본 뒤 (허용 안 해도) [block]. */
+    private fun withLocation(block: () -> Unit) {
+        if (Gps.allowed(this)) { block(); return }
+        afterPerm = block
+        requestPermissions(Gps.PERMS, REQ_LOCATION)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_LOCATION) { val b = afterPerm; afterPerm = null; b?.invoke() }
+    }
+
+    /** 대표지역에 기준 주소가 있으면 지금 위치를 한 번 보고, 1km 넘게 떨어져 있으면 물어본 뒤 [apply]. */
+    private fun checkHere(s: Spot, apply: () -> Unit) {
+        val lat = s.lat
+        val lon = s.lon
+        if (lat == null || lon == null) { apply(); return }
+        withLocation {
+            if (!Gps.allowed(this)) {
+                Toast.makeText(this, "위치 권한이 없어 현재 위치 확인 없이 설정했어요", Toast.LENGTH_LONG).show()
+                apply()
+                return@withLocation
+            }
+            Toast.makeText(this, "현재 위치를 확인하는 중…", Toast.LENGTH_SHORT).show()
+            Gps.once(this) { l ->
+                if (isFinishing) return@once
+                if (l == null) {
+                    Toast.makeText(this, "현재 위치를 찾지 못해 확인 없이 설정했어요", Toast.LENGTH_LONG).show()
+                    apply()
+                    return@once
+                }
+                val m = Gps.meters(l.latitude, l.longitude, lat, lon)
+                if (m < 1000) { apply(); return@once }
+                AlertDialog.Builder(this)
+                    .setTitle("대표 위치와 현재 위치가 달라요")
+                    .setMessage("지금 위치가 ${s.name} 기준 주소(${s.addr})에서 %.1fkm 떨어져 있어요.\n그래도 ${s.name}(으)로 설정할까요?".format(m / 1000))
+                    .setPositiveButton("설정") { _, _ -> apply() }
+                    .setNegativeButton("취소", null)
+                    .showTinted()
+            }
+        }
+    }
+
+    /** 대표지역의 기준 주소 정하기: 주소를 적거나 지금 위치로. */
+    private fun editAddr(s: Spot) {
+        val field = textField(s.addr, "예: 청주시 흥덕구 가경동 1500")
+        AlertDialog.Builder(this)
+            .setTitle("${s.name} 기준 주소")
+            .setMessage("내 위치를 ${s.name}(으)로 고를 때, 지금 위치가 이 주소에서 1km 넘게 떨어져 있으면 물어봐요. 비우면 확인하지 않아요.")
+            .setView(FrameLayout(this).apply { setPadding(dp(20), 0, dp(20), 0); addView(field) })
+            .setPositiveButton("저장") { _, _ ->
+                val a = field.text.toString().trim()
+                if (a.isEmpty()) {
+                    s.addr = ""; s.lat = null; s.lon = null
+                    save(); render()
+                    return@setPositiveButton
+                }
+                Gps.find(this, a) { p ->
+                    if (p == null) {
+                        Toast.makeText(this, "주소를 찾지 못했어요. 도로명이나 지번을 확인해 주세요.", Toast.LENGTH_LONG).show()
+                        return@find
+                    }
+                    s.addr = a; s.lat = p.first; s.lon = p.second
+                    save(); render()
+                    Toast.makeText(this, "${s.name} 기준 주소를 저장했어요", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNeutralButton("지금 위치로") { _, _ ->
+                withLocation {
+                    if (!Gps.allowed(this)) {
+                        Toast.makeText(this, "위치 권한이 없어요", Toast.LENGTH_SHORT).show()
+                        return@withLocation
+                    }
+                    Toast.makeText(this, "현재 위치를 확인하는 중…", Toast.LENGTH_SHORT).show()
+                    Gps.once(this) { l ->
+                        if (l == null) {
+                            Toast.makeText(this, "현재 위치를 찾지 못했어요", Toast.LENGTH_LONG).show()
+                            return@once
+                        }
+                        Gps.name(this, l.latitude, l.longitude) { n ->
+                            s.addr = n ?: "%.5f, %.5f".format(l.latitude, l.longitude)
+                            s.lat = l.latitude; s.lon = l.longitude
+                            save(); render()
+                            Toast.makeText(this, "${s.name} 기준 주소: ${s.addr}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("취소", null)
             .showTinted()
     }
 
@@ -455,11 +554,18 @@ class MainActivity : Activity() {
         content.addView(card().apply {
             addView(label("대표지역", 17f, Palette.TEXT, HEAVY))
             c.spots.forEach { s ->
-                addView(hbox(8).apply {
-                    setPadding(0, dp(10), 0, 0)
-                    addView(label(if (s.name == c.here) "★ ${s.name}" else s.name, 15f,
-                        if (s.name == c.here) Palette.ACCENT else Palette.TEXT, BOLD), lp(0, WRAP, 1f))
-                    addView(label(if (s.prices.isEmpty()) "칠한 곳 없음" else "${s.prices.size}곳", 13f, Palette.TEXT2))
+                addView(vbox(2).apply {
+                    setPadding(0, dp(10), 0, dp(4))
+                    isClickable = true
+                    background = pressable(roundRect(0, dp(10).toFloat()))
+                    setOnClickListener { editAddr(s) }
+                    addView(hbox(8).apply {
+                        addView(label(if (s.name == c.here) "★ ${s.name}" else s.name, 15f,
+                            if (s.name == c.here) Palette.ACCENT else Palette.TEXT, BOLD), lp(0, WRAP, 1f))
+                        addView(label(if (s.prices.isEmpty()) "칠한 곳 없음" else "${s.prices.size}곳", 13f, Palette.TEXT2))
+                    }, lp(MATCH, WRAP))
+                    addView(label(if (s.lat != null) "기준 주소: ${s.addr}" else "기준 주소 없음", 12f, Palette.TEXT2))
+                    addView(pickLink(if (s.lat != null) "기준 주소 바꾸기 ›" else "기준 주소 정하기 ›") { editAddr(s) })
                 }, lp(MATCH, WRAP))
             }
             if (c.spots.isEmpty()) addView(label("아직 없어요. 지도에서 '+ 대표지역'으로 넣어요.", 13f, Palette.TEXT2))

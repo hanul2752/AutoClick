@@ -8,6 +8,11 @@ import org.json.JSONObject
  * 금액을 정한 도착지로 가는 콜은 그 금액 이상이면 잡고, 못 미치면 안 잡는다.
  */
 class Spot(var name: String, var home: String = "", val prices: LinkedHashMap<String, Int> = LinkedHashMap()) {
+    /** 기준 주소와 그 좌표. 내 위치를 고를 때 지금 위치가 여기서 1km 넘게 떨어져 있으면 물어본다. */
+    var addr: String = ""
+    var lat: Double? = null
+    var lon: Double? = null
+
     /** 도착지 글자에 들어 있는 금액 정한 곳. 긴 글자부터 맞춰 본다 (리가 동·읍보다 먼저). */
     fun find(dest: String): Pair<String, Int>? =
         Text.containsAny(dest, prices.keys.sortedByDescending { Text.norm(it).length })?.let { it to prices.getValue(it) }
@@ -15,7 +20,10 @@ class Spot(var name: String, var home: String = "", val prices: LinkedHashMap<St
     fun toJson(): JSONObject {
         val p = JSONObject()
         prices.forEach { (k, v) -> p.put(k, v) }
-        return JSONObject().put("name", name).put("home", home).put("prices", p)
+        val o = JSONObject().put("name", name).put("home", home).put("prices", p).put("addr", addr)
+        lat?.let { o.put("lat", it) }
+        lon?.let { o.put("lon", it) }
+        return o
     }
 
     companion object {
@@ -23,6 +31,8 @@ class Spot(var name: String, var home: String = "", val prices: LinkedHashMap<St
             val s = Spot(o.optString("name", "내 위치"), o.optString("home", ""))
             val p = o.optJSONObject("prices")
             p?.keys()?.forEach { k -> s.put(k, p.optInt(k, 0)) }
+            s.addr = o.optString("addr", "")
+            if (o.has("lat") && o.has("lon")) { s.lat = o.optDouble("lat"); s.lon = o.optDouble("lon") }
             return s
         }
     }
@@ -77,6 +87,8 @@ object Spots {
             val r = reps.getJSONObject(i)
             val s = Spot(r.getString("name"), r.optString("home", ""))
             prices.optJSONObject(s.name)?.let { p -> p.keys().forEach { k -> s.put(k, p.optInt(k, 0)) } }
+            // 지도에는 기준 주소가 없으므로 앱에 있던 것을 그대로 둔다.
+            c.spots.firstOrNull { it.name == s.name }?.let { old -> s.addr = old.addr; s.lat = old.lat; s.lon = old.lon }
             out += s
         }
         c.spots.clear()
