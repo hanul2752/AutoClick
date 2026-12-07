@@ -69,10 +69,6 @@ object Updater {
     fun isAutoEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_AUTO, true)
 
-    fun setAutoEnabled(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_AUTO, enabled).apply()
-    }
-
     val hasUpdate: Boolean
         get() = when (state) {
             is State.Available, is State.Downloading, is State.Ready -> true

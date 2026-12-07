@@ -39,20 +39,6 @@ object Palette {
     val ACCENT_SOFT = 0xFFFBE3D9.toInt()
     val LONG = 0xFF2F6B4F.toInt()
     val SWIPE = 0xFF4B4FC9.toInt()
-    val TINTS = intArrayOf(0xFFFBE3D9.toInt(), 0xFFE3ECE4.toInt(), 0xFFE4E5F7.toInt(), 0xFFF4ECD3.toInt())
-
-    /** 사용자가 고르는 색: 0 기본, 1 빨강, 2 파랑, 3 녹색. */
-    val COLOR_NAMES = listOf("기본", "빨강", "파랑", "녹색")
-    private val CHOICES = intArrayOf(0, 0xFFE5393B.toInt(), 0xFF2F6FED.toInt(), 0xFF1E9E5A.toInt())
-    private fun custom(choice: Int) = choice in 1..3
-
-    /** 메뉴 바탕색. */
-    fun menu(choice: Int) = if (custom(choice)) CHOICES[choice] else DARK
-    /** 메뉴의 ▶ 버튼: 기본은 주황 바탕, 색을 고르면 흰 바탕에 그 색 아이콘. */
-    fun menuPlayBg(choice: Int) = if (custom(choice)) CARD else ACCENT
-    fun menuPlayIcon(choice: Int) = if (custom(choice)) CHOICES[choice] else CARD
-    /** 접은 원의 실행 중 테두리. */
-    fun menuRunningRing(choice: Int) = if (custom(choice)) CARD else ACCENT
 }
 
 class Prefs private constructor(private val p: SharedPreferences) {
@@ -338,27 +324,3 @@ class TimeField(
     }
 }
 
-/** 값 표시가 붙은 슬라이더. */
-fun Context.slider(min: Int, max: Int, value: Int, format: (Int) -> String, onChange: (Int) -> Unit): LinearLayout {
-    val valueText = label(format(value), 14f, Palette.TEXT, BOLD)
-    val bar = android.widget.SeekBar(this).apply {
-        this.max = max - min
-        progress = value - min
-        progressTintList = ColorStateList.valueOf(Palette.ACCENT)
-        thumbTintList = ColorStateList.valueOf(Palette.ACCENT)
-        progressBackgroundTintList = ColorStateList.valueOf(Palette.LINE)
-        setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
-                valueText.text = format(p + min)
-                onChange(p + min)
-            }
-            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
-            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
-        })
-    }
-    return hbox(8).apply {
-        addView(bar, lp(0, dp(44), 1f))
-        addView(valueText, lp(dp(56), WRAP))
-        valueText.gravity = Gravity.END
-    }
-}

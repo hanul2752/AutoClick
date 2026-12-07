@@ -106,10 +106,12 @@ class CallService : AccessibilityService() {
         val c = ConfigStore.get(this)
         c.refreshOnly = on
         ConfigStore.save(this)
-        if (running) { engine?.stop(); startRun() }
+        // 바로콜 화면에서 스위치를 바꿔도 하던 앱(콜 앱)을 계속 누르게 대상을 이어 받는다.
+        val e = engine
+        if (e != null && e.running) { val t = e.target; e.stop(); startRun(target = t) }
     }
 
-    fun startRun(refreshOnly: Boolean = ConfigStore.get(this).refreshOnly) {
+    fun startRun(refreshOnly: Boolean = ConfigStore.get(this).refreshOnly, target: String? = null) {
         if (running) return
         closePanels()
         if (!refreshOnly) suggestSpot()
@@ -126,6 +128,7 @@ class CallService : AccessibilityService() {
             },
             onTap = { x, y -> tapMark.show(x, y) },
             refreshOnly = refreshOnly,
+            startTarget = target,
         )
         if (refreshOnly) {
             if (Text.words(ConfigStore.get(this).refreshText).isEmpty()) {

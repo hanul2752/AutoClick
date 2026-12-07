@@ -24,12 +24,15 @@ class Engine(
     private val onTap: (Float, Float) -> Unit = { _, _ -> },
     /** 새로고침만: 콜 판단 없이 새로고침 버튼만 [REFRESH_ONLY_MS]마다 누른다. */
     val refreshOnly: Boolean = false,
+    /** 누를 앱. 비우면 시작할 때 맨 앞 앱 (바꿔서 다시 시작할 때 이어 받음). */
+    private val startTarget: String? = null,
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val ctx = service.applicationContext
     var running = false
         private set
-    private var target: String? = null
+    var target: String? = null
+        private set
 
     private var nextRefreshAt = 0L
     /** 목록에서 콜을 누른 뒤 상세 화면을 기다리는 시간. */
@@ -56,7 +59,7 @@ class Engine(
     fun start() {
         if (running) return
         running = true
-        target = Snapshot.read(service).packages.firstOrNull()
+        target = startTarget ?: Snapshot.read(service).packages.firstOrNull()
         nextRefreshAt = SystemClock.uptimeMillis() + refreshDelay()
         waitUntil = 0L
         rejected.clear()
@@ -93,7 +96,7 @@ class Engine(
                 findRefresh(app, Text.words(cfg.refreshText))?.let { tap(it, cfg.jitter) }
                 nextRefreshAt = now + refreshDelay()
             }
-            later(50)
+            later(200)
             return
         }
         rejected.entries.removeAll { now - it.value > REJECT_MS }
