@@ -107,7 +107,7 @@ class RegionPicker(
     init {
         for (w in current) {
             val r = byToken[Text.norm(w)]
-            if (r != null) selected += r else others += w
+            if (r != null) setAll(r, true) else others += w
         }
         val c = context
         back = c.label("‹", 30f, Palette.TEXT, BOLD).apply {
@@ -134,7 +134,7 @@ class RegionPicker(
             addView(head, lp(MATCH, WRAP))
             addView(chipScroll, lp(MATCH, WRAP))
             addView(listScroll, lp(MATCH, 0, 1f))
-            addView(c.label("동그라미를 누르면 고르고, 이름을 누르면 그 안으로 들어가요. 위 단계를 고르면 그 안이 모두 포함돼요.", 12f, Palette.TEXT2)
+            addView(c.label("동그라미를 누르면 고르고, 다시 누르면 빠져요. 위 단계를 고르면 그 안이 모두 들어가고, 안에서 하나를 누르면 그것만 빠져요. –는 일부만 고른 곳이에요. 이름을 누르면 안으로 들어가요.", 12f, Palette.TEXT2)
                 .apply { setPadding(c.dp(4), 0, c.dp(4), 0) })
             addView(bottom, lp(MATCH, WRAP))
         }
@@ -172,14 +172,40 @@ class RegionPicker(
 
     private fun finish() {
         // 윗단계를 골랐으면 그 안의 것은 빼서 짧게 둔다.
-        val keep = selected.filter { r -> generateSequence(r.parent) { it.parent }.none { it in selected } }
-        onDone(others + keep.map { it.token })
+        onDone(others + picked().map { it.token })
         dialog.dismiss()
     }
 
-    private fun covered(r: Region) = generateSequence(r.parent) { it.parent }.any { it in selected }
+    /** r와 그 안을 모두 고르거나 모두 뺀다. */
+    private fun setAll(r: Region, on: Boolean) {
+        if (on) selected += r else selected -= r
+        r.children.forEach { setAll(it, on) }
+    }
+
+    /** 누를 때: 고른 상태면 그것(과 그 안)만 빼고, 아니면 그것(과 그 안)을 모두 고른다. 윗단계는 안이 다 골라졌을 때만 '고름'. */
+    private fun toggle(r: Region) {
+        setAll(r, r !in selected)
+        var p = r.parent
+        while (p != null) {
+            if (p.children.all { it in selected }) selected += p else selected -= p
+            p = p.parent
+        }
+    }
+
+    /** 일부만 골랐는지 (안에 고른 것이 있지만 전체는 아님). */
+    private fun partial(r: Region): Boolean = r !in selected && r.children.any { it in selected || partial(it) }
 
     private fun countInside(r: Region): Int = r.children.sumOf { (if (it in selected) 1 else 0) + countInside(it) }
+
+    /** 규칙 칸에 넣을 지역: 다 골라진 가장 윗단계만, 일부만 골라졌으면 그 안에서 다시 찾는다. */
+    private fun picked(): List<Region> {
+        val out = mutableListOf<Region>()
+        fun emit(r: Region) {
+            if (r in selected) out += r else r.children.forEach { emit(it) }
+        }
+        roots.forEach { emit(it) }
+        return out
+    }
 
     private fun render() {
         val c = context
@@ -188,7 +214,7 @@ class RegionPicker(
         crumb.text = here?.fullName ?: "충북 청주시·진천군·음성군·증평군"
         // 칩
         chips.removeAllViews()
-        val keep = selected.filter { !covered(it) }
+        val keep = picked()
         chipScroll.visibility = if (keep.isEmpty() && others.isEmpty()) View.GONE else View.VISIBLE
         (others.map { it to null as Region? } + keep.map { it.token to it }).forEach { (text, r) ->
             chips.addView(c.label("$text  ✕", 13f, Palette.ACCENT, BOLD).apply {
@@ -196,7 +222,7 @@ class RegionPicker(
                 setPadding(c.dp(12), c.dp(7), c.dp(12), c.dp(7))
                 isClickable = true
                 setOnClickListener {
-                    if (r != null) selected.remove(r) else others.remove(text)
+                    if (r != null) toggle(r) else others.remove(text)
                     render()
                 }
             })
@@ -221,21 +247,21 @@ class RegionPicker(
     private fun row(r: Region, whole: Boolean): View {
         val c = context
         val on = r in selected
-        val inherited = covered(r)
-        val dot = c.label(if (on || inherited) "✓" else "", 15f, Palette.CARD, HEAVY).apply {
+        val some = !on && partial(r)
+        val dot = c.label(if (on) "✓" else if (some) "–" else "", 15f, if (on) Palette.CARD else Palette.ACCENT, HEAVY).apply {
             gravity = Gravity.CENTER
             background = when {
                 on -> oval(Palette.ACCENT)
-                inherited -> oval(0x99C8461F.toInt())
+                some -> oval(Palette.CARD, c.dp(2), Palette.ACCENT)
                 else -> oval(0, c.dp(2), Palette.LINE)
             }
         }
         val dotBox = FrameLayout(c).apply {
-            isClickable = !inherited
+            isClickable = true
             background = pressable(oval(0))
             addView(dot, FrameLayout.LayoutParams(c.dp(26), c.dp(26), Gravity.CENTER))
             setOnClickListener {
-                if (on) selected.remove(r) else selected += r
+                toggle(r)
                 render()
             }
         }
@@ -244,7 +270,8 @@ class RegionPicker(
         val texts = c.vbox().apply {
             addView(c.label(if (whole) "${r.name} 전체" else r.name, 16f, Palette.TEXT, if (whole) HEAVY else BOLD))
             val sub = when {
-                hasKids && n > 0 -> "${r.children.size}곳 · ${n}개 고름"
+                hasKids && on -> "${r.children.size}곳 · 전체 고름"
+                hasKids && n > 0 -> "${r.children.size}곳 · 일부 고름"
                 hasKids -> "${r.children.size}곳"
                 else -> ""
             }
@@ -264,8 +291,8 @@ class RegionPicker(
                     at = r
                     render()
                     listScroll.scrollTo(0, 0)
-                } else if (!inherited) {
-                    if (on) selected.remove(r) else selected += r
+                } else {
+                    toggle(r)
                     render()
                 }
             }
