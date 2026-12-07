@@ -262,6 +262,8 @@ class Judgement(val verdict: Verdict, val reason: String)
 object Judge {
     private val DONG = Regex("""[가-힣0-9.]+(동|읍|면|리|가)(?![가-힣])""")
     private val ROAD = Regex("""([가-힣0-9]+(?:로|길))\s*(\d+)""")
+    private val HOME = listOf("청주", "상당구", "서원구", "흥덕구", "청원구", "진천", "음성", "증평")
+    private val OTHER_AREA = Regex("""[가-힣]{1,4}(시|군|구)(?![가-힣])|^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충남|전북|전남|경북|경남|제주)""")
 
     fun judge(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
         Text.containsAny(c.full, Text.words(cfg.never))?.let { return Judgement(Verdict.SKIP, "'$it' 콜") }
@@ -272,40 +274,26 @@ object Judge {
             return if (final) Judgement(Verdict.OPEN, "도착지를 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "도착지를 못 읽음")
         }
         val cut = !final && (c.dest.endsWith("…") || c.dest.endsWith("..."))
-        // 잡을 지역 밖이면 안 잡음 (목록에서 도착지가 잘렸으면 열어서 다시 본다).
-        val areas = Text.words(cfg.areas)
-        if (areas.isNotEmpty() && Text.containsAny(c.dest, areas) == null) {
-            return if (cut) Judgement(Verdict.MAYBE, "도착지가 잘림") else Judgement(Verdict.SKIP, "잡을 지역 밖")
+        // 콜 선택 지역: 체크한 곳으로 가는 콜만 잡는다.
+        val areas = cfg.rules.filter { it.enabled }.flatMap { Text.words(it.places) }
+        if (areas.isEmpty()) return Judgement(Verdict.SKIP, "콜 선택 지역이 없음")
+        var hit = Text.containsAny(c.dest, areas)
+        if (hit == null && cut) return Judgement(Verdict.MAYBE, "도착지가 잘림")
+        // 동이 없어도 청주·진천·음성·증평이 아닌 시군구가 보이면 밖이다.
+        if (hit == null && Text.containsAny(c.dest, HOME) == null && OTHER_AREA.containsMatchIn(c.dest.trim())) {
+            return Judgement(Verdict.SKIP, "콜 선택 지역 밖")
         }
-        val exclude = Text.words(cfg.exclude)
-        Text.containsAny(c.dest, exclude)?.let { return Judgement(Verdict.SKIP, "콜 선택 제외지역(공통) '$it'") }
-        var dest = c.dest
-        // 동 이름이 없으면 주소표(도로명+건물번호, 건물 이름)로 동을 찾는다.
-        if (!hasDong(dest)) {
+        if (hit == null && !hasDong(c.dest)) {
+            // 동 이름이 없으면 주소표(도로명+건물번호, 건물 이름)로 동을 찾는다.
             val found = if (context == null) null else
-                ROAD.find(dest)?.let { m -> AddressBook.dong(context, dest, m.groupValues[1], m.groupValues[2].toInt()) }
-                    ?: AddressBook.dongByName(context, dest)
+                ROAD.find(c.dest)?.let { m -> AddressBook.dong(context, c.dest, m.groupValues[1], m.groupValues[2].toInt()) }
+                    ?: AddressBook.dongByName(context, c.dest)
             if (found == null) {
                 return if (final) Judgement(Verdict.OPEN, "동을 몰라(도로명·건물 이름) → 직접 판단") else Judgement(Verdict.MAYBE, "동을 모름")
             }
-            dest = "$dest $found"
-            Text.containsAny(dest, exclude)?.let { return Judgement(Verdict.SKIP, "콜 선택 제외지역(공통) '$it'") }
+            hit = Text.containsAny("${c.dest} $found", areas)
         }
-        // 조건 (콜 선택 제외 지역)
-        for (r in cfg.rules) {
-            if (!r.enabled) continue
-            val places = Text.words(r.places)
-            if (places.isNotEmpty() && Text.containsAny(dest, places) == null) continue
-            if (Text.containsAny(dest, Text.words(r.except)) != null) continue
-            if (!r.hasCondition) return Judgement(Verdict.SKIP, "조건 '${r.name}'")
-            val why = when {
-                r.minPrice > 0 && c.price != null && c.price < r.minPrice -> "%,d원 미만".format(r.minPrice)
-                r.maxMinutes > 0 && c.minutes != null && c.minutes > r.maxMinutes -> "운행 ${r.maxMinutes}분 초과"
-                r.maxStartKm > 0 && c.startKm != null && c.startKm > r.maxStartKm -> "출발 ${Text.km(r.maxStartKm)}km 초과"
-                else -> null
-            }
-            if (why != null) return Judgement(Verdict.SKIP, "조건 '${r.name}' ($why)")
-        }
+        if (hit == null) return Judgement(Verdict.SKIP, "콜 선택 지역 밖")
         // 최소 금액 (단거리 예외)
         val short = cfg.shortOn && c.startKm != null && c.startKm <= cfg.shortKm && c.minutes != null && c.minutes <= cfg.shortMinutes
         val need = if (short) cfg.shortPrice else cfg.minPrice

@@ -13,12 +13,12 @@ enum class Action(val label: String) {
 }
 
 /**
- * 조건 하나 (콜 선택 제외 지역). 도착지가 [places]에 있으면 해당. [except]는 예전 자료용(읽을 때 places로 풀어 없앰).
- * 조건 칸(금액·운행·거리)을 모두 비우면 그 지역은 늘 안 잡고, 채우면 그 조건에 걸릴 때만 안 잡는다.
+ * 콜 선택 지역 하나: 도착지가 [places]에 있으면 잡는다 (공통 조건도 맞아야). 어느 곳에도 없으면 안 잡는다.
+ * [except]·[maxStartKm]·[maxMinutes]·[minPrice]·[action]은 예전(안 잡음 규칙) 자료를 읽을 때만 쓴다.
  */
 class Rule(
     val id: String = UUID.randomUUID().toString(),
-    var name: String = "새 조건",
+    var name: String = "새 지역",
     var enabled: Boolean = true,
     /** 도착지에 이 글자 중 하나라도 있으면 해당 (쉼표로 여러 개). 비우면 모든 도착지. */
     var places: String = "",
@@ -40,21 +40,13 @@ class Rule(
 
     val hasCondition get() = maxStartKm > 0 || maxMinutes > 0 || minPrice > 0
 
-    fun summary(): String {
-        val parts = mutableListOf<String>()
-        parts += if (Text.words(places).isEmpty()) "모든 도착지" else Text.words(places).joinToString(", ")
-        val cond = mutableListOf<String>()
-        if (minPrice > 0) cond += "%,d원 미만".format(minPrice)
-        if (maxMinutes > 0) cond += "운행 ${maxMinutes}분 초과"
-        if (maxStartKm > 0) cond += "출발 ${Text.km(maxStartKm)}km 초과"
-        parts += if (cond.isEmpty()) "늘 안 잡음" else cond.joinToString(" 또는 ") + "이면 안 잡음"
-        return parts.joinToString(" · ")
-    }
+    fun summary(): String =
+        Text.words(places).let { if (it.isEmpty()) "지역 없음" else "${it.size}곳 · " + it.joinToString(", ") }
 
     companion object {
         fun fromJson(o: JSONObject) = Rule(
             o.optString("id").ifEmpty { UUID.randomUUID().toString() },
-            o.optString("name", "조건"),
+            o.optString("name", "지역"),
             o.optBoolean("enabled", true),
             o.optString("places", ""),
             o.optString("except", ""),
@@ -66,7 +58,7 @@ class Rule(
     }
 }
 
-/** 공통 설정 + 콜 선택 제외 지역(규칙) 목록. */
+/** 공통 설정 + 콜 선택 지역 목록. */
 class Config(
     /** 출발지까지 최대 거리(km). 넘으면 무조건 안 잡음. 0이면 보지 않음. */
     var maxStartKm: Double = 3.0,
@@ -85,7 +77,7 @@ class Config(
     var preferred: String = "",
     /** 연습 모드: 잡을 콜이어도 '수락'은 누르지 않고 멈춘다 (기록만). */
     var practice: Boolean = true,
-    /** 잡을 지역: 도착지가 이 밖이면 안 잡음. 비우면 모든 지역. */
+    /** (예전 자료용) 잡을 지역. 이제는 콜 선택 지역 목록으로 옮긴다. */
     var areas: String = DEFAULT_AREAS,
     /** 최소 금액: 이보다 적으면 안 잡음. 0이면 보지 않음. */
     var minPrice: Int = 16_000,
@@ -93,17 +85,20 @@ class Config(
     var shortKm: Double = 1.5,
     var shortMinutes: Int = 5,
     var shortPrice: Int = 12_000,
-    /** 콜 선택 제외지역(공통): 도착지가 여기면 규칙과 상관없이 늘 안 잡음. */
+    /** (예전 자료용) 콜 선택 제외지역(공통). 콜 선택 지역 목록으로 옮긴다. */
     var exclude: String = "",
     val rules: MutableList<Rule> = mutableListOf(),
 ) {
     val shortOn get() = shortKm > 0 && shortMinutes > 0 && shortPrice > 0
 
+    /** 예전(안 잡음 규칙) 자료: 지역 자료로 [invert]해서 콜 선택 지역으로 바꿔야 함. */
+    var legacy: Boolean = false
+
     fun toJson(): JSONObject {
         val arr = JSONArray()
         rules.forEach { arr.put(it.toJson()) }
         return JSONObject()
-            .put("v", 2)
+            .put("v", 3)
             .put("maxStartKm", maxStartKm).put("openOnly", openOnly).put("never", never)
             .put("refreshText", refreshText).put("refreshMs", refreshMs).put("jitter", jitter)
             .put("popupSkip", popupSkip).put("practice", practice).put("preferred", preferred)
@@ -136,7 +131,9 @@ class Config(
             )
             val arr = o.optJSONArray("rules") ?: JSONArray()
             val old = (0 until arr.length()).map { Rule.fromJson(arr.getJSONObject(it)) }
-            if (o.optInt("v", 1) >= 2) c.rules += old else c.rules += migrate(old)
+            val v = o.optInt("v", 1)
+            if (v >= 2) c.rules += old else c.rules += migrate(old)
+            c.legacy = v < 3
             return c
         }
 
@@ -154,45 +151,63 @@ class Config(
                 val except = (Text.words(r.except) + above).distinct()
                 out += Rule(r.id, r.name, r.enabled, r.places, except.joinToString(", "), action = Action.SKIP)
             }
-            for (d in defaults().rules) {
+            for (d in legacyDefaults().rules) {
                 if ((d.name.startsWith("진천") || d.name.startsWith("음성")) && out.none { it.name == d.name }) out += d
             }
             return out
         }
 
-        /** 처음 설치했을 때: 말씀하신 조건을 미리 넣어 둔다. 빈 칸(이름 목록)은 직접 채운다. */
+        /** 처음 설치했을 때 콜 선택 지역 (예전 기본 안 잡음 조건을 뒤집은 것). */
         fun defaults() = Config().apply {
+            areas = ""
+            rules += Rule(name = "청주시 상당구", places = "상당구 금천동, 상당구 남문로1가, 상당구 남문로2가, 상당구 남주동, 상당구 대성동, 상당구 명암동, 상당구 문화동, 상당구 방서동, 상당구 북문로1가, 상당구 북문로2가, 상당구 북문로3가, 상당구 산성동, 상당구 서문동, 상당구 서운동, 상당구 석교동, 상당구 수동, 상당구 영동, 상당구 영운동, 상당구 용담동, 상당구 용암동, 상당구 용정동, 상당구 운동동, 상당구 월오동, 상당구 지북동, 상당구 탑동, 상당구 평촌동")
+            rules += Rule(name = "청주시 서원구", places = "서원구 개신동, 서원구 모충동, 서원구 미평동, 서원구 분평동, 서원구 사직동, 서원구 사창동, 서원구 산남동, 서원구 성화동, 서원구 수곡동, 서원구 장성동, 서원구 장암동, 서원구 죽림동")
+            rules += Rule(name = "청주시 흥덕구", places = "흥덕구 가경동, 흥덕구 강서동, 흥덕구 남촌동, 흥덕구 내곡동, 흥덕구 동막동, 흥덕구 문암동, 흥덕구 복대동, 흥덕구 봉명동, 흥덕구 비하동, 흥덕구 상신동, 흥덕구 서촌동, 흥덕구 석곡동, 흥덕구 석소동, 흥덕구 송절동, 흥덕구 송정동, 흥덕구 수의동, 흥덕구 신대동, 흥덕구 신봉동, 흥덕구 신성동, 흥덕구 신전동, 흥덕구 신촌동, 흥덕구 외북동, 흥덕구 운천동, 흥덕구 원평동, 흥덕구 정봉동, 흥덕구 지동동, 흥덕구 평동, 흥덕구 향정동, 흥덕구 현암동, 흥덕구 화계동, 흥덕구 휴암동")
+            rules += Rule(name = "청주시 청원구", places = "청원구 내덕동, 청원구 사천동, 청원구 오동동, 청원구 외남동, 청원구 외평동, 청원구 외하동, 청원구 우암동, 청원구 율량동, 청원구 정북동, 청원구 정상동, 청원구 정하동, 청원구 주성동, 청원구 주중동")
+            rules += Rule(name = "진천군 덕산읍", places = "진천군 덕산읍")
+            rules += Rule(name = "음성군 맹동면", places = "음성군 맹동면")
+        }
+
+        /** 예전 기본값 (안 잡음 규칙). 예전 자료 옮기기와 검사용. */
+        fun legacyDefaults() = Config().apply {
+            legacy = true
             rules += Rule(name = "청주 시내 제외 동 (동 이름을 넣으세요)", enabled = false)
             rules += Rule(name = "오창·오송·내수", places = "오창읍, 오송읍, 내수읍")
-            rules += Rule(
-                name = "청주 면 지역",
-                places = "강내면, 남일면, 남이면, 미원면, 가덕면, 낭성면, 문의면, 현도면, 옥산면, 북이면",
-            )
+            rules += Rule(name = "청주 면 지역", places = "강내면, 남일면, 남이면, 미원면, 가덕면, 낭성면, 문의면, 현도면, 옥산면, 북이면")
             rules += Rule(name = "진천·증평 (덕산읍 빼고)", places = "진천군, 증평군", except = "혁신도시, 덕산읍")
             rules += Rule(name = "음성 (맹동면 빼고)", places = "음성군", except = "혁신도시, 맹동면")
         }
 
-        private val OLD_NAMES = mapOf(
-            "오창·오송·내수 (읍내는 빼고 잡을 곳에)" to "오창·오송·내수",
-            "청주 면 지역 (잡을 곳은 빼고 잡을 곳에)" to "청주 면 지역",
-            "진천·증평 (읍내·혁신도시는 빼고 잡을 곳에)" to "진천·증평 (덕산읍 빼고)",
-            "음성 (혁신도시는 빼고 잡을 곳에)" to "음성 (맹동면 빼고)",
-        )
-
-        /** '빼고 잡을 곳'을 지역 목록으로 풀어 없앤다. 바뀐 게 있으면 true. */
-        fun dropExcept(c: Config, roots: List<Region>): Boolean {
-            if (roots.isEmpty()) return false
-            var changed = false
+        /**
+         * 예전 자료(잡을 지역 + 콜 선택 제외지역 + 안 잡음 규칙)를 콜 선택 지역(잡을 곳 목록)으로 뒤집는다.
+         * 잡을 지역에서, 조건 없이 늘 안 잡던 규칙 지역('빼고 잡을 곳'은 다시 넣음)과 제외지역을 뺀 나머지.
+         * 금액·시간·거리 조건이 붙었던 규칙 지역은 잡는 쪽에 남긴다. 시군(청주는 구)별로 하나씩 만든다.
+         */
+        fun invert(c: Config, roots: List<Region>) {
+            if (roots.isEmpty()) return
+            val sel = Regions.select(roots, Text.words(c.areas).ifEmpty { Text.words(DEFAULT_AREAS) })
             for (r in c.rules) {
-                OLD_NAMES[r.name]?.let { r.name = it; changed = true }
-                if (r.except.isBlank()) continue
-                val rest = Regions.subtract(roots, Text.words(r.places), Text.words(r.except))
-                // 지역이 모두 빠지면 예전에도 걸리는 콜이 없던 조건: 끈다 (빈 칸은 '모든 도착지'라서).
-                if (rest == null) r.enabled = false else r.places = rest.joinToString(", ")
-                r.except = ""
-                changed = true
+                if (!r.enabled || r.hasCondition || Text.words(r.places).isEmpty()) continue
+                val out = Regions.select(roots, Text.words(r.places))
+                out -= Regions.select(roots, Text.words(r.except))
+                sel -= out
             }
-            return changed
+            sel -= Regions.select(roots, Text.words(c.exclude))
+            val groups = LinkedHashMap<Region, MutableList<Region>>()
+            for (t in Regions.top(roots, sel)) {
+                val chain = generateSequence(t) { it.parent }.toList().reversed()
+                // 청주시는 구 단위로, 군은 군 단위로 묶는다.
+                val g = if (chain[0].name == "청주시" && chain.size >= 2) chain[1] else chain[0]
+                groups.getOrPut(g) { mutableListOf() } += t
+            }
+            c.rules.clear()
+            for ((g, list) in groups) {
+                val name = if (list.size == 1) list[0].fullName else g.fullName
+                c.rules += Rule(name = name, places = list.joinToString(", ") { it.token })
+            }
+            c.areas = ""
+            c.exclude = ""
+            c.legacy = false
         }
     }
 }
@@ -214,7 +229,10 @@ object ConfigStore {
             if (f.exists()) Config.fromJson(JSONObject(f.readText())) else null
         }.getOrNull() ?: Config.defaults()
         cache = c
-        if (Config.dropExcept(c, Regions.roots(context))) save(context)
+        if (c.legacy) {
+            val roots = Regions.roots(context)
+            if (roots.isNotEmpty()) { Config.invert(c, roots); save(context) }
+        }
         return c
     }
 

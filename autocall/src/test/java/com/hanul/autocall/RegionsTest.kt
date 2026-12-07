@@ -61,21 +61,32 @@ class RegionsTest {
 
     @Test fun subtract_all_null() = assertNull(Regions.subtract(roots, listOf("오창읍"), listOf("청주")))
 
-    @Test fun dropExcept_defaults() {
-        val c = Config.defaults()
-        assertEquals(true, Config.dropExcept(c, roots))
-        assertEquals(true, c.rules.all { it.except.isEmpty() })
-        val jc = c.rules.first { it.name.startsWith("진천") }
-        assertEquals(false, jc.places.contains("덕산"))
+    @Test fun invert_legacyDefaults_equalsDefaults() {
+        val c = Config.legacyDefaults()
+        Config.invert(c, roots)
+        val got = c.rules.flatMap { Text.words(it.places) }.toSet()
+        val want = Config.defaults().rules.flatMap { Text.words(it.places) }.toSet()
+        assertEquals(want, got)
+        assertEquals(false, c.legacy)
     }
 
-    @Test fun dropExcept_judge() {
-        val c = Config.defaults()
-        Config.dropExcept(c, roots)
+    @Test fun invert_judge() {
+        val c = Config.legacyDefaults()
+        Config.invert(c, roots)
         fun v(dest: String) = Judge.judge(null, Call(1.0, 10, 30000, "청주", dest, dest, null), c, true).verdict
         assertEquals(Verdict.GRAB, v("충북 진천군 덕산읍 혁신도시아파트"))
         assertEquals(Verdict.SKIP, v("충북 진천군 진천읍 읍내리"))
         assertEquals(Verdict.GRAB, v("충북 음성군 맹동면 두성리"))
         assertEquals(Verdict.SKIP, v("충북 증평군 증평읍 중동리"))
+        assertEquals(Verdict.GRAB, v("청주시흥덕구 복대동"))
+        assertEquals(Verdict.SKIP, v("청주시청원구 오창읍양청리"))
+    }
+
+    @Test fun invert_keepsGrabbedRi() {
+        val c = Config.legacyDefaults()
+        c.rules[1].except = "오창읍양청리"
+        Config.invert(c, roots)
+        val all = c.rules.flatMap { Text.words(it.places) }
+        assertEquals(true, all.any { it.contains("양청리") })
     }
 }

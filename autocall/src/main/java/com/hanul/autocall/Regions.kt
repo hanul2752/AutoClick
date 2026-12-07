@@ -108,6 +108,28 @@ object Regions {
         return (keep + out).ifEmpty { null }
     }
 
+    /** 글자들이 가리키는 지역과 그 안 전부. 지역이 아닌 글자는 버린다. */
+    fun select(roots: List<Region>, words: List<String>): MutableSet<Region> {
+        val sel = HashSet<Region>()
+        fun add(r: Region) { sel += r; r.children.forEach { add(it) } }
+        words.forEach { w -> find(roots, w)?.let { add(it) } }
+        return sel
+    }
+
+    /** 고른 지역을 칸 글자로: 안이 다 골라진 가장 윗단계만. */
+    fun top(roots: List<Region>, sel: Set<Region>): List<Region> {
+        val s = HashSet(sel)
+        fun fix(r: Region) {
+            r.children.forEach { fix(it) }
+            if (r.children.isNotEmpty()) { if (r.children.all { it in s }) s += r else s -= r }
+        }
+        roots.forEach { fix(it) }
+        val out = mutableListOf<Region>()
+        fun emit(r: Region) { if (r in s) out += r else r.children.forEach { emit(it) } }
+        roots.forEach { emit(it) }
+        return out
+    }
+
     fun all(context: Context): List<Region> {
         val out = mutableListOf<Region>()
         fun walk(r: Region) { out += r; r.children.forEach { walk(it) } }

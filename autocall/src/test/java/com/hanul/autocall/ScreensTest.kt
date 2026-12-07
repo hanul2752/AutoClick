@@ -138,14 +138,14 @@ class ScreensTest {
     @Test fun detail_near_naesuRest_skip() {
         val c = CallReader.detail(snap(detail(walk = "도보 2.0km(약40분 )")))
         assertEquals(2.0, c.startKm!!, 0.001)
-        // 내수읍은 '오창·오송·내수 나머지' → 안 잡음
+        // 내수읍은 콜 선택 지역에 없음 → 안 잡음
         assertEquals(Verdict.SKIP, judge(c, true))
     }
 
     @Test fun detail_naesuTownEnabled_affiliate_openOnly() {
         val c = CallReader.detail(snap(detail(walk = "도보 2.0km(약40분 )")))
         val custom = Config.defaults()
-        custom.rules[1].except = "내수읍내수리"
+        custom.rules += Rule(name = "내수 읍내", places = "청원구 내수읍 내수리")
         val j = Judge.judge(null, c, custom, true)
         assertEquals(Verdict.OPEN, j.verdict)
     }
@@ -153,7 +153,7 @@ class ScreensTest {
     @Test fun detail_noAffiliate_grabs_evenIfBackgroundHasAffiliate() {
         val c = CallReader.detail(snap(detail(walk = "도보 2.0km(약40분 )", info = "약 15분 운행")))
         val custom = Config.defaults()
-        custom.rules[1].except = "내수읍내수리"
+        custom.rules += Rule(name = "내수 읍내", places = "청원구 내수읍 내수리")
         assertEquals(Verdict.GRAB, Judge.judge(null, c, custom, true).verdict)
     }
 
@@ -220,20 +220,20 @@ class ScreensTest {
     @Test fun jincheonOutsideTown_skip() =
         assertEquals(Verdict.SKIP, judge(call("충북 진천군 문백면 구곡리", price = 30000), true))
 
-    @Test fun commonExclude_skip() {
+    @Test fun uncheckedDong_skip() {
         val custom = Config.defaults()
-        custom.exclude = "흥덕구 복대동"
-        val j = Judge.judge(null, call("청주시흥덕구 복대동", price = 30000), custom, true)
-        assertEquals(Verdict.SKIP, j.verdict)
+        custom.rules[2].places = custom.rules[2].places.replace("흥덕구 복대동, ", "")
+        assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 복대동", price = 30000), custom, true).verdict)
         assertEquals(Verdict.GRAB, Judge.judge(null, call("청주시흥덕구 가경동", price = 30000), custom, true).verdict)
     }
 
-    @Test fun ruleWithPriceCondition() {
-        val custom = Config.defaults()
-        custom.rules += Rule(name = "복대동 2만원 미만", places = "흥덕구 복대동", minPrice = 20000)
-        assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 복대동", price = 18000), custom, true).verdict)
-        assertEquals(Verdict.GRAB, Judge.judge(null, call("청주시흥덕구 복대동", price = 21000), custom, true).verdict)
+    @Test fun noAreas_skip() {
+        val custom = Config.defaults().apply { rules.clear() }
+        assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 복대동", price = 30000), custom, true).verdict)
     }
+
+    @Test fun otherCityRoadOnly_skip() =
+        assertEquals(Verdict.SKIP, judge(call("대전시 유성구 대학로 99", price = 40000), true))
 
     @Test fun migrateOldRules() {
         val old = listOf(
