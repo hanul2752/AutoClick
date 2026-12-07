@@ -220,6 +220,14 @@ class ScreensTest {
     @Test fun jincheonOutsideTown_skip() =
         assertEquals(Verdict.SKIP, judge(call("충북 진천군 문백면 구곡리", price = 30000), true))
 
+    @Test fun commonExclude_skip() {
+        val custom = Config.defaults()
+        custom.exclude = "흥덕구 복대동"
+        val j = Judge.judge(null, call("청주시흥덕구 복대동", price = 30000), custom, true)
+        assertEquals(Verdict.SKIP, j.verdict)
+        assertEquals(Verdict.GRAB, Judge.judge(null, call("청주시흥덕구 가경동", price = 30000), custom, true).verdict)
+    }
+
     @Test fun ruleWithPriceCondition() {
         val custom = Config.defaults()
         custom.rules += Rule(name = "복대동 2만원 미만", places = "흥덕구 복대동", minPrice = 20000)

@@ -67,7 +67,7 @@ class Rule(
     }
 }
 
-/** 공통 설정 + 안 잡음 규칙 목록. */
+/** 공통 설정 + 콜 선택 제외 지역(규칙) 목록. */
 class Config(
     /** 출발지까지 최대 거리(km). 넘으면 무조건 안 잡음. 0이면 보지 않음. */
     var maxStartKm: Double = 3.0,
@@ -94,6 +94,8 @@ class Config(
     var shortKm: Double = 1.5,
     var shortMinutes: Int = 5,
     var shortPrice: Int = 12_000,
+    /** 콜 선택 제외지역(공통): 도착지가 여기면 규칙과 상관없이 늘 안 잡음. */
+    var exclude: String = "",
     val rules: MutableList<Rule> = mutableListOf(),
 ) {
     val shortOn get() = shortKm > 0 && shortMinutes > 0 && shortPrice > 0
@@ -108,6 +110,7 @@ class Config(
             .put("popupSkip", popupSkip).put("practice", practice).put("preferred", preferred)
             .put("areas", areas).put("minPrice", minPrice)
             .put("shortKm", shortKm).put("shortMinutes", shortMinutes).put("shortPrice", shortPrice)
+            .put("exclude", exclude)
             .put("rules", arr)
     }
 
@@ -130,6 +133,7 @@ class Config(
                 shortKm = o.optDouble("shortKm", 1.5).takeIf { !it.isNaN() } ?: 1.5,
                 shortMinutes = o.optInt("shortMinutes", 5),
                 shortPrice = o.optInt("shortPrice", 12_000),
+                exclude = o.optString("exclude", ""),
             )
             val arr = o.optJSONArray("rules") ?: JSONArray()
             val old = (0 until arr.length()).map { Rule.fromJson(arr.getJSONObject(it)) }

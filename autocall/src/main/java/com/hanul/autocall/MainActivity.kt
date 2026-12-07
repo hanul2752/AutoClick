@@ -100,8 +100,8 @@ class MainActivity : Activity() {
                 content.addView(aboutCard())
             }
             1 -> {
-                content.addView(sectionTitle("안 잡음 규칙", "+ 추가", 28f) { editRule(null) })
-                content.addView(label("공통 조건(거리·잡을 지역·최소 금액)을 넘고, 여기 안 잡음 규칙에 걸리지 않으면 잡아요. " +
+                content.addView(sectionTitle("콜 선택 제외 지역", "+ 추가", 28f) { editRule(null) })
+                content.addView(label("공통 조건(거리·잡을 지역·최소 금액·콜 선택 제외지역)을 넘고, 여기 콜 선택 제외 지역에 걸리지 않으면 잡아요. " +
                     "제휴·경유 콜은 열기만 해요. 줄을 누르면 고치고, 고치는 창의 '더 보기'에서 순서를 바꿔요.", 12f, Palette.TEXT2)
                     .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
                 cfg.rules.forEachIndexed { i, r -> content.addView(ruleRow(i, r)) }
@@ -113,7 +113,7 @@ class MainActivity : Activity() {
     private fun renderTabs() {
         tabBar.removeAllViews()
         val on = cfg.rules.count { it.enabled }
-        val items = listOf("●" to "홈", "☰" to "규칙 $on", "⏱" to "기록")
+        val items = listOf("●" to "홈", "☰" to "제외 지역 $on", "⏱" to "기록")
         items.forEachIndexed { i, (icon, name) ->
             val color = if (i == tab) Palette.ACCENT else Palette.TEXT2
             tabBar.addView(vbox().apply {
@@ -288,6 +288,7 @@ class MainActivity : Activity() {
             "출발지 최대" to (if (c.maxStartKm > 0) Text.km(c.maxStartKm) + "km" else "제한 없음"),
             "잡을 지역" to Text.words(c.areas).joinToString(", ").ifEmpty { "모든 지역" },
             "최소 금액" to (if (c.minPrice > 0) "%,d원".format(c.minPrice) else "없음"),
+            "콜 선택 제외지역(공통)" to Text.words(c.exclude).joinToString(", ").ifEmpty { "없음" },
             "단거리 예외" to (if (c.shortOn) "${Text.km(c.shortKm)}km·${c.shortMinutes}분 이내 %,d원".format(c.shortPrice) else "안 씀"),
             "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
@@ -295,7 +296,7 @@ class MainActivity : Activity() {
             "선호 도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
             "잡는 순서" to "선호 도착지 → 금액 높은 순 → 가까운 순",
             "팝업" to "확인 눌러 상세에서 판정",
-            "안 잡음 규칙" to "${c.rules.count { it.enabled }}개 켜짐",
+            "콜 선택 제외 지역" to "${c.rules.count { it.enabled }}개 켜짐",
             "연습 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
         )
         rows.forEachIndexed { i, (k, v) ->
@@ -450,6 +451,7 @@ class MainActivity : Activity() {
         val shortKm = decimalField(c.shortKm)
         val shortMin = numberField(c.shortMinutes.toLong(), "0")
         val shortPrice = numberField(c.shortPrice.toLong(), "0")
+        val exclude = textField(c.exclude, "예: 흥덕구 신성동", multi = true)
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
             addView(switchRow("연습 모드 (수락은 누르지 않음)", practice) { practice = it }, lp(MATCH, WRAP))
@@ -459,6 +461,10 @@ class MainActivity : Activity() {
             addView(fieldLabel("잡을 지역 (이 밖으로 가는 콜은 안 잡음)"))
             addView(areas, lp(MATCH, WRAP))
             addView(pickLink("잡을 지역 고르기 ›") { pick("잡을 지역", areas) })
+            addView(fieldLabel("콜 선택 제외지역(공통) (여기로 가는 콜은 늘 안 잡음)"))
+            addView(exclude, lp(MATCH, WRAP))
+            addView(pickLink("콜 선택 제외지역 고르기 ›") { pick("콜 선택 제외지역(공통)", exclude) })
+            addView(label("여기 넣은 지역은 콜 선택 제외 지역(규칙)의 지역 고르기에서 미리 체크되어 보여요.", 12f, Palette.TEXT2))
             addView(fieldLabel("최소 금액"))
             addView(unitRow(minPrice, "원 미만이면 안 잡음"), lp(MATCH, WRAP))
             addView(fieldLabel("단거리 예외 (0이면 안 씀)"))
@@ -493,6 +499,7 @@ class MainActivity : Activity() {
                 c.preferred = preferred.text.toString().trim()
                 c.practice = practice
                 c.areas = areas.text.toString().trim()
+                c.exclude = exclude.text.toString().trim()
                 c.minPrice = minPrice.longValue(0, 0, 100_000_000).toInt()
                 c.shortKm = shortKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
                 c.shortMinutes = shortMin.longValue(0, 0, 10_000).toInt()
@@ -519,7 +526,7 @@ class MainActivity : Activity() {
             addView(name, lp(MATCH, WRAP))
             addView(fieldLabel("안 잡을 도착지 (쉼표로 여러 개, 비우면 모든 도착지)"))
             addView(places, lp(MATCH, WRAP))
-            addView(pickLink("지역에서 고르기 ›") { pick("도착지 지역", places) })
+            addView(pickLink("지역에서 고르기 ›") { pick("도착지 지역", places, Text.words(cfg.exclude)) })
             addView(label("동·읍·면·리 이름을 넣으세요. 띄어쓰기와 '시·군' 글자는 무시해요 (청주시흥덕구 = 청주 흥덕구).", 12f, Palette.TEXT2))
             addView(fieldLabel("그중 빼고 잡을 곳 (예: 읍내 리)"))
             addView(except, lp(MATCH, WRAP))
@@ -533,7 +540,7 @@ class MainActivity : Activity() {
         val cfgNow = cfg
         val idx = cfgNow.rules.indexOf(rule)
         val b = AlertDialog.Builder(this)
-            .setTitle(if (r == null) "새 규칙" else "${idx + 1}번 규칙")
+            .setTitle(if (r == null) "새 제외 지역" else "${idx + 1}번 제외 지역")
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("저장") { _, _ ->
                 rule.name = name.text.toString().trim().ifEmpty { "규칙" }
@@ -560,10 +567,10 @@ class MainActivity : Activity() {
     }
 
     /** 지역 고르기 창을 열고, 고른 결과를 칸에 넣는다. */
-    private fun pick(title: String, field: EditText) {
-        RegionPicker(this, title, Text.words(field.text.toString())) { words ->
+    private fun pick(title: String, field: EditText, locked: List<String> = emptyList()) {
+        RegionPicker(this, title, Text.words(field.text.toString()), { words ->
             field.setText(words.joinToString(", "))
-        }.show()
+        }, locked).show()
     }
 
     private fun ruleMenu(rule: Rule) {

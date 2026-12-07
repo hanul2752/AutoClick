@@ -277,6 +277,8 @@ object Judge {
         if (areas.isNotEmpty() && Text.containsAny(c.dest, areas) == null) {
             return if (cut) Judgement(Verdict.MAYBE, "도착지가 잘림") else Judgement(Verdict.SKIP, "잡을 지역 밖")
         }
+        val exclude = Text.words(cfg.exclude)
+        Text.containsAny(c.dest, exclude)?.let { return Judgement(Verdict.SKIP, "콜 선택 제외지역(공통) '$it'") }
         var dest = c.dest
         // 도로명 주소만 있으면 주소표로 동을 찾는다.
         if (!hasDong(dest)) {
@@ -285,8 +287,9 @@ object Judge {
                 return if (final) Judgement(Verdict.OPEN, "도로명 주소라 동을 모름 → 직접 판단") else Judgement(Verdict.MAYBE, "도로명 주소")
             }
             dest = "$dest $found"
+            Text.containsAny(dest, exclude)?.let { return Judgement(Verdict.SKIP, "콜 선택 제외지역(공통) '$it'") }
         }
-        // 안 잡음 규칙
+        // 콜 선택 제외 지역 (규칙)
         for (r in cfg.rules) {
             if (!r.enabled) continue
             val places = Text.words(r.places)

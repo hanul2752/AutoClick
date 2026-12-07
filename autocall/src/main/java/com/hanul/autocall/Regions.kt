@@ -79,16 +79,19 @@ object Regions {
  * 지역 고르기 창: 시군 → 구 → 동·읍·면 → 리를 눌러 들어가며 동그라미로 고른다.
  * 고른 지역은 위에 칩으로 보이고, '완료'를 누르면 규칙 칸 글자로 돌려준다.
  * [current]는 규칙 칸에 이미 있던 글자(쉼표로 나눈 것). 지역이 아닌 글자(예: 혁신도시)는 그대로 둔다.
+ * [locked]는 공통 '콜 선택 제외지역': 미리 체크된 채 풀 수 없고, 규칙 칸에는 넣지 않는다.
  */
 class RegionPicker(
     private val context: Context,
     title: String,
     current: List<String>,
     private val onDone: (List<String>) -> Unit,
+    lockedWords: List<String> = emptyList(),
 ) {
     private val roots = Regions.roots(context)
     private val byToken = Regions.all(context).associateBy { Text.norm(it.token) }
     private val selected = LinkedHashSet<Region>()
+    private val locked = HashSet<Region>()
     private val others = mutableListOf<String>()
     private var at: Region? = null
 
@@ -105,6 +108,8 @@ class RegionPicker(
     private val back: TextView
 
     init {
+        fun lockAll(r: Region) { locked += r; selected += r; r.children.forEach { lockAll(it) } }
+        for (w in lockedWords) byToken[Text.norm(w)]?.let { lockAll(it) }
         for (w in current) {
             val r = byToken[Text.norm(w)]
             if (r != null) setAll(r, true) else others += w
@@ -178,12 +183,13 @@ class RegionPicker(
 
     /** r와 그 안을 모두 고르거나 모두 뺀다. */
     private fun setAll(r: Region, on: Boolean) {
-        if (on) selected += r else selected -= r
+        if (on) selected += r else if (r !in locked) selected -= r
         r.children.forEach { setAll(it, on) }
     }
 
     /** 누를 때: 고른 상태면 그것(과 그 안)만 빼고, 아니면 그것(과 그 안)을 모두 고른다. 윗단계는 안이 다 골라졌을 때만 '고름'. */
     private fun toggle(r: Region) {
+        if (r in locked) return
         setAll(r, r !in selected)
         var p = r.parent
         while (p != null) {
@@ -195,13 +201,16 @@ class RegionPicker(
     /** 일부만 골랐는지 (안에 고른 것이 있지만 전체는 아님). */
     private fun partial(r: Region): Boolean = r !in selected && r.children.any { it in selected || partial(it) }
 
+    private fun Region.anyLocked(): Boolean = children.any { it in locked || it.anyLocked() }
+
     private fun countInside(r: Region): Int = r.children.sumOf { (if (it in selected) 1 else 0) + countInside(it) }
 
     /** 규칙 칸에 넣을 지역: 다 골라진 가장 윗단계만, 일부만 골라졌으면 그 안에서 다시 찾는다. */
     private fun picked(): List<Region> {
         val out = mutableListOf<Region>()
         fun emit(r: Region) {
-            if (r in selected) out += r else r.children.forEach { emit(it) }
+            if (r in locked) return
+            if (r in selected && !r.anyLocked()) out += r else r.children.forEach { emit(it) }
         }
         roots.forEach { emit(it) }
         return out
@@ -247,10 +256,12 @@ class RegionPicker(
     private fun row(r: Region, whole: Boolean): View {
         val c = context
         val on = r in selected
+        val lock = r in locked
         val some = !on && partial(r)
         val dot = c.label(if (on) "✓" else if (some) "–" else "", 15f, if (on) Palette.CARD else Palette.ACCENT, HEAVY).apply {
             gravity = Gravity.CENTER
             background = when {
+                lock -> oval(Palette.TEXT2)
                 on -> oval(Palette.ACCENT)
                 some -> oval(Palette.CARD, c.dp(2), Palette.ACCENT)
                 else -> oval(0, c.dp(2), Palette.LINE)
@@ -270,6 +281,7 @@ class RegionPicker(
         val texts = c.vbox().apply {
             addView(c.label(if (whole) "${r.name} 전체" else r.name, 16f, Palette.TEXT, if (whole) HEAVY else BOLD))
             val sub = when {
+                lock -> "공통 콜 선택 제외지역"
                 hasKids && on -> "${r.children.size}곳 · 전체 고름"
                 hasKids && n > 0 -> "${r.children.size}곳 · 일부 고름"
                 hasKids -> "${r.children.size}곳"
@@ -287,7 +299,9 @@ class RegionPicker(
             isClickable = true
             background = pressable(roundRect(0, 0f))
             setOnClickListener {
-                if (hasKids) {
+                if (lock && !hasKids) {
+                    android.widget.Toast.makeText(c, "공통 콜 선택 제외지역이에요 (공통 조건에서 바꿔요)", android.widget.Toast.LENGTH_SHORT).show()
+                } else if (hasKids) {
                     at = r
                     render()
                     listScroll.scrollTo(0, 0)
