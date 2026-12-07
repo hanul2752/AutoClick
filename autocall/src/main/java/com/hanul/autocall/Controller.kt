@@ -44,6 +44,7 @@ class Controller(private val service: CallService) {
     private lateinit var ring: GradientDrawable
     private var shown = false
     private lateinit var where: android.widget.TextView
+    private lateinit var refreshOnly: android.widget.TextView
     private val onConfig: () -> Unit = { where.post { showWhere() } }
 
     private fun key(): String {
@@ -83,6 +84,9 @@ class Controller(private val service: CallService) {
         play.setImageResource(if (value) R.drawable.ic_stop else R.drawable.ic_play)
         play.contentDescription = if (value) "정지" else "시작"
         ring.setStroke(ctx.dp(3), if (value) Palette.ACCENT else 0)
+        val only = value && service.refreshOnly
+        refreshOnly.background = pressable(roundRect(if (only) Palette.ACCENT else 0x22FFFFFF, ctx.dp(16).toFloat()), onDark = true)
+        refreshOnly.setTextColor(if (only) Palette.CARD else Palette.ON_DARK)
         if (value && !collapsed) setCollapsed(true)
     }
 
@@ -106,6 +110,9 @@ class Controller(private val service: CallService) {
         where = textButton("") { nextSpot() }.apply { textSize = 12f }
         showWhere()
         pill.addView(where)
+        // 새로고침만: 콜 판단 없이 새로고침 버튼만 0.7초마다 누른다.
+        refreshOnly = textButton("새로고침만") { service.toggleRefreshOnly() }.apply { textSize = 10f }
+        pill.addView(refreshOnly)
         pill.addView(textButton("판정") { service.toggleJudgePanel() })
         pill.addView(textButton("글자") { service.toggleTextPanel() })
         pill.addView(iconButton(R.drawable.ic_minimize, "접기") { setCollapsed(true) })

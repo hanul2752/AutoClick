@@ -88,10 +88,28 @@ class CallService : AccessibilityService() {
         changed()
     }
 
-    fun startRun() {
+    private val tapMark by lazy { TapMark(this) }
+
+    /** 지금 새로고침만 누르는 중인지. */
+    val refreshOnly get() = engine?.refreshOnly == true
+
+    /** 새로고침만: 콜 찾기를 멈추고 새로고침 버튼만 0.7초마다 누른다. 다시 누르면 멈춘다. */
+    fun toggleRefreshOnly() {
+        val was = refreshOnly
+        if (running) engine?.stop()
+        if (was) return
+        if (Text.words(ConfigStore.get(this).refreshText).isEmpty()) {
+            Toast.makeText(this, "공통 조건에서 '맞는 콜이 없을 때 누를 버튼'을 먼저 정하세요", Toast.LENGTH_LONG).show()
+            return
+        }
+        startRun(refreshOnly = true)
+        Toast.makeText(this, "새로고침만 누르는 중 (0.7초마다)", Toast.LENGTH_SHORT).show()
+    }
+
+    fun startRun(refreshOnly: Boolean = false) {
         if (running) return
         closePanels()
-        suggestSpot()
+        if (!refreshOnly) suggestSpot()
         val e = Engine(
             this,
             onEvent = { verdict, msg ->
@@ -103,6 +121,8 @@ class CallService : AccessibilityService() {
                 controller?.setRunning(false)
                 changed()
             },
+            onTap = { x, y -> tapMark.show(x, y) },
+            refreshOnly = refreshOnly,
         )
         engine = e
         controller?.setRunning(true)

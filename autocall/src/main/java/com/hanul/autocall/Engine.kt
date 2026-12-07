@@ -20,6 +20,10 @@ class Engine(
     private val service: AccessibilityService,
     private val onEvent: (verdict: Verdict, message: String) -> Unit,
     private val onFinish: () -> Unit,
+    /** 누른 자리 (화면 좌표). 동그라미 표시용. */
+    private val onTap: (Float, Float) -> Unit = { _, _ -> },
+    /** 새로고침만: 콜 판단 없이 새로고침 버튼만 [REFRESH_ONLY_MS]마다 누른다. */
+    val refreshOnly: Boolean = false,
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val ctx = service.applicationContext
@@ -70,7 +74,7 @@ class Engine(
 
     private fun refreshDelay(): Long {
         val cfg = ConfigStore.get(ctx)
-        var d = cfg.refreshMs
+        var d = if (refreshOnly) REFRESH_ONLY_MS else cfg.refreshMs
         if (cfg.jitter) d += Random.nextLong(-200, 201)
         return d.coerceAtLeast(500)
     }
@@ -83,6 +87,15 @@ class Engine(
         val cfg = ConfigStore.get(ctx)
         // 팝업은 다른 창으로 뜰 수 있어 모든 앱 창을 읽고, 목록·새로고침은 시작한 앱에서만 누른다.
         val s = runCatching { Snapshot.read(service) }.getOrElse { Snapshot(emptyList(), emptySet()) }
+        if (refreshOnly) {
+            if (now >= nextRefreshAt) {
+                val app = s.only(target)
+                findRefresh(app, Text.words(cfg.refreshText))?.let { tap(it, cfg.jitter) }
+                nextRefreshAt = now + refreshDelay()
+            }
+            later(50)
+            return
+        }
         rejected.entries.removeAll { now - it.value > REJECT_MS }
 
         // 1) 상세 화면: 최종 결정
@@ -188,13 +201,15 @@ class Engine(
         }
         if (refreshWords.isNotEmpty() && now >= nextRefreshAt) {
             // 새로고침은 실제 손가락처럼 화면을 톡 누른다 (앱이 접근성 클릭을 무시할 수 있어서).
-            val btn = refreshWords.firstNotNullOfOrNull { w ->
-                app.buttonContaining(w) ?: app.nodes.filter { Text.norm(it.text).contains(Text.norm(w)) }.maxByOrNull { it.bounds.top }
-            }
+            val btn = findRefresh(app, refreshWords)
             if (btn != null) tap(btn, cfg.jitter)
             nextRefreshAt = now + refreshDelay()
         }
         later(SCAN_MS)
+    }
+
+    private fun findRefresh(app: Snapshot, words: List<String>): Node? = words.firstNotNullOfOrNull { w ->
+        app.buttonContaining(w) ?: app.nodes.filter { Text.norm(it.text).contains(Text.norm(w)) }.maxByOrNull { it.bounds.top }
     }
 
     private fun record(j: Judgement, call: Call, s: Snapshot, where: String, notify: Boolean = true) {
@@ -208,6 +223,7 @@ class Engine(
         val dx = if (jitter) (Random.nextDouble(-0.25, 0.25) * (b.right - b.left)).toFloat() else 0f
         val dy = if (jitter) (Random.nextDouble(-0.2, 0.2) * (b.bottom - b.top)).toFloat() else 0f
         val path = Path().apply { moveTo(b.centerX() + dx, b.centerY() + dy) }
+        onTap(b.centerX() + dx, b.centerY() + dy)
         val ms = if (jitter) Random.nextLong(60, 121) else 80L
         val sent = runCatching {
             service.dispatchGesture(
@@ -218,6 +234,7 @@ class Engine(
     }
 
     private fun click(n: Node) {
+        onTap(n.bounds.centerX().toFloat(), n.bounds.centerY().toFloat())
         val ok = runCatching { n.info?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false }.getOrDefault(false)
         if (ok) return
         val path = Path().apply { moveTo(n.bounds.centerX().toFloat(), n.bounds.centerY().toFloat()) }
@@ -230,6 +247,7 @@ class Engine(
 
     companion object {
         private const val SCAN_MS = 250L
+        const val REFRESH_ONLY_MS = 700L
         private const val WAIT_DETAIL_MS = 3000L
         private const val REJECT_MS = 90_000L
         private const val OPENED_MS = 20_000L
