@@ -289,7 +289,9 @@ class MainActivity : Activity() {
             "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초" + if (c.jitter) " ±0.2" else ""),
-            "안 맞는 팝업" to (if (c.popupSkip) "넘기기" else "그대로 둠"),
+            "선호 도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
+            "잡는 순서" to "선호 도착지 → 금액 높은 순 → 가까운 순",
+            "팝업" to "확인 눌러 상세에서 판정",
             "켜진 규칙" to "${c.rules.count { it.enabled }}개",
             "연습 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
         )
@@ -441,7 +443,7 @@ class MainActivity : Activity() {
         val refresh = textField(c.refreshText, "예: 새로고침")
         val interval = TimeField(this, c.refreshMs, listOf(TimeUnitChoice.SEC, TimeUnitChoice.MS))
         var jitter = c.jitter
-        var popupSkip = c.popupSkip
+        val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         var practice = c.practice
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
@@ -459,8 +461,10 @@ class MainActivity : Activity() {
             addView(fieldLabel("새로고침 간격"))
             addView(interval.view, lp(MATCH, WRAP))
             addView(switchRow("탐지 방지 (간격 ±0.2초)", jitter) { jitter = it }, lp(MATCH, WRAP))
-            addView(fieldLabel("팝업 콜이 공통 조건(거리 등)에 안 맞으면"))
-            addView(Segment(context, listOf("그대로 둠", "넘기기"), if (popupSkip) 1 else 0) { popupSkip = it == 1 }.view)
+            addView(fieldLabel("선호 도착지 (맞는 콜이 여럿이면 여기 가는 콜부터)"))
+            addView(preferred, lp(MATCH, WRAP))
+            addView(pickLink("선호 지역 고르기 ›") { pick("선호 도착지", preferred) })
+            addView(label("조건에 맞는 콜이 여럿이면 선호 도착지 → 금액 높은 순 → 출발지 가까운 순으로 열어요. 팝업은 늘 확인을 눌러 상세 화면에서 판정해요.", 12f, Palette.TEXT2))
         }
         AlertDialog.Builder(this)
             .setTitle("공통 조건")
@@ -472,7 +476,7 @@ class MainActivity : Activity() {
                 c.refreshText = refresh.text.toString().trim()
                 c.refreshMs = interval.valueMs(3000, 500, 600_000)
                 c.jitter = jitter
-                c.popupSkip = popupSkip
+                c.preferred = preferred.text.toString().trim()
                 c.practice = practice
                 save()
                 render()

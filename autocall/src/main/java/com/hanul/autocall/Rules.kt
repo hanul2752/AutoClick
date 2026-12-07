@@ -76,8 +76,10 @@ class Config(
     var refreshMs: Long = 3000,
     /** 새로고침 간격을 ±0.2초 흔든다. */
     var jitter: Boolean = true,
-    /** 팝업 콜이 공통 조건에서 확실히 아니면: true = '넘기기', false = 그대로 둠. */
+    /** (안 씀) 예전 팝업 설정. 이제 팝업은 늘 확인을 눌러 상세에서 판정한다. */
     var popupSkip: Boolean = false,
+    /** 선호 도착지: 맞는 콜이 여럿이면 이 지역으로 가는 콜부터 연다 (쉼표로 여러 개). */
+    var preferred: String = "",
     /** 연습 모드: 잡을 콜이어도 '수락'은 누르지 않고 멈춘다 (기록만). */
     var practice: Boolean = true,
     val rules: MutableList<Rule> = mutableListOf(),
@@ -88,7 +90,7 @@ class Config(
         return JSONObject()
             .put("maxStartKm", maxStartKm).put("openOnly", openOnly).put("never", never)
             .put("refreshText", refreshText).put("refreshMs", refreshMs).put("jitter", jitter)
-            .put("popupSkip", popupSkip).put("practice", practice).put("rules", arr)
+            .put("popupSkip", popupSkip).put("practice", practice).put("preferred", preferred).put("rules", arr)
     }
 
     companion object {
@@ -102,6 +104,7 @@ class Config(
                 o.optBoolean("jitter", true),
                 o.optBoolean("popupSkip", false),
                 o.optBoolean("practice", true),
+                o.optString("preferred", ""),
             )
             val arr = o.optJSONArray("rules") ?: JSONArray()
             for (i in 0 until arr.length()) c.rules += Rule.fromJson(arr.getJSONObject(i))

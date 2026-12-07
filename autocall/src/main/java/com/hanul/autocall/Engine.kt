@@ -37,6 +37,10 @@ class Engine(
     /** 목록·팝업에서 마지막으로 연 콜 (상세에서 거리 채우기·다시 안 열기용). */
     private var opened: Call? = null
     private var openedAt = 0L
+    /** 팝업에서 연 콜의 팝업 표식 (비었으면 목록에서 연 것이거나 글자를 못 읽은 팝업). */
+    private var openedFromPopup = ""
+    /** 글자를 못 읽은 팝업을 상세에서 안 잡고 닫은 때. */
+    private var lastPopupRejectAt = 0L
     /** 상세 화면을 같은 콜로 여러 번 기록하지 않게. */
     private var lastDetailKey = ""
     private var lastDetailAt = 0L
@@ -109,7 +113,12 @@ class Engine(
                 Verdict.SKIP -> {
                     if (!again) record(j, call, s, "상세")
                     rejected[call.key] = now
-                    src?.let { rejected[it.key] = now }
+                    // 방금 연 콜(목록 줄·팝업)은 도착지 글자가 달라도 다시 열지 않는다.
+                    if (now - openedAt < OPENED_MS) {
+                        opened?.let { rejected[it.key] = now }
+                        if (openedFromPopup.isNotEmpty()) rejected[openedFromPopup] = now
+                        else if (openedFromPopup == "" && opened != null && opened?.row == null) lastPopupRejectAt = now
+                    }
                     if (close != null) click(close) else runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
                     waitUntil = 0L
                     later(600)
@@ -122,28 +131,26 @@ class Engine(
         val ok = s.button("확인")
         val pass = s.button("넘기기")
         if (ok != null && pass != null) {
+            // 팝업은 무조건 '확인'을 눌러 상세 화면에서 판정한다.
+            // 다만 상세에서 안 잡고 닫은 바로 그 팝업이 다시 뜨면 '넘기기' (확인·닫기 반복 막기).
             val call = CallReader.popup(s)
-            val j = Judge.judge(ctx, call, cfg, final = false)
-            if (j.verdict == Verdict.SKIP) {
-                if (call.key != lastPopupKey) {
-                    lastPopupKey = call.key
-                    record(j, call, s, "팝업")
-                }
-                if (cfg.popupSkip) {
-                    click(pass)
-                    later(500)
-                } else {
-                    later(SCAN_MS)
-                }
-            } else {
-                if (call.key != lastPopupKey) record(j, call, s, "팝업 → 확인 누름", notify = false)
-                lastPopupKey = call.key
-                opened = call
-                openedAt = now
-                click(ok)
-                waitUntil = now + WAIT_DETAIL_MS
-                later(300)
+            val pk = popupKey(call)
+            val again = (pk.isNotEmpty() && pk in rejected) || (pk.isEmpty() && now - lastPopupRejectAt < POPUP_AGAIN_MS)
+            if (again) {
+                if (pk != lastPopupKey) record(Judgement(Verdict.SKIP, "상세에서 안 잡은 콜 → 넘기기"), call, s, "팝업", notify = false)
+                lastPopupKey = pk
+                tap(pass, cfg.jitter)
+                later(600)
+                return
             }
+            if (pk != lastPopupKey) record(Judgement(Verdict.MAYBE, "팝업은 확인 후 상세에서 판정"), call, s, "팝업 → 확인 누름", notify = false)
+            lastPopupKey = pk
+            opened = call
+            openedFromPopup = pk
+            openedAt = now
+            tap(ok, cfg.jitter)
+            waitUntil = now + WAIT_DETAIL_MS
+            later(300)
             return
         }
 
@@ -155,17 +162,20 @@ class Engine(
         val refreshWords = Text.words(cfg.refreshText)
         val app = s.only(target)
         val calls = CallReader.list(app, refreshWords)
-        var pick: Call? = null
-        var pickJ: Judgement? = null
+        val cands = mutableListOf<Pair<Call, Judgement>>()
         for (c in calls) {
             val j = Judge.judge(ctx, c, cfg, final = false)
             // 목록에서 처음 본 콜은 한 번씩 기록한다 (안 잡은 이유 확인용).
             if (j.verdict == Verdict.SKIP && seen.add(c.key)) record(j, c, s, "목록", notify = false)
-            if (pick == null && c.row != null && c.key !in rejected && j.verdict != Verdict.SKIP) { pick = c; pickJ = j }
+            if (c.row != null && c.key !in rejected && j.verdict != Verdict.SKIP) cands += c to j
         }
-        if (pick != null) {
-            record(pickJ!!, pick, s, "목록 → 누름", notify = false)
+        // 선호 도착지 → 금액 높은 순 → 출발지 가까운 순.
+        val best = Ranking.best(cands, cfg)
+        if (best != null) {
+            val (pick, pickJ) = best
+            record(pickJ, pick, s, "목록 → 누름" + Ranking.note(pick, cfg), notify = false)
             opened = pick
+            openedFromPopup = ""
             openedAt = now
             click(pick.row!!)
             waitUntil = now + WAIT_DETAIL_MS
@@ -219,5 +229,9 @@ class Engine(
         private const val WAIT_DETAIL_MS = 3000L
         private const val REJECT_MS = 90_000L
         private const val OPENED_MS = 20_000L
+        private const val POPUP_AGAIN_MS = 10_000L
+
+        /** 팝업 구별 표식: 팝업 안 글자 전부. */
+        fun popupKey(c: Call) = Text.norm(c.full)
     }
 }

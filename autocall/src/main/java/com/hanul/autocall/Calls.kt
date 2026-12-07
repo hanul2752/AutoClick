@@ -287,3 +287,17 @@ object Judge {
         return DONG.containsMatchIn(afterGu) || DONG.containsMatchIn(dest.replace(Regex("""[가-힣]+(시|군)"""), ""))
     }
 }
+
+/** 목록에서 맞는 콜이 여럿이면 무엇부터 열지: 선호 도착지 → 금액 높은 순 → 출발지 가까운 순. */
+object Ranking {
+    fun preferred(c: Call, cfg: Config) = Text.containsAny(c.dest, Text.words(cfg.preferred)) != null
+
+    fun best(cands: List<Pair<Call, Judgement>>, cfg: Config): Pair<Call, Judgement>? =
+        cands.sortedWith(
+            compareByDescending<Pair<Call, Judgement>> { preferred(it.first, cfg) }
+                .thenByDescending { it.first.price ?: 0 }
+                .thenBy { it.first.startKm ?: Double.MAX_VALUE },
+        ).firstOrNull()
+
+    fun note(c: Call, cfg: Config) = if (preferred(c, cfg)) " (선호 도착지)" else ""
+}
