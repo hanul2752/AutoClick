@@ -33,6 +33,8 @@ class SpotsTest {
         // 화산리(花山)·(華山)은 같은 글자로 합쳐짐
         assertEquals(93, s.first { it.name == "분평동" }.prices.size)
         assertEquals(12800, s.first { it.name == "분평동" }.prices["상당구 방서동"])
+        assertEquals(93, s.first { it.name == "용암동" }.prices.size)
+        assertEquals(12800, s.first { it.name == "용암동" }.prices["상당구 용암동"])
     }
 
     @Test fun find_longestFirst() {
@@ -62,9 +64,12 @@ class SpotsTest {
     }
 
     @Test fun unpriced_usesTimeFare() {
-        // 용암동 금액표는 비어 있음 → 콜 선택 지역 + 운행 시간 요금 (20분 → 1.5분마다 → 20,000원)
-        assertEquals(Verdict.SKIP, v("용암동", "청주시청원구 오창읍양청리", 19200, min = 20))
-        assertEquals(Verdict.GRAB, v("용암동", "청주시청원구 오창읍양청리", 20000, min = 20))
+        // 대표지역 외 → 콜 선택 지역 + 운행 시간 요금 (20분 → 1.5분마다 → 20,000원)
+        assertEquals(Verdict.SKIP, v("", "청주시청원구 오창읍양청리", 19200, min = 20))
+        assertEquals(Verdict.GRAB, v("", "청주시청원구 오창읍양청리", 20000, min = 20))
+        // 용암동 금액표 (오창 양청리 23,200원)
+        assertEquals(Verdict.SKIP, v("용암동", "청주시청원구 오창읍양청리", 22400))
+        assertEquals(Verdict.GRAB, v("용암동", "청주시청원구 오창읍양청리", 23200))
         // 산남동 금액표 (오창 양청리 22,400원)
         assertEquals(Verdict.SKIP, v("산남동", "청주시청원구 오창읍양청리", 21600))
         assertEquals(Verdict.GRAB, v("산남동", "청주시청원구 오창읍양청리", 22400))
