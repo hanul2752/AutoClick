@@ -114,6 +114,8 @@ object CallReader {
     private val PRICE = Regex("""(?<![\d.])(\d{1,3}(?:,\d{3})+)(?![\d,])""")
     private val RIDE_MIN = Regex("""(\d+)\s*분\s*운행""")
     private val PIPE_MIN = Regex("""\|\s*(?:약\s*)?(\d+)\s*분""")
+    /** '16분'처럼 분만 따로 있는 글자 (도보 시간은 제외). */
+    private val ALONE_MIN = Regex("""^\s*(?:약\s*)?(\d+)\s*분\s*$""")
     /** 주소처럼 보이는 글자: 시·군·구 뒤에 이어지는 글자, 또는 동·읍·면·리로 끝나는 낱말, 또는 ○○로/길 번지. */
     private val ADDRESS = Regex("""[가-힣]+(시|군|구)\s*[가-힣]|[가-힣0-9]+(동|읍|면|리)(?![가-힣])|[가-힣0-9]+(로|길)\s*\d""")
 
@@ -136,7 +138,8 @@ object CallReader {
 
     fun minutes(texts: List<String>): Int? {
         texts.firstNotNullOfOrNull { RIDE_MIN.find(it) }?.let { return it.groupValues[1].toIntOrNull() }
-        return texts.firstNotNullOfOrNull { PIPE_MIN.find(it) }?.groupValues?.get(1)?.toIntOrNull()
+        texts.firstNotNullOfOrNull { PIPE_MIN.find(it) }?.let { return it.groupValues[1].toIntOrNull() }
+        return texts.filter { !it.contains("도보") }.firstNotNullOfOrNull { ALONE_MIN.find(it) }?.groupValues?.get(1)?.toIntOrNull()
     }
 
     /** '도보 1.1km'처럼 출발지까지 거리를 알려 주는 글자의 km. */
