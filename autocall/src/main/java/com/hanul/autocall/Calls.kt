@@ -13,6 +13,9 @@ data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     fun contains(o: Box) = !isEmpty && left <= o.left && top <= o.top && right >= o.right && bottom >= o.bottom
 }
 
+/** 아이콘 글꼴 글자(♥ 등)·깨진 글자는 지운다. */
+private val ICON_CHARS = Regex("[\\uE000-\\uF8FF\\uFFFD\\u2665\\u2764\\uFE0F]")
+
 /** 화면의 노드 하나. text는 자기 글자, all은 자기와 아래 노드 글자 전부. info는 누를 때 쓴다(검사에서는 null). */
 class Node(val pkg: String, val info: AccessibilityNodeInfo?, val text: String, val all: String, val bounds: Box, val clickable: Boolean)
 
@@ -59,7 +62,7 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
         private fun walk(pkg: String, node: AccessibilityNodeInfo, out: MutableList<Node>): String {
             if (!node.isVisibleToUser) return ""
             val own = node.text?.toString()?.trim().orEmpty().ifEmpty { node.contentDescription?.toString()?.trim().orEmpty() }
-                .replace('\n', ' ')
+                .replace('\n', ' ').replace(ICON_CHARS, "").trim()
             val sb = StringBuilder(own)
             for (i in 0 until node.childCount) {
                 val child = runCatching { node.getChild(i) }.getOrNull() ?: continue
@@ -93,6 +96,9 @@ class Call(
     /** 같은 콜인지 알아보는 표식. */
     val key: String get() = Text.norm("$start|$dest|${price ?: ""}")
 
+    /** 상세 화면에서 못 읽은 출발지 거리를 목록·팝업에서 읽은 값으로 채운다. */
+    fun withStartKm(km: Double) = Call(km, minutes, price, start, dest, full, row)
+
     fun describe(): String {
         val parts = mutableListOf<String>()
         parts += "출발 ${startKm?.let { Text.km(it) + "km" } ?: "?"}"
@@ -112,6 +118,14 @@ object CallReader {
     private val ADDRESS = Regex("""[가-힣]+(시|군|구)\s*[가-힣]|[가-힣0-9]+(동|읍|면|리)(?![가-힣])|[가-힣0-9]+(로|길)\s*\d""")
 
     private fun isInfo(t: String) = KM.containsMatchIn(t) || PRICE.containsMatchIn(t) || t.contains('|') || t.contains("운행")
+
+    /** 목록(잘린 도착지 포함)과 상세의 도착지가 같은 곳인지. */
+    fun sameDest(listDest: String, detailDest: String): Boolean {
+        val a = Text.norm(listDest).removeSuffix("…")
+        val b = Text.norm(detailDest)
+        if (a.length < 4 || b.isEmpty()) return false
+        return b.contains(a) || a.contains(b)
+    }
 
     fun isAddress(t: String) = !isInfo(t) && ADDRESS.containsMatchIn(t)
 

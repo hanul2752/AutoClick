@@ -34,6 +34,12 @@ class Engine(
     private val rejected = HashMap<String, Long>()
     /** 팝업에서 이미 판정한 콜(같은 팝업을 계속 기록하지 않게). */
     private var lastPopupKey = ""
+    /** 목록·팝업에서 마지막으로 연 콜 (상세에서 거리 채우기·다시 안 열기용). */
+    private var opened: Call? = null
+    private var openedAt = 0L
+    /** 상세 화면을 같은 콜로 여러 번 기록하지 않게. */
+    private var lastDetailKey = ""
+    private var lastDetailAt = 0L
     /** 목록에서 이미 기록한 콜. */
     private val seen = HashSet<String>()
 
@@ -79,8 +85,13 @@ class Engine(
         val accept = s.button("수락")
         val close = s.button("닫기")
         if (accept != null) {
-            val call = CallReader.detail(s)
+            var call = CallReader.detail(s)
+            val src = opened?.takeIf { now - openedAt < OPENED_MS && CallReader.sameDest(it.dest, call.dest) }
+            if (call.startKm == null && src?.startKm != null) call = call.withStartKm(src.startKm)
             val j = Judge.judge(ctx, call, cfg, final = true)
+            val again = call.key == lastDetailKey && now - lastDetailAt < 15_000
+            lastDetailKey = call.key
+            lastDetailAt = now
             when (j.verdict) {
                 Verdict.GRAB -> {
                     if (cfg.practice) {
@@ -96,8 +107,9 @@ class Engine(
                     stop()
                 }
                 Verdict.SKIP -> {
-                    record(j, call, s, "상세")
+                    if (!again) record(j, call, s, "상세")
                     rejected[call.key] = now
+                    src?.let { rejected[it.key] = now }
                     if (close != null) click(close) else runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
                     waitUntil = 0L
                     later(600)
@@ -126,6 +138,8 @@ class Engine(
             } else {
                 if (call.key != lastPopupKey) record(j, call, s, "팝업 → 확인 누름", notify = false)
                 lastPopupKey = call.key
+                opened = call
+                openedAt = now
                 click(ok)
                 waitUntil = now + WAIT_DETAIL_MS
                 later(300)
@@ -151,6 +165,8 @@ class Engine(
         }
         if (pick != null) {
             record(pickJ!!, pick, s, "목록 → 누름", notify = false)
+            opened = pick
+            openedAt = now
             click(pick.row!!)
             waitUntil = now + WAIT_DETAIL_MS
             later(300)
@@ -183,5 +199,6 @@ class Engine(
         private const val SCAN_MS = 250L
         private const val WAIT_DETAIL_MS = 3000L
         private const val REJECT_MS = 90_000L
+        private const val OPENED_MS = 20_000L
     }
 }
