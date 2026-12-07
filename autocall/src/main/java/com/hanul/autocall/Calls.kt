@@ -280,11 +280,13 @@ object Judge {
         val exclude = Text.words(cfg.exclude)
         Text.containsAny(c.dest, exclude)?.let { return Judgement(Verdict.SKIP, "콜 선택 제외지역(공통) '$it'") }
         var dest = c.dest
-        // 도로명 주소만 있으면 주소표로 동을 찾는다.
+        // 동 이름이 없으면 주소표(도로명+건물번호, 건물 이름)로 동을 찾는다.
         if (!hasDong(dest)) {
-            val found = ROAD.find(dest)?.let { m -> if (context == null) null else AddressBook.dong(context, dest, m.groupValues[1], m.groupValues[2].toInt()) }
+            val found = if (context == null) null else
+                ROAD.find(dest)?.let { m -> AddressBook.dong(context, dest, m.groupValues[1], m.groupValues[2].toInt()) }
+                    ?: AddressBook.dongByName(context, dest)
             if (found == null) {
-                return if (final) Judgement(Verdict.OPEN, "도로명 주소라 동을 모름 → 직접 판단") else Judgement(Verdict.MAYBE, "도로명 주소")
+                return if (final) Judgement(Verdict.OPEN, "동을 몰라(도로명·건물 이름) → 직접 판단") else Judgement(Verdict.MAYBE, "동을 모름")
             }
             dest = "$dest $found"
             Text.containsAny(dest, exclude)?.let { return Judgement(Verdict.SKIP, "콜 선택 제외지역(공통) '$it'") }

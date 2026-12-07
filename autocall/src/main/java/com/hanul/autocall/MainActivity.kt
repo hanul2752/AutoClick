@@ -350,7 +350,7 @@ class MainActivity : Activity() {
         val n = AddressBook.size(context)
         addView(label("도로명 주소표", 15f, Palette.TEXT, BOLD))
         addView(label(
-            if (n > 0) "도로 ${"%,d".format(n)}개 · 도로명 주소만 있는 콜은 이 표로 동을 찾아 판단해요."
+            if (n > 0) "도로 ${"%,d".format(n)}개 · 동 이름 없이 도로명 주소나 건물 이름(아파트명 등)만 있는 콜은 이 표로 동을 찾아 판단해요."
             else "아직 없어요. 도로명 주소만 있는 콜은 '열기만'(수락은 직접)으로 처리해요.",
             12f, Palette.TEXT2,
         ).apply { setLineSpacing(0f, 1.3f); setPadding(0, dp(4), 0, 0) })

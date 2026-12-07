@@ -6,6 +6,7 @@ import java.util.zip.GZIPInputStream
 /**
  * 도로명 주소 → 동(읍·면·리) 주소표. 앱 안의 assets/roads.tsv.gz를 쓴다 (인터넷 필요 없음).
  * 한 줄: 시군구(비교용) \t 도로명 \t 건물번호 시작 \t 건물번호 끝 \t 동 이름
+ * 건물 이름(아파트명 등)은 assets/names.tsv.gz: 시군구 \t 건물 이름(띄어쓰기 없음) \t 동 이름
  */
 object AddressBook {
     class Entry(val sigungu: String, val from: Int, val to: Int, val dong: String)
@@ -39,6 +40,42 @@ object AddressBook {
             map.getOrPut(f[1]) { mutableListOf() } += Entry(f[0], from, to, f[4])
         }
         return map
+    }
+
+    class Named(val sigungu: String, val name: String, val dong: String)
+
+    @Volatile private var names: List<Named>? = null
+
+    /** 도착지 글자에 든 건물 이름(가장 긴 것)으로 동을 찾는다. 못 찾거나 애매하면 null. */
+    fun dongByName(context: Context, dest: String): String? = findByName(loadNames(context), dest)
+
+    fun findByName(list: List<Named>, dest: String): String? {
+        val d = Text.norm(dest)
+        val hits = list.filter { d.contains(it.name) }
+        if (hits.isEmpty()) return null
+        val inArea = hits.filter { d.contains(it.sigungu) || d.contains(it.sigungu.takeLast(3)) }.ifEmpty { hits }
+        val longest = inArea.maxOf { it.name.length }
+        val pick = inArea.filter { it.name.length == longest }.map { it.dong }.distinct()
+        return if (pick.size == 1) pick[0] else null
+    }
+
+    fun parseNames(raw: java.io.InputStream): List<Named> {
+        val out = ArrayList<Named>()
+        GZIPInputStream(raw).bufferedReader().forEachLine { line ->
+            val f = line.split('\t')
+            if (f.size >= 3) out += Named(f[0], f[1], f[2])
+        }
+        return out
+    }
+
+    private fun loadNames(context: Context): List<Named> {
+        names?.let { return it }
+        synchronized(this) {
+            names?.let { return it }
+            val list = runCatching { context.assets.open("names.tsv.gz").use { parseNames(it) } }.getOrDefault(emptyList())
+            names = list
+            return list
+        }
     }
 
     private fun load(context: Context): Map<String, List<Entry>> {

@@ -17,3 +17,12 @@ class AddressBookTest {
     @Test fun unknownRoad() =
         assertEquals(null, AddressBook.lookup(table, "청주시 서원구 없는로 1", "없는로", 1))
 }
+
+class BuildingNameTest {
+    private val list = File("src/main/assets/names.tsv.gz").inputStream().use { AddressBook.parseNames(it) }
+
+    @Test fun apartment() =
+        assertEquals("사직동", AddressBook.findByName(list, "청주시 서원구 푸르지오캐슬아파트"))
+
+    @Test fun none() = assertEquals(null, AddressBook.findByName(list, "청주시 서원구 아무것도없음"))
+}
