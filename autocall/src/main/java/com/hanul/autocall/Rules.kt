@@ -91,8 +91,9 @@ class Config(
     var exclude: String = "",
     /** 운행 시간별 최소 금액: [baseMinutes]분 이내 [basePrice], 그 뒤 [stepMinutes]분마다 [stepPrice]씩 오름. */
     var basePrice: Int = 12_000,
-    var baseMinutes: Int = 5,
-    var stepMinutes: Int = 2,
+    var baseMinutes: Double = 5.0,
+    /** 분 단위, 소수 가능 (1.5 = 1분 30초). */
+    var stepMinutes: Double = 2.0,
     var stepPrice: Int = 800,
     /** 청주시 동 지역(콜 선택 지역 안)은 이 금액 이상이면 운행 시간과 상관없이 잡음. 0이면 안 씀. */
     var cityDongPrice: Int = 18_400,
@@ -111,9 +112,11 @@ class Config(
     fun needPrice(minutes: Int?): Int? {
         if (minutes == null) return null
         if (minutes <= baseMinutes || stepMinutes <= 0) return basePrice
-        val steps = (minutes - baseMinutes + stepMinutes - 1) / stepMinutes
+        // 소수 오차로 한 단계 더 올라가지 않게 조금 깎고 올림.
+        val steps = Math.ceil((minutes - baseMinutes) / stepMinutes - 1e-9).toInt()
         return basePrice + steps * stepPrice
     }
+
 
     val shortOn get() = shortKm > 0 && shortMinutes > 0 && shortPrice > 0
 
@@ -158,8 +161,8 @@ class Config(
                 shortMinutes = o.optInt("shortMinutes", 5),
                 shortPrice = o.optInt("shortPrice", 12_000),
                 basePrice = o.optInt("basePrice", 12_000),
-                baseMinutes = o.optInt("baseMinutes", 5),
-                stepMinutes = o.optInt("stepMinutes", 2),
+                baseMinutes = o.optDouble("baseMinutes", 5.0).takeIf { !it.isNaN() } ?: 5.0,
+                stepMinutes = o.optDouble("stepMinutes", 2.0).takeIf { !it.isNaN() } ?: 2.0,
                 stepPrice = o.optInt("stepPrice", 800),
                 cityDongPrice = o.optInt("cityDongPrice", 18_400),
                 exclude = o.optString("exclude", ""),

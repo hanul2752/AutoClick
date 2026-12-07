@@ -82,4 +82,12 @@ class SpotsTest {
         assertNull(cfg("없는곳").spot())
         assertEquals(Spots.OUTSIDE, cfg("").hereLabel())
     }
+
+    @Test fun fare_halfMinuteStep() {
+        val c = Config.defaults().apply { stepMinutes = 1.5 }
+        assertEquals(12000, c.needPrice(5))
+        assertEquals(12800, c.needPrice(6))
+        assertEquals(13600, c.needPrice(8))
+        assertEquals(14400, c.needPrice(9))
+    }
 }

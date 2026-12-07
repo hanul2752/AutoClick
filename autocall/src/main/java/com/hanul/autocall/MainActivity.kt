@@ -287,7 +287,7 @@ class MainActivity : Activity() {
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
             "출발지 최대" to (if (c.maxStartKm > 0) Text.km(c.maxStartKm) + "km" else "제한 없음"),
-            "운행 시간별 금액" to "${c.baseMinutes}분 이내 %,d원, ${c.stepMinutes}분마다 +%,d원".format(c.basePrice, c.stepPrice),
+            "운행 시간별 금액" to "${Text.km(c.baseMinutes)}분 이내 %,d원, ${Text.km(c.stepMinutes)}분마다 +%,d원".format(c.basePrice, c.stepPrice),
             "청주 동 지역" to (if (c.cityDongPrice > 0) "%,d원 이상이면 잡음".format(c.cityDongPrice) else "안 씀"),
             "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
@@ -496,8 +496,8 @@ class MainActivity : Activity() {
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         var practice = c.practice
         val basePrice = numberField(c.basePrice.toLong(), "0")
-        val baseMin = numberField(c.baseMinutes.toLong(), "0")
-        val stepMin = numberField(c.stepMinutes.toLong(), "0")
+        val baseMin = decimalField(c.baseMinutes)
+        val stepMin = decimalField(c.stepMinutes)
         val stepPrice = numberField(c.stepPrice.toLong(), "0")
         val cityDong = numberField(c.cityDongPrice.toLong(), "0")
         val order = Ranking.order(c).toMutableList()
@@ -571,8 +571,8 @@ class MainActivity : Activity() {
                 c.order = order.joinToString(",")
                 c.practice = practice
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
-                c.baseMinutes = baseMin.longValue(0, 0, 10_000).toInt()
-                c.stepMinutes = stepMin.longValue(0, 0, 10_000).toInt()
+                c.baseMinutes = baseMin.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 10_000.0) ?: 0.0
+                c.stepMinutes = stepMin.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 10_000.0) ?: 0.0
                 c.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
                 c.cityDongPrice = cityDong.longValue(0, 0, 100_000_000).toInt()
                 save()

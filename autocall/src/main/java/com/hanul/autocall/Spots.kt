@@ -84,9 +84,9 @@ object Spots {
         c.spots += out
         if (c.spots.none { it.name == c.here }) c.here = ""
         o.optJSONObject("fare")?.let { f ->
-            c.baseMinutes = f.optInt("baseMin", c.baseMinutes)
+            c.baseMinutes = f.optDouble("baseMin", c.baseMinutes).takeIf { !it.isNaN() && it >= 0 } ?: c.baseMinutes
             c.basePrice = f.optInt("basePrice", c.basePrice)
-            c.stepMinutes = f.optInt("stepMin", c.stepMinutes)
+            c.stepMinutes = f.optDouble("stepMin", c.stepMinutes).takeIf { !it.isNaN() && it >= 0 } ?: c.stepMinutes
             c.stepPrice = f.optInt("stepPrice", c.stepPrice)
             c.cityDongPrice = f.optInt("cityCap", c.cityDongPrice)
         }
