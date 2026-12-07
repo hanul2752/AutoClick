@@ -457,9 +457,11 @@ class MainActivity : Activity() {
             addView(Segment(context, actions.map { it.label }, actions.indexOf(action)) { action = actions[it] }.view)
             addView(fieldLabel("도착지에 이 글자 중 하나라도 있으면 (쉼표로 여러 개, 비우면 모든 도착지)"))
             addView(places, lp(MATCH, WRAP))
+            addView(pickLink("지역에서 고르기 ›") { pick("도착지 지역", places) })
             addView(label("동·읍·면·리 이름을 넣으세요. 띄어쓰기와 '시·군' 글자는 무시해요 (청주시흥덕구 = 청주 흥덕구).", 12f, Palette.TEXT2))
             addView(fieldLabel("그중 이 글자가 있으면 빼기"))
             addView(except, lp(MATCH, WRAP))
+            addView(pickLink("빼는 지역 고르기 ›") { pick("뺄 지역", except) })
             addView(fieldLabel("출발지까지 거리 (0이면 안 봄)"))
             addView(unitRow(km, "km 이내"), lp(MATCH, WRAP))
             addView(fieldLabel("운행 예상 시간 (0이면 안 봄)"))
@@ -488,6 +490,20 @@ class MainActivity : Activity() {
             .setNegativeButton("취소", null)
         if (r != null) b.setNeutralButton("더 보기") { _, _ -> ruleMenu(rule) }
         b.showTinted()
+    }
+
+    private fun pickLink(text: String, onClick: () -> Unit) = label(text, 14f, Palette.ACCENT, BOLD).apply {
+        minHeight = dp(40)
+        gravity = Gravity.CENTER_VERTICAL
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
+    /** 지역 고르기 창을 열고, 고른 결과를 칸에 넣는다. */
+    private fun pick(title: String, field: EditText) {
+        RegionPicker(this, title, Text.words(field.text.toString())) { words ->
+            field.setText(words.joinToString(", "))
+        }.show()
     }
 
     private fun ruleMenu(rule: Rule) {

@@ -179,8 +179,13 @@ object Text {
         return t
     }
 
+    /** '진천군', '청주시'처럼 시·군 이름만 있으면 비교할 때 '시·군' 글자를 뗀다 (화면 글자도 norm에서 떼므로). */
+    private val SI_GUN = Regex("""^([가-힣]{2})(시|군)$""")
+
     fun containsAny(text: String, words: List<String>): String? {
         val n = norm(text)
-        return words.firstOrNull { w -> norm(w).let { it.isNotEmpty() && n.contains(it) } }
+        return words.firstOrNull { w ->
+            norm(w).replace(SI_GUN, "$1").let { it.isNotEmpty() && n.contains(it) }
+        }
     }
 }
