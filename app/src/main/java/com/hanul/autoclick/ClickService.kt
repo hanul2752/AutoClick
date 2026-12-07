@@ -70,6 +70,14 @@ class ClickService : AccessibilityService() {
         }
     }
 
+    private var textPanel: TextPanel? = null
+
+    /** 화면 글자 보기 창 (글자 인식이 되는 앱인지 확인용). */
+    fun showTextPanel() {
+        textPanel?.dismiss()
+        textPanel = TextPanel(this).also { it.show() }
+    }
+
     fun applyAlpha() {
         overlay?.applyAlpha()
     }
@@ -77,6 +85,8 @@ class ClickService : AccessibilityService() {
     private fun closePanel() {
         panel?.dismiss()
         panel = null
+        textPanel?.dismiss()
+        textPanel = null
     }
 
     private var lastScreen = ""

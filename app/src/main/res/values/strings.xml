@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">자동클릭</string>
-    <string name="a11y_description">화면의 정한 위치를 대신 눌러 줍니다. 탭, 길게 누르기, 스와이프 동작을 보내는 데만 쓰며 화면 내용은 읽지 않습니다.</string>
+    <string name="a11y_description">화면의 정한 위치를 대신 눌러 줍니다. 탭, 길게 누르기, 스와이프 동작을 보내고, 글자 찾기를 위해 화면에 표시된 글자를 읽습니다. 읽은 내용은 폰 밖으로 보내지 않습니다.</string>
     <string name="update_err_check">업데이트를 확인하지 못했어요</string>
     <string name="update_err_download">새 버전을 받지 못했어요</string>
     <string name="update_err_install">설치하지 못했어요</string>

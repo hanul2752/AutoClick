@@ -123,6 +123,11 @@ class DisplayPanel(private val service: ClickService) {
         content.addView(c.label("투명도를 100%로 해도 흐릿하게 보이도록 남겨 둬요.", 12f, Palette.TEXT2).apply {
             setPadding(0, c.dp(10), 0, c.dp(12))
         })
+        content.addView(c.pillButton("화면 글자 보기", Palette.SOFT, Palette.TEXT, heightDp = 46) {
+            dismiss()
+            service.showTextPanel()
+        })
+        content.addView(View(c), lp(1, c.dp(8)))
         content.addView(c.pillButton("시나리오 편집 열기", Palette.SOFT, Palette.TEXT, heightDp = 46) {
             dismiss()
             service.openEditor()
