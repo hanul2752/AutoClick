@@ -1,0 +1,221 @@
+package com.hanul.autocall
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * 사용자가 보낸 콜 화면 캡처의 글자·위치로 만든 검사.
+ * 화면 읽기(CallReader)와 판정(Judge)이 기본 규칙에서 기대대로 나오는지 본다.
+ * 위치는 캡처에서 눈으로 잰 값이라 대략적이다.
+ */
+class ScreensTest {
+
+    private val pkg = "kakao.driver"
+
+    private fun t(text: String, l: Int, top: Int, r: Int, b: Int, clickable: Boolean = false) =
+        Node(pkg, null, text, text, Box(l, top, r, b), clickable)
+
+    /** 누를 수 있는 줄(목록의 콜 한 줄). all은 안에 든 글자 전부. */
+    private fun row(l: Int, top: Int, r: Int, b: Int, vararg inside: Node): List<Node> =
+        listOf(Node(pkg, null, "", inside.joinToString(" ") { it.text }, Box(l, top, r, b), true)) + inside
+
+    private fun snap(nodes: List<Node>) = Snapshot(nodes, setOf(pkg))
+
+    private val cfg = Config.defaults()
+
+    private fun judge(c: Call, final: Boolean) = Judge.judge(null, c, cfg, final).verdict
+
+    // region 화면
+
+    /** 펼친 화면 목록 (5.2km 경유콜, 12.0km 내수읍 콜). */
+    private val listUnfolded = listOf(
+        t("콜 대기", 120, 130, 270, 185, true),
+        t("내위치 : 충북 청주시 흥덕구 가경동 931 수풀림아트", 475, 415, 1325, 460),
+        t("출발지", 20, 635, 130, 680), t("도착지", 450, 635, 560, 680), t("실제수익", 1350, 635, 1500, 680),
+    ) + row(
+        0, 710, 1802, 885,
+        t("5.2km", 20, 750, 170, 795), t("봉명2.송정동", 20, 805, 240, 850),
+        t("청주시서원구 산남동 주소확인필요", 465, 750, 1040, 795), t("경유 | 제휴 | 50분", 465, 805, 760, 850),
+        t("24,000", 1355, 750, 1485, 795), t("현금 | 확정", 1355, 805, 1535, 850),
+    ) + row(
+        0, 890, 1802, 1065,
+        t("12.0km", 20, 930, 160, 975), t("율량.사천동", 20, 985, 215, 1030),
+        t("청주시청원구 내수읍내수리 삼일아파트", 465, 930, 1110, 975), t("추천가 | 제휴 | 15분", 465, 985, 795, 1030),
+        t("24,000", 1355, 930, 1485, 975), t("현금 | 확정", 1355, 985, 1535, 1030),
+    ) + listOf(
+        t("정렬옵션", 400, 1800, 545, 1850, true),
+        t("새로고침", 1300, 1800, 1450, 1850, true),
+    )
+
+    /** 접은 화면 목록 (1.9km, 도착지가 '…'로 잘림). */
+    private val listFolded = row(
+        0, 705, 857, 880,
+        t("1.9km", 20, 745, 135, 790), t("강서제1동", 20, 798, 190, 842),
+        t("청주시흥덕구 가경동 주…", 230, 745, 645, 790), t("추천가 | 제휴 | 7분", 230, 798, 535, 842),
+        t("16,000", 650, 745, 775, 790), t("현금 | 확정", 650, 798, 822, 842),
+    ) + listOf(t("새로고침", 595, 1800, 740, 1850, true))
+
+    /** '화면 글자' 패널에 나온 목록 한 줄 (2.5km 복대1동 → 신성동). */
+    private val listPanel = row(
+        0, 930, 857, 1070,
+        t("2.5km", 40, 945, 160, 985), t("복대1동", 40, 1013, 180, 1053),
+        t("청주시흥덕구 신성동 신성교회", 330, 945, 775, 985), t("추천가 | 제휴 | 16분", 330, 1017, 660, 1057),
+        t("20,000", 830, 945, 960, 985), t("현금 | 확정", 830, 1013, 1025, 1053),
+    )
+
+    /** 상세 화면 (출발 율량동 → 도착 내수읍내수리). 뒤에 목록 글자가 깔려 있다고 가정. */
+    private fun detail(walk: String = "도보 12.0km(약240분 )", info: String = "제휴 | 약 15분 운행") = listUnfolded + listOf(
+        t("도착", 778, 565, 885, 648), t("약 15분 운행", 905, 580, 1075, 630),
+        t("출발", 635, 820, 742, 900), t(walk, 760, 840, 1085, 885),
+        t("증평군", 1075, 385, 1155, 420), t("청주", 800, 1005, 855, 1040),
+        t("출발", 80, 1320, 150, 1370), t("청주시청원구 율량동 삼창수산 청주율량점", 170, 1320, 860, 1370),
+        t("도착", 80, 1400, 150, 1450), t("청주시청원구 내수읍내수리 삼일아파트", 225, 1400, 870, 1450),
+        t(info, 170, 1460, 490, 1505),
+        t("실제", 80, 1535, 150, 1575), t("현금 | 확정 | 24,000", 170, 1535, 545, 1580),
+        t("수익", 80, 1595, 150, 1635), t("추천가", 180, 1595, 300, 1645),
+        t("닫기", 38, 1688, 555, 1845, true), t("수락", 556, 1688, 1763, 1845, true),
+    )
+
+    /** 접은 화면 팝업 (넘기기 / 확인). 위쪽에 목록이 깔려 있다고 가정. 출발 주소 두 줄은 가정한 글자. */
+    private val popup = listFolded + listOf(
+        t("도보 1.1km / 약 18분", 60, 900, 600, 950),
+        t("충북 청주 흥덕구 복대동", 60, 970, 600, 1010), t("지웰시티 2차", 60, 1015, 400, 1055),
+        t("충북 청주 청원구 내덕동", 60, 1100, 600, 1140), t("우성아파트", 60, 1145, 300, 1185),
+        t("약 24분 운행", 60, 1220, 350, 1260),
+        t("카드 | 확정", 60, 1290, 300, 1330), t("17,600", 500, 1290, 700, 1330),
+        t("넘기기", 40, 1400, 420, 1500, true), t("확인", 440, 1400, 820, 1500, true),
+    )
+
+    // endregion
+
+    @Test fun listUnfolded_readsBothRows() {
+        val calls = CallReader.list(snap(listUnfolded), listOf("새로고침"))
+        assertEquals(2, calls.size)
+        val a = calls[0]
+        assertEquals(5.2, a.startKm!!, 0.001)
+        assertEquals("봉명2.송정동", a.start)
+        assertEquals("청주시서원구 산남동 주소확인필요", a.dest)
+        assertEquals(50, a.minutes)
+        assertEquals(24000, a.price)
+        val b = calls[1]
+        assertEquals(12.0, b.startKm!!, 0.001)
+        assertEquals("청주시청원구 내수읍내수리 삼일아파트", b.dest)
+        assertEquals(15, b.minutes)
+        // 둘 다 출발지 3km 초과
+        assertEquals(Verdict.SKIP, judge(a, false))
+        assertEquals(Verdict.SKIP, judge(b, false))
+    }
+
+    @Test fun listFolded_truncatedDest_opensBecauseAffiliate() {
+        val c = CallReader.list(snap(listFolded), listOf("새로고침")).single()
+        assertEquals(1.9, c.startKm!!, 0.001)
+        assertEquals("강서제1동", c.start)
+        assertEquals(7, c.minutes)
+        assertEquals(16000, c.price)
+        // 청주 시내 16,000 이상이지만 제휴 → 열기만 (목록에서 누름)
+        assertEquals(Verdict.OPEN, judge(c, false))
+    }
+
+    @Test fun listPanel_cheongjuAffiliate_open() {
+        val c = CallReader.list(snap(listPanel), listOf("새로고침")).single()
+        assertEquals("청주시흥덕구 신성동 신성교회", c.dest)
+        assertEquals(20000, c.price)
+        assertEquals(16, c.minutes)
+        assertEquals(Verdict.OPEN, judge(c, false))
+    }
+
+    @Test fun detail_readsInfoSection_notBackgroundList() {
+        val s = snap(detail())
+        val c = CallReader.detail(s)
+        assertEquals(12.0, c.startKm!!, 0.001)
+        assertEquals(15, c.minutes)
+        assertEquals(24000, c.price)
+        assertEquals("청주시청원구 율량동 삼창수산 청주율량점", c.start)
+        assertEquals("청주시청원구 내수읍내수리 삼일아파트", c.dest)
+        assertEquals(Verdict.SKIP, judge(c, true))
+    }
+
+    @Test fun detail_near_naesuRest_skip() {
+        val c = CallReader.detail(snap(detail(walk = "도보 2.0km(약40분 )")))
+        assertEquals(2.0, c.startKm!!, 0.001)
+        // 내수읍은 '오창·오송·내수 나머지' → 안 잡음
+        assertEquals(Verdict.SKIP, judge(c, true))
+    }
+
+    @Test fun detail_naesuTownEnabled_affiliate_openOnly() {
+        val c = CallReader.detail(snap(detail(walk = "도보 2.0km(약40분 )")))
+        val custom = Config.defaults()
+        custom.rules[2].apply { enabled = true; places = "내수읍내수리" }
+        val j = Judge.judge(null, c, custom, true)
+        assertEquals(Verdict.OPEN, j.verdict)
+    }
+
+    @Test fun detail_noAffiliate_grabs_evenIfBackgroundHasAffiliate() {
+        val c = CallReader.detail(snap(detail(walk = "도보 2.0km(약40분 )", info = "약 15분 운행")))
+        val custom = Config.defaults()
+        custom.rules[2].apply { enabled = true; places = "내수읍내수리" }
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, custom, true).verdict)
+    }
+
+    @Test fun popup_readsPopupOnly_andConfirms() {
+        val s = snap(popup)
+        val c = CallReader.popup(s)
+        assertEquals(1.1, c.startKm!!, 0.001)
+        assertEquals(24, c.minutes)
+        assertEquals(17600, c.price)
+        assertEquals("충북 청주 흥덕구 복대동", c.start)
+        assertEquals("충북 청주 청원구 내덕동 우성아파트", c.dest)
+        // 청주 시내 16,000 이상 → '확인'을 누른다
+        assertEquals(Verdict.GRAB, judge(c, false))
+    }
+
+    // region 판정만
+
+    private fun call(dest: String, km: Double? = 2.0, min: Int? = 20, price: Int? = 20000, extra: String = "") =
+        Call(km, min, price, "복대1동", dest, "$dest $extra")
+
+    @Test fun shortTrip_grab() = assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 복대동", 1.2, 4, 12000), true))
+
+    @Test fun shortTrip_tooLong_skip() = assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", 1.2, 6, 12000), true))
+
+    @Test fun cheongju_under16000_skip() = assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", price = 15000), true))
+
+    @Test fun cheongju_16000_grab() = assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 복대동", price = 16000), true))
+
+    @Test fun startOver3km_skip() = assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", km = 3.1, price = 50000), true))
+
+    @Test fun innovationCity_jincheon_grab() =
+        assertEquals(Verdict.GRAB, judge(call("충북 진천군 덕산읍 혁신도시아파트", price = 10000), true))
+
+    @Test fun innovationCity_eumseong_grab() =
+        assertEquals(Verdict.GRAB, judge(call("충북 음성군 맹동면 두성리", price = 10000), true))
+
+    @Test fun otherRegion_skip() = assertEquals(Verdict.SKIP, judge(call("대전시 유성구 봉명동", price = 40000), true))
+
+    @Test fun myeonArea_skip() = assertEquals(Verdict.SKIP, judge(call("청주시상당구 미원면 미원리", price = 40000), true))
+
+    @Test fun ochang_skip() = assertEquals(Verdict.SKIP, judge(call("청주시청원구 오창읍양청리 호반아파트", price = 40000), true))
+
+    @Test fun roadOnly_final_open() = assertEquals(Verdict.OPEN, judge(call("청주시흥덕구 2순환로 1234"), true))
+
+    @Test fun roadOnly_list_maybe() = assertEquals(Verdict.MAYBE, judge(call("청주시흥덕구 2순환로 1234"), false))
+
+    @Test fun addressCheckNeeded_open() =
+        assertEquals(Verdict.OPEN, judge(call("청주시서원구 산남동 주소확인필요", price = 24000), true))
+
+    @Test fun waypoint_open() =
+        assertEquals(Verdict.OPEN, judge(call("청주시서원구 산남동", price = 24000, extra = "경유 | 50분"), true))
+
+    @Test fun neverWord_skip() {
+        val custom = Config.defaults().apply { never = "예약" }
+        assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 복대동", extra = "예약"), custom, true).verdict)
+    }
+
+    @Test fun norm_keepsInnovationCity() {
+        assertEquals("진천덕산읍혁신도시아파트", Text.norm("충북 진천군 덕산읍 혁신도시아파트"))
+        assertEquals("청주흥덕구복대동", Text.norm("청주시흥덕구 복대동"))
+        assertEquals("청주흥덕구복대동", Text.norm("충북 청주 흥덕구 복대동"))
+    }
+
+    // endregion
+}

@@ -155,9 +155,9 @@ class Engine(
     }
 
     private fun click(n: Node) {
-        val ok = runCatching { n.info.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)
+        val ok = runCatching { n.info?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false }.getOrDefault(false)
         if (ok) return
-        val path = Path().apply { moveTo(n.bounds.exactCenterX(), n.bounds.exactCenterY()) }
+        val path = Path().apply { moveTo(n.bounds.centerX().toFloat(), n.bounds.centerY().toFloat()) }
         runCatching {
             service.dispatchGesture(
                 GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 40)).build(), null, handler,

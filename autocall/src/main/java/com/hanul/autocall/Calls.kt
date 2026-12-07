@@ -4,8 +4,17 @@ import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 
-/** 화면의 노드 하나. text는 자기 글자, all은 자기와 아래 노드 글자 전부. */
-class Node(val pkg: String, val info: AccessibilityNodeInfo, val text: String, val all: String, val bounds: Rect, val clickable: Boolean)
+/** 화면 위치(픽셀). */
+data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    fun centerX() = (left + right) / 2
+    fun centerY() = (top + bottom) / 2
+    fun height() = bottom - top
+    val isEmpty get() = right <= left || bottom <= top
+    fun contains(o: Box) = !isEmpty && left <= o.left && top <= o.top && right >= o.right && bottom >= o.bottom
+}
+
+/** 화면의 노드 하나. text는 자기 글자, all은 자기와 아래 노드 글자 전부. info는 누를 때 쓴다(검사에서는 null). */
+class Node(val pkg: String, val info: AccessibilityNodeInfo?, val text: String, val all: String, val bounds: Box, val clickable: Boolean)
 
 /** 지금 화면 한 장: 앱 창들의 노드. */
 class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
@@ -54,7 +63,8 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
             if (own.isNotEmpty() || (node.isClickable && all.isNotEmpty())) {
                 val r = Rect()
                 node.getBoundsInScreen(r)
-                if (!r.isEmpty) out += Node(pkg, node, own, all, r, node.isClickable)
+                val b = Box(r.left, r.top, r.right, r.bottom)
+                if (!b.isEmpty) out += Node(pkg, node, own, all, b, node.isClickable)
             }
             return all
         }
@@ -108,11 +118,19 @@ object CallReader {
         return texts.firstNotNullOfOrNull { PIPE_MIN.find(it) }?.groupValues?.get(1)?.toIntOrNull()
     }
 
-    /** 상세 화면('수락'이 있는 화면): '출발'·'도착' 이름표 오른쪽 글자를 읽는다. */
+    /** '도보 1.1km'처럼 출발지까지 거리를 알려 주는 글자의 km. */
+    private fun walkKm(texts: List<String>) = texts.firstOrNull { it.contains("도보") && KM.containsMatchIn(it) }?.let { km(it) }
+
+    /**
+     * 상세 화면('수락'이 있는 화면): '출발'·'도착' 이름표 오른쪽 글자를 읽는다.
+     * 뒤에 깔린 목록 글자가 섞이지 않게 금액·제휴 등은 출발 이름표부터 수락 버튼 위까지만 본다.
+     */
     fun detail(s: Snapshot): Call {
         val texts = s.nodes.filter { it.text.isNotEmpty() }
-        fun rightOf(label: String): String {
-            val l = texts.filter { it.text == label }.maxByOrNull { it.bounds.top } ?: return ""
+        val startLabel = texts.filter { it.text == "출발" }.maxByOrNull { it.bounds.top }
+        val destLabel = texts.filter { it.text == "도착" }.maxByOrNull { it.bounds.top }
+        fun rightOf(l: Node?): String {
+            if (l == null) return ""
             val cy = l.bounds.centerY()
             val h = l.bounds.height().coerceAtLeast(20)
             return texts.filter {
@@ -120,22 +138,35 @@ object CallReader {
                     it.text != "♥" && !isInfo(it.text)
             }.maxByOrNull { it.text.length }?.text.orEmpty()
         }
-        val all = texts.sortedWith(compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left }).map { it.text }
-        var dest = rightOf("도착")
+        val order = compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left }
+        val all = texts.sortedWith(order).map { it.text }
+        val acceptTop = s.button("수락")?.bounds?.top ?: Int.MAX_VALUE
+        val sectionTop = (startLabel ?: destLabel)?.bounds?.top
+        val section = if (sectionTop == null) all
+        else texts.filter { it.bounds.top >= sectionTop - 4 && it.bounds.top < acceptTop }.sortedWith(order).map { it.text }
+        var dest = rightOf(destLabel)
         if (dest.isEmpty()) dest = texts.filter { isAddress(it.text) }.maxByOrNull { it.bounds.top }?.text.orEmpty()
         return Call(
-            startKm = all.firstNotNullOfOrNull { km(it) },
-            minutes = minutes(all),
-            price = price(all),
-            start = rightOf("출발"),
+            startKm = walkKm(all) ?: section.firstNotNullOfOrNull { km(it) } ?: all.firstNotNullOfOrNull { km(it) },
+            minutes = minutes(section) ?: minutes(all),
+            price = price(section) ?: price(all),
+            start = rightOf(startLabel),
             dest = dest,
-            full = all.joinToString(" "),
+            full = section.joinToString(" "),
         )
     }
 
-    /** 팝업('넘기기 / 확인'): 위에서 아래로 출발 → 도착 순서. 가장 아래 주소가 도착지. */
+    /**
+     * 팝업('넘기기 / 확인'): 위에서 아래로 출발 → 도착 순서. 가장 아래 주소가 도착지.
+     * '도보 ○km' 줄부터 확인 버튼까지만 본다(뒤에 깔린 목록 제외).
+     */
     fun popup(s: Snapshot): Call {
-        val texts = s.nodes.filter { it.text.isNotEmpty() }.sortedWith(compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left })
+        val ok = s.button("확인")
+        val bottom = ok?.bounds?.bottom ?: Int.MAX_VALUE
+        var texts = s.nodes.filter { it.text.isNotEmpty() && it.bounds.top < bottom }
+            .sortedWith(compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left })
+        val walk = texts.lastOrNull { it.text.contains("도보") && KM.containsMatchIn(it.text) }
+        if (walk != null) texts = texts.filter { it.bounds.top >= walk.bounds.top }
         val all = texts.map { it.text }
         val addr = texts.filter { isAddress(it.text) }
         val destNode = addr.lastOrNull()
@@ -146,7 +177,7 @@ object CallReader {
             val next = texts.getOrNull(i + 1)?.text?.takeIf { !isInfo(it) && it != "넘기기" && it != "확인" }
             listOfNotNull(d.text, next).joinToString(" ")
         }.orEmpty()
-        return Call(all.firstNotNullOfOrNull { km(it) }, minutes(all), price(all), start, dest, all.joinToString(" "))
+        return Call(walkKm(all) ?: all.firstNotNullOfOrNull { km(it) }, minutes(all), price(all), start, dest, all.joinToString(" "))
     }
 
     /** 목록: 누를 수 있는 줄마다 콜 하나. 거리와 금액이 함께 있는 줄만. */
@@ -189,7 +220,7 @@ object Judge {
     private val DONG = Regex("""[가-힣0-9.]+(동|읍|면|리|가)(?![가-힣])""")
     private val ROAD = Regex("""([가-힣0-9]+(?:로|길))\s*(\d+)""")
 
-    fun judge(context: android.content.Context, c: Call, cfg: Config, final: Boolean): Judgement {
+    fun judge(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
         Text.containsAny(c.full, Text.words(cfg.never))?.let { return Judgement(Verdict.SKIP, "'$it' 콜") }
         if (cfg.maxStartKm > 0 && c.startKm != null && c.startKm > cfg.maxStartKm) {
             return Judgement(Verdict.SKIP, "출발지 ${Text.km(c.startKm)}km (${Text.km(cfg.maxStartKm)}km 초과)")
@@ -200,7 +231,7 @@ object Judge {
         var dest = c.dest
         // 도로명 주소만 있으면 주소표로 동을 찾는다.
         if (!hasDong(dest)) {
-            val found = ROAD.find(dest)?.let { m -> AddressBook.dong(context, dest, m.groupValues[1], m.groupValues[2].toInt()) }
+            val found = ROAD.find(dest)?.let { m -> if (context == null) null else AddressBook.dong(context, dest, m.groupValues[1], m.groupValues[2].toInt()) }
             if (found == null) {
                 return if (final) Judgement(Verdict.OPEN, "도로명 주소라 동을 모름 → 직접 판단") else Judgement(Verdict.MAYBE, "도로명 주소")
             }

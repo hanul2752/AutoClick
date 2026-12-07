@@ -135,6 +135,10 @@ jobs:
             exit 1
           fi
 
+      # 콜 화면 캡처로 만든 화면 읽기·판정 검사. 실패하면 릴리스하지 않는다.
+      - name: 판정 검사
+        run: ./gradlew --no-daemon :autocall:testReleaseUnitTest
+
       - name: APK 빌드
         env:
           AUTOCLICK_KEYSTORE_PASSWORD: ${{ secrets.AUTOCLICK_KEYSTORE_PASSWORD }}
