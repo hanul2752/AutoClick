@@ -62,9 +62,12 @@ class SpotsTest {
     }
 
     @Test fun unpriced_usesTimeFare() {
-        // 산남동 금액표는 비어 있음 → 콜 선택 지역 + 운행 시간 요금 (20분 → 1.5분마다 → 20,000원)
-        assertEquals(Verdict.SKIP, v("산남동", "청주시청원구 오창읍양청리", 19200, min = 20))
-        assertEquals(Verdict.GRAB, v("산남동", "청주시청원구 오창읍양청리", 20000, min = 20))
+        // 산남동 금액표는 비어 있음 → 콜 선택 지역 + 운행 시간 요금 (20분 → 2분마다 → 18,400원)
+        assertEquals(Verdict.SKIP, v("산남동", "청주시청원구 오창읍양청리", 17600, min = 20))
+        assertEquals(Verdict.GRAB, v("산남동", "청주시청원구 오창읍양청리", 18400, min = 20))
+        // 율량동 금액표 (오송 28,000원)
+        assertEquals(Verdict.SKIP, v("율량동", "청주시흥덕구 오송읍연제리", 24000))
+        assertEquals(Verdict.GRAB, v("율량동", "청주시흥덕구 오송읍연제리", 28000))
         // 복대동 금액표
         assertEquals(Verdict.GRAB, v("복대동", "청주시흥덕구 향정동", 12800))
         assertEquals(Verdict.SKIP, v("복대동", "청주시흥덕구 향정동", 12000))
@@ -88,7 +91,7 @@ class SpotsTest {
     }
 
     @Test fun fare_halfMinuteStep() {
-        val c = Config.defaults()
+        val c = Config.defaults().apply { stepMinutes = 1.5 }
         assertEquals(12000, c.needPrice(5))
         assertEquals(12800, c.needPrice(6))
         assertEquals(13600, c.needPrice(8))
