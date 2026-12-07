@@ -200,8 +200,8 @@ class ScreensTest {
 
     @Test fun roadOnly_list_maybe() = assertEquals(Verdict.MAYBE, judge(call("청주시흥덕구 2순환로 1234"), false))
 
-    @Test fun addressCheckNeeded_open() =
-        assertEquals(Verdict.OPEN, judge(call("청주시서원구 산남동 주소확인필요", price = 24000), true))
+    @Test fun addressCheckNeeded_grab() =
+        assertEquals(Verdict.GRAB, judge(call("청주시서원구 산남동 주소확인필요", price = 24000), true))
 
     @Test fun waypoint_open() =
         assertEquals(Verdict.OPEN, judge(call("청주시서원구 산남동", price = 24000, extra = "경유 | 50분"), true))

@@ -102,7 +102,7 @@ class MainActivity : Activity() {
             1 -> {
                 content.addView(sectionTitle("규칙", "+ 추가", 28f) { editRule(null) })
                 content.addView(label("위에서부터 차례로 봐요. '안 잡음' 규칙에 걸리면 거기서 끝, '잡기' 규칙은 모든 조건이 맞아야 잡아요. " +
-                    "어느 규칙에도 안 맞으면 안 잡아요. 줄을 누르면 고치고, 고치는 창의 '더 보기'에서 순서를 바꿔요.", 12f, Palette.TEXT2)
+                    "어느 규칙에도 안 맞으면 안 잡아요. 잡기 규칙에 맞아도 공통 조건의 열기만 글자(제휴·경유)가 있으면 열기만 해요. 줄을 누르면 고치고, 고치는 창의 '더 보기'에서 순서를 바꿔요.", 12f, Palette.TEXT2)
                     .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
                 cfg.rules.forEachIndexed { i, r -> content.addView(ruleRow(i, r)) }
             }
@@ -278,7 +278,7 @@ class MainActivity : Activity() {
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
             "출발지 최대" to (if (c.maxStartKm > 0) Text.km(c.maxStartKm) + "km" else "제한 없음"),
-            "열기만" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
+            "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초" + if (c.jitter) " ±0.2" else ""),
             "안 맞는 팝업" to (if (c.popupSkip) "넘기기" else "그대로 둠"),
@@ -305,7 +305,6 @@ class MainActivity : Activity() {
         alpha = if (r.enabled) 1f else 0.5f
         val color = when (r.action) {
             Action.GRAB -> 0xFF1E9E5A.toInt()
-            Action.OPEN -> 0xFF2F6FED.toInt()
             Action.SKIP -> Palette.TEXT2
         }
         addView(label("${i + 1}", 14f, Palette.CARD, HEAVY).apply {
@@ -397,7 +396,7 @@ class MainActivity : Activity() {
     private fun editCommon() {
         val c = cfg
         val km = decimalField(c.maxStartKm)
-        val openOnly = textField(c.openOnly, "예: 제휴, 경유, 주소확인필요")
+        val openOnly = textField(c.openOnly, "예: 제휴, 경유")
         val never = textField(c.never, "예: 예약")
         val refresh = textField(c.refreshText, "예: 새로고침")
         val interval = TimeField(this, c.refreshMs, listOf(TimeUnitChoice.SEC, TimeUnitChoice.MS))

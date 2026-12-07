@@ -248,7 +248,6 @@ object Judge {
             if (r.minPrice > 0 && (c.price == null || c.price < r.minPrice)) continue
             val open = Text.containsAny(c.full, Text.words(cfg.openOnly))
             return when {
-                r.action == Action.OPEN -> Judgement(Verdict.OPEN, "규칙 '${r.name}' (열기만)")
                 open != null -> Judgement(Verdict.OPEN, "규칙 '${r.name}' + '$open' → 수락은 직접")
                 else -> Judgement(Verdict.GRAB, "규칙 '${r.name}'")
             }

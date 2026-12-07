@@ -6,10 +6,9 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-/** 규칙이 맞았을 때 할 일. */
+/** 규칙이 맞았을 때 할 일. 열기만(수락은 직접)은 규칙이 아니라 공통 조건의 글자(제휴·경유)로 정한다. */
 enum class Action(val label: String) {
     GRAB("잡기"),
-    OPEN("열기만"),
     SKIP("안 잡음"),
 }
 
@@ -69,7 +68,7 @@ class Config(
     /** 출발지까지 최대 거리(km). 넘으면 무조건 안 잡음. 0이면 보지 않음. */
     var maxStartKm: Double = 3.0,
     /** 이 글자가 있는 콜은 조건이 맞아도 수락하지 않고 상세 화면에서 멈춤. */
-    var openOnly: String = "제휴, 경유, 주소확인필요",
+    var openOnly: String = "제휴, 경유",
     /** 이 글자가 있는 콜은 무조건 안 잡음. */
     var never: String = "",
     /** 맞는 콜이 없을 때 누를 버튼 글자와 간격. */
@@ -94,7 +93,7 @@ class Config(
         fun fromJson(o: JSONObject): Config {
             val c = Config(
                 o.optDouble("maxStartKm", 3.0).takeIf { !it.isNaN() } ?: 3.0,
-                o.optString("openOnly", "제휴, 경유, 주소확인필요"),
+                o.optString("openOnly", "제휴, 경유").let { if (it == "제휴, 경유, 주소확인필요") "제휴, 경유" else it },
                 o.optString("never", ""),
                 o.optString("refreshText", "새로고침"),
                 o.optLong("refreshMs", 3000).coerceAtLeast(500),
