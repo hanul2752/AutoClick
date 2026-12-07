@@ -374,6 +374,8 @@ class MainActivity : Activity() {
                 c.here = c.spots.getOrNull(which)?.name ?: ""
                 save()
                 d.dismiss()
+                render()
+                Toast.makeText(this, "내 위치: ${c.hereLabel()}", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("닫기", null)
             .showTinted()
@@ -388,7 +390,7 @@ class MainActivity : Activity() {
             .setPositiveButton("넣기") { _, _ ->
                 val c = cfg
                 runCatching { Spots.load(c, field.text.toString()) }
-                    .onSuccess { save(); Toast.makeText(this, "넣었어요: $it", Toast.LENGTH_LONG).show() }
+                    .onSuccess { save(); render(); Toast.makeText(this, "넣었어요: $it", Toast.LENGTH_LONG).show() }
                     .onFailure { Toast.makeText(this, "글이 맞지 않아요. 금액 지도에서 다시 복사해 주세요.", Toast.LENGTH_LONG).show() }
             }
             .setNegativeButton("취소", null)
