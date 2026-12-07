@@ -80,6 +80,9 @@ class Scenario(
     /** 지금 x, y 좌표가 맞춰진 화면 크기 ("가로x세로"). */
     var screenKey: String? = null,
 ) {
+    /** 글자 찾기 시나리오면 그 설정. 이때 타깃(steps)은 쓰지 않는다. */
+    var finder: Finder? = null
+
     /**
      * 화면 크기가 바뀌면(폴드폰을 접거나 펼침, 회전) 그 화면용 위치로 바꾼다.
      * 지금 위치는 원래 화면 몫으로 기억해 두고, 새 화면에서 쓰던 위치가 있으면 그것을,
@@ -131,6 +134,7 @@ class Scenario(
             .put("durationSec", durationSec).put("jitter", jitterMs)
             .put("posJitter", posJitterPx).put("single", single)
             .put("screen", screenKey ?: JSONObject.NULL)
+            .put("finder", finder?.toJson() ?: JSONObject.NULL)
     }
 
     fun intervalText(): String {
@@ -149,6 +153,7 @@ class Scenario(
     }
 
     fun summary(): String {
+        finder?.let { return "글자 찾기 · " + it.summary() }
         val parts = mutableListOf(intervalText(), repeatText())
         if (jitterMs > 0) parts += "탐지 방지"
         if (posJitterPx > 0) parts += "위치 ±${posJitterPx}px"
@@ -156,6 +161,7 @@ class Scenario(
     }
 
     fun shortSummary(): String {
+        finder?.let { f -> return "글자 찾기 · " + (if (f.minPrice > 0) "%,d원↑".format(f.minPrice) else "조건 ${f.summary().count { it == '·' } + 1}개") }
         if (steps.isEmpty()) return "타깃 없음"
         if (single) return "1개 포인트 · " + Format.ms(steps[0].delayMs) + " · " + repeatShort()
         val types = steps.map { it.type }.distinct()
@@ -185,6 +191,7 @@ class Scenario(
                 single = o.optBoolean("single", false),
                 screenKey = o.optString("screen").takeIf { it.contains('x') },
             )
+            o.optJSONObject("finder")?.let { s.finder = Finder.fromJson(it) }
             val arr = o.optJSONArray("steps") ?: JSONArray()
             for (i in 0 until arr.length()) s.steps += Step.fromJson(arr.getJSONObject(i))
             return s
@@ -250,9 +257,13 @@ object Store {
         listeners.toList().forEach { it() }
     }
 
-    fun create(context: Context, single: Boolean = false): Scenario {
+    fun create(context: Context, single: Boolean = false, finder: Boolean = false): Scenario {
         val list = load(context)
-        val base = if (single) "한 점" else "시나리오"
+        val base = when {
+            finder -> "글자 찾기"
+            single -> "한 점"
+            else -> "시나리오"
+        }
         var n = 1
         while (list.any { it.name == "$base $n" }) n++
         val prefs = Prefs.of(context)
@@ -263,7 +274,7 @@ object Store {
         )
         val screen = Screen.size(context)
         s.screenKey = "${screen.x}x${screen.y}"
-        s.steps += prefs.newStep(StepType.TAP, screen.x / 2, screen.y / 2)
+        if (finder) s.finder = Finder() else s.steps += prefs.newStep(StepType.TAP, screen.x / 2, screen.y / 2)
         list += s
         save(context)
         return s

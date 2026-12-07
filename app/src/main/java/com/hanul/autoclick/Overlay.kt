@@ -137,7 +137,7 @@ class Overlay(private val service: ClickService, val scenario: Scenario) {
         }
         removeButton = pillIcon(R.drawable.ic_remove_circle, "마지막 타깃 빼기") { removeLast() }
         // 1개 포인트 모드에는 타깃 추가·빼기가 없다.
-        if (!scenario.single) {
+        if (!scenario.single && scenario.finder == null) {
             pill.addView(addButton)
             pill.addView(removeButton)
         }

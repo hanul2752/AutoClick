@@ -27,9 +27,10 @@ class ClickService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
     private var overlay: Overlay? = null
     private var runner: Runner? = null
+    private var finderRunner: FinderRunner? = null
     private val startSoon = Runnable { startRun() }
 
-    val running: Boolean get() = runner?.running == true
+    val running: Boolean get() = runner?.running == true || finderRunner?.running == true
     val currentScenario: Scenario? get() = overlay?.scenario
     val actions: Int get() = runner?.actions ?: 0
 
@@ -139,6 +140,8 @@ class ClickService : AccessibilityService() {
         main.removeCallbacks(startSoon)
         runner?.stop()
         runner = null
+        finderRunner?.stop()
+        finderRunner = null
         overlay?.dismiss()
         overlay = null
         Notifier.cancel(this)
@@ -159,6 +162,7 @@ class ClickService : AccessibilityService() {
         closePanel()
         main.removeCallbacks(startSoon)
         runner?.stop()
+        finderRunner?.stop()
         if (scenario.adaptTo(this)) Store.save(this)
         overlay?.dismiss()
         overlay = Overlay(this, scenario).also { it.show() }
@@ -170,6 +174,7 @@ class ClickService : AccessibilityService() {
         closePanel()
         main.removeCallbacks(startSoon)
         runner?.stop()
+        finderRunner?.stop()
         if (overlay != null) Store.save(this)
         overlay?.dismiss()
         overlay = null
@@ -184,6 +189,23 @@ class ClickService : AccessibilityService() {
     fun startRun() {
         val o = overlay ?: return
         if (running) return
+        o.scenario.finder?.let { f ->
+            Store.save(this)
+            val r = FinderRunner(
+                this, o.scenario, f,
+                onEvent = { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() },
+                onFinish = {
+                    finderRunner = null
+                    overlay?.setRunning(false)
+                    changed()
+                },
+            )
+            finderRunner = r
+            o.setRunning(true)
+            r.start()
+            changed()
+            return
+        }
         if (o.scenario.steps.isEmpty()) {
             Toast.makeText(this, "타깃을 먼저 추가해 주세요", Toast.LENGTH_SHORT).show()
             return
@@ -208,6 +230,7 @@ class ClickService : AccessibilityService() {
     fun stopRun() {
         main.removeCallbacks(startSoon)
         runner?.stop()
+        finderRunner?.stop()
     }
 
     fun toggleRun() = if (running) stopRun() else startRun()

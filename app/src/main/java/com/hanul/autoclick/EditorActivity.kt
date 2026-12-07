@@ -34,6 +34,7 @@ class EditorActivity : Activity() {
     private lateinit var stepsBox: LinearLayout
     private lateinit var stepsTitle: TextView
     private var singleDelay: TimeField? = null
+    private var finderFields: (() -> Unit)? = null
     private var singleHold: TimeField? = null
     private var deleted = false
 
@@ -65,6 +66,23 @@ class EditorActivity : Activity() {
         applyInsets(root)
 
         content.addView(nameCard())
+        val f = s.finder
+        if (f != null) {
+            // 글자 찾기: 조건 + 버튼 글자 + 새로고침. 반복·타깃은 쓰지 않는다.
+            content.addView(finderCard(f))
+            content.addView(finderButtonsCard(f))
+            val repeat = repeatCard()
+            content.addView(jitterCard())
+            stepsBox = vbox(10)
+            content.addView(label(
+                "'자동클릭 띄우기'를 누르고 찾을 앱 화면에서 ▶를 누르세요. 조건에 맞는 항목을 찾으면 누르고, " +
+                    "확인 버튼 글자들을 나오는 순서대로 모두 누른 뒤 멈춰요. 플로팅 메뉴의 화면 설정 › '화면 글자 보기'로 " +
+                    "그 앱에서 글자가 읽히는지 먼저 확인할 수 있어요.",
+                13f, Palette.TEXT2,
+            ).apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), dp(4), dp(4), 0) })
+            repeat.visibility = View.GONE
+            return
+        }
         if (s.single) content.addView(singleCard())
         content.addView(repeatCard())
         content.addView(jitterCard())
@@ -86,7 +104,7 @@ class EditorActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::scenario.isInitialized && !scenario.single) renderSteps()
+        if (::scenario.isInitialized && !scenario.single && scenario.finder == null) renderSteps()
     }
 
     override fun onPause() {
@@ -101,6 +119,7 @@ class EditorActivity : Activity() {
         scenario.durationSec = (durationField.valueMs(600_000, 1000, 24 * 3_600_000L) / 1000).toInt()
         scenario.jitterMs = if (antiDetect.isChecked) Scenario.ANTI_DETECT_MS else 0
         scenario.posJitterPx = posJitterField.longValue(0, 0, 500).toInt()
+        finderFields?.invoke()
         scenario.steps.firstOrNull()?.let { step ->
             singleDelay?.let { step.delayMs = it.valueMs(500, 0, 3_600_000) }
             singleHold?.let { step.holdMs = it.valueMs(40, 1, 59_000) }
@@ -117,7 +136,11 @@ class EditorActivity : Activity() {
     private fun topBar() = hbox(8).apply {
         setPadding(dp(12), dp(8), dp(12), dp(8))
         addView(circleButton(R.drawable.ic_back, "뒤로", Palette.BG, Palette.TEXT) { finish() })
-        addView(label(if (scenario.single) "1개 포인트 편집" else "시나리오 편집", 17f, Palette.TEXT, HEAVY).apply {
+        addView(label(when {
+            scenario.finder != null -> "글자 찾기 편집"
+            scenario.single -> "1개 포인트 편집"
+            else -> "시나리오 편집"
+        }, 17f, Palette.TEXT, HEAVY).apply {
             gravity = Gravity.CENTER
         }, lp(0, WRAP, 1f))
         addView(circleButton(R.drawable.ic_delete, "삭제", Palette.BG, Palette.TEXT) { confirmDelete() })
@@ -126,7 +149,8 @@ class EditorActivity : Activity() {
     private fun bottomBar() = vbox().apply {
         setPadding(dp(20), dp(10), dp(20), dp(12))
         background = roundRect(Palette.BG, 0f)
-        addView(pillButton("화면에서 위치 정하기", Palette.ACCENT, Palette.CARD, R.drawable.ic_target) { placeOnScreen() })
+        addView(pillButton(if (scenario.finder != null) "자동클릭 띄우기" else "화면에서 위치 정하기",
+            Palette.ACCENT, Palette.CARD, R.drawable.ic_target) { placeOnScreen() })
     }
 
     private fun fieldLabel(text: String) = label(text, 13f, Palette.TEXT2, MEDIUM)
@@ -157,6 +181,80 @@ class EditorActivity : Activity() {
         addView(View(context), lp(1, dp(8)))
         singleHold = TimeField(context, step.holdMs, listOf(TimeUnitChoice.MS, TimeUnitChoice.SEC)).also {
             addView(it.view, lp(MATCH, WRAP))
+        }
+    }
+
+    private fun textField(value: String, hint: String) = EditText(this).apply {
+        setText(value)
+        this.hint = hint
+        setSingleLine()
+        inputType = InputType.TYPE_CLASS_TEXT
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        setTextColor(Palette.TEXT)
+        setHintTextColor(Palette.TEXT2)
+    }
+
+    private fun caption(text: String) = label(text, 12f, Palette.TEXT2).apply {
+        setLineSpacing(0f, 1.3f)
+        setPadding(0, dp(4), 0, dp(10))
+    }
+
+    /** 글자 찾기 조건. 비우거나 0이면 그 조건은 쓰지 않는다. */
+    private fun finderCard(f: Finder) = card().apply {
+        addView(fieldLabel("찾을 조건 (비우면 사용 안 함)"))
+        val price = numberField(f.minPrice.toLong(), "0")
+        addView(unitRow(price, "원 이상"), lp(MATCH, WRAP))
+        addView(caption("항목의 금액(예: 20,000)이 이 값 이상일 때만"))
+        val km = EditText(context).apply {
+            setText(if (f.maxKm > 0) Finder.fmtKm(f.maxKm) else "")
+            hint = "0"
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = BOLD
+            setTextColor(Palette.TEXT)
+        }
+        addView(unitRow(km, "km 이내"), lp(MATCH, WRAP))
+        addView(caption("항목에 처음 나오는 거리(예: 2.5km)가 이 값 이하일 때만"))
+        addView(fieldLabel("포함할 글자"))
+        val include = textField(f.include, "예: 현금, 확정")
+        addView(include, lp(MATCH, WRAP))
+        addView(caption("쉼표로 여러 개. 모두 들어 있어야 해요"))
+        addView(fieldLabel("제외할 글자"))
+        val exclude = textField(f.exclude, "예: 카드, 예약")
+        addView(exclude, lp(MATCH, WRAP))
+        addView(caption("쉼표로 여러 개. 하나라도 있으면 건너뛰어요"))
+        val prev = finderFields
+        finderFields = {
+            prev?.invoke()
+            f.minPrice = price.longValue(0, 0, 100_000_000).toInt()
+            f.maxKm = km.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 10_000.0) ?: 0.0
+            f.include = include.text.toString().trim()
+            f.exclude = exclude.text.toString().trim()
+        }
+    }
+
+    /** 누를 버튼 글자와 새로고침. */
+    private fun finderButtonsCard(f: Finder) = card().apply {
+        addView(fieldLabel("항목을 누른 뒤 누를 버튼"))
+        val confirm = textField(f.confirm, "예: 수락, 확인")
+        addView(confirm, lp(MATCH, WRAP))
+        addView(caption("쉼표로 여러 개. 나오는 순서대로 모두 누르고 멈춰요. 비우면 항목만 누르고 멈춰요"))
+        addView(fieldLabel("맞는 항목이 없을 때 누를 버튼"))
+        val refresh = textField(f.refresh, "예: 새로고침")
+        addView(refresh, lp(MATCH, WRAP))
+        addView(caption("비우면 누르지 않고 화면만 계속 살펴봐요"))
+        addView(fieldLabel("새로고침 간격"))
+        addView(View(context), lp(1, dp(8)))
+        val interval = TimeField(context, f.refreshMs)
+        addView(interval.view, lp(MATCH, WRAP))
+        addView(caption("너무 짧으면 앱에서 막힐 수 있어요. 탐지 방지를 켜면 ±0.2초 흔들어요"))
+        val prev = finderFields
+        finderFields = {
+            prev?.invoke()
+            f.confirm = confirm.text.toString().trim()
+            f.refresh = refresh.text.toString().trim()
+            f.refreshMs = interval.valueMs(3000, 300, 3_600_000)
         }
     }
 
@@ -380,7 +478,9 @@ class EditorActivity : Activity() {
             return
         }
         svc.showController(scenario)
-        Toast.makeText(this, "번호 원을 끌어서 위치를 정하고, ▶로 시작하세요", Toast.LENGTH_LONG).show()
+        Toast.makeText(this,
+            if (scenario.finder != null) "찾을 앱 화면에서 ▶를 누르세요" else "번호 원을 끌어서 위치를 정하고, ▶로 시작하세요",
+            Toast.LENGTH_LONG).show()
         moveTaskToBack(true)
     }
 

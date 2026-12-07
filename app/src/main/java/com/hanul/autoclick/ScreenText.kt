@@ -15,20 +15,28 @@ class ScreenTextItem(val text: String, val bounds: Rect, val clickable: Boolean)
 object ScreenText {
     private const val LIMIT = 400
 
-    fun read(service: AccessibilityService): List<ScreenTextItem> {
+    /**
+     * 읽을 창들: 앱 화면과 다른 앱 위에 뜬 팝업(콜 알림 등).
+     * 자동클릭 자신, 키보드, 상태바·알림창은 뺀다.
+     */
+    fun roots(service: AccessibilityService): List<AccessibilityNodeInfo> {
         val own = service.packageName
         val roots = mutableListOf<AccessibilityNodeInfo>()
         runCatching {
             service.windows
-                .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION || it.type == AccessibilityWindowInfo.TYPE_SYSTEM }
                 .mapNotNullTo(roots) { it.root }
         }
         if (roots.isEmpty()) service.rootInActiveWindow?.let { roots += it }
-        val out = mutableListOf<ScreenTextItem>()
-        for (root in roots) {
-            if (root.packageName?.toString() == own) continue
-            collect(root, out, false)
+        return roots.filter {
+            val pkg = it.packageName?.toString()
+            pkg != own && pkg != "com.android.systemui"
         }
+    }
+
+    fun read(service: AccessibilityService): List<ScreenTextItem> {
+        val out = mutableListOf<ScreenTextItem>()
+        for (root in roots(service)) collect(root, out, false)
         // 위에서 아래, 왼쪽에서 오른쪽 순서
         return out.sortedWith(compareBy<ScreenTextItem> { it.bounds.top }.thenBy { it.bounds.left })
     }

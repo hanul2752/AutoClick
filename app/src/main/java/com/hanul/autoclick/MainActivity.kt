@@ -221,7 +221,10 @@ class MainActivity : Activity() {
             .setItems(arrayOf(
                 "1개 포인트 — 한 점을 정한 간격으로 반복해서 탭",
                 "다중 포인트 — 여러 탭·길게 누르기·스와이프를 순서대로",
-            )) { _, which -> createScenario(which == 0) }
+                "글자 찾기 — 조건(금액·거리·글자)에 맞는 항목을 찾아 누르기",
+            )) { _, which ->
+                if (which == 2) openEditor(Store.create(this, finder = true)) else createScenario(which == 0)
+            }
             .showTinted()
     }
 
