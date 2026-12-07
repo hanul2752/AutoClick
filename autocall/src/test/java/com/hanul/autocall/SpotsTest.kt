@@ -31,8 +31,9 @@ class SpotsTest {
         assertEquals(12000, g.prices["흥덕구 가경동"])
         assertEquals(43000, g.prices["음성군 맹동면 쌍정리"])
         // 화산리(花山)·(華山)은 같은 글자로 합쳐짐
-        assertEquals(33, s.first { it.name == "분평동" }.prices.size)
-        assertEquals(24000, s.first { it.name == "분평동" }.prices["청원구 오창읍 화산리"])
+        // 분평동은 산남동 금액표와 같음
+        assertEquals(s.first { it.name == "산남동" }.prices, s.first { it.name == "분평동" }.prices)
+        assertEquals(93, s.first { it.name == "분평동" }.prices.size)
     }
 
     @Test fun find_longestFirst() {
