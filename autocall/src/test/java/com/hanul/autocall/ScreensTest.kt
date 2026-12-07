@@ -185,7 +185,7 @@ class ScreensTest {
 
     @Test fun ladder_bokdae8min_12800skip_13600grab() {
         assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 가경동", min = 8, price = 12800), true))
-        assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 가경동", min = 7, price = 12800), true))
+        assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 가경동", min = 6, price = 12800), true))
         assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 가경동", min = 8, price = 13600), true))
     }
 
@@ -200,10 +200,10 @@ class ScreensTest {
         assertEquals(Verdict.OPEN, judge(call("충북 진천군 덕산읍 혁신도시아파트", price = 16000), true))
 
     @Test fun jincheon_duchonri_grab() =
-        assertEquals(Verdict.GRAB, judge(call("충북 진천군 덕산읍 두촌리", price = 18400), true))
+        assertEquals(Verdict.GRAB, judge(call("충북 진천군 덕산읍 두촌리", price = 20000), true))
 
     @Test fun innovationCity_eumseong_grab() =
-        assertEquals(Verdict.GRAB, judge(call("충북 음성군 맹동면 두성리", price = 18400), true))
+        assertEquals(Verdict.GRAB, judge(call("충북 음성군 맹동면 두성리", price = 20000), true))
 
     @Test fun otherRegion_skip() = assertEquals(Verdict.SKIP, judge(call("대전시 유성구 봉명동", price = 40000), true))
 
