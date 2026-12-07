@@ -516,7 +516,6 @@ class MainActivity : Activity() {
         val rule = r ?: Rule()
         val name = textField(rule.name, "조건 이름")
         val places = textField(rule.places, "예: 청주 / 내수읍내수리, 오창읍양청리", multi = true)
-        val except = textField(rule.except, "예: 산남동", multi = true)
         val km = decimalField(rule.maxStartKm)
         val minutes = numberField(rule.maxMinutes.toLong(), "0")
         val price = numberField(rule.minPrice.toLong(), "0")
@@ -528,9 +527,6 @@ class MainActivity : Activity() {
             addView(places, lp(MATCH, WRAP))
             addView(pickLink("지역에서 고르기 ›") { pick("도착지 지역", places, Text.words(cfg.exclude)) })
             addView(label("동·읍·면·리 이름을 넣으세요. 띄어쓰기와 '시·군' 글자는 무시해요 (청주시흥덕구 = 청주 흥덕구).", 12f, Palette.TEXT2))
-            addView(fieldLabel("그중 빼고 잡을 곳 (예: 읍내 리)"))
-            addView(except, lp(MATCH, WRAP))
-            addView(pickLink("빼고 잡을 곳 고르기 ›") { pick("빼고 잡을 곳", except) })
             addView(fieldLabel("조건 (모두 0이면 이 지역은 늘 안 잡음)"))
             addView(unitRow(price, "원 미만이면 안 잡음"), lp(MATCH, WRAP))
             addView(unitRow(minutes, "분 넘게 운행하면 안 잡음"), lp(MATCH, WRAP))
@@ -545,7 +541,7 @@ class MainActivity : Activity() {
             .setPositiveButton("저장") { _, _ ->
                 rule.name = name.text.toString().trim().ifEmpty { "조건" }
                 rule.places = places.text.toString().trim()
-                rule.except = except.text.toString().trim()
+                rule.except = ""
                 rule.maxStartKm = km.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
                 rule.maxMinutes = minutes.longValue(0, 0, 10_000).toInt()
                 rule.minPrice = price.longValue(0, 0, 100_000_000).toInt()

@@ -67,6 +67,47 @@ object Regions {
         return top.values.sortedBy { order.indexOf(it.name).let { i -> if (i < 0) 99 else i } }
     }
 
+    /** 글자 하나를 지역으로: 칸 글자(token)가 같거나, 이름이 같은 지역이 하나뿐이면 그것. */
+    fun find(roots: List<Region>, word: String): Region? {
+        val all = mutableListOf<Region>()
+        fun walk(r: Region) { all += r; r.children.forEach { walk(it) } }
+        roots.forEach { walk(it) }
+        val siGun = Regex("^([가-힣]{2})(시|군)$")
+        fun bare(s: String) = siGun.replace(s, "$1")
+        val w = bare(Text.norm(word))
+        if (w.isEmpty()) return null
+        all.firstOrNull { bare(Text.norm(it.token)) == w }?.let { return it }
+        // '오창읍양청리'처럼 아랫부분만 쓴 글자: 전체 이름 끝이 같은 지역이 하나뿐이면 그것
+        return all.filter { bare(Text.norm(it.fullName)).endsWith(w) || bare(Text.norm(it.name)) == w }
+            .let { list -> list.filter { r -> list.none { it !== r && generateSequence(it.parent) { p -> p.parent }.any { p -> p === r } } } }
+            .singleOrNull()
+    }
+
+    /**
+     * '빼고 잡을 곳'을 없애고 지역 목록만 남긴다: [places]에서 [except] 지역을 뺀 나머지를 가장 윗단계 이름으로.
+     * 지역이 아닌 글자(혁신도시 등)는 except에서 버리고, places에서는 그대로 둔다. 다 빠지면 null.
+     */
+    fun subtract(roots: List<Region>, places: List<String>, except: List<String>): List<String>? {
+        val outs = except.mapNotNull { find(roots, it) }
+        if (outs.isEmpty()) return places
+        val sel = HashSet<Region>()
+        fun add(r: Region) { sel += r; r.children.forEach { add(it) } }
+        fun remove(r: Region) { sel -= r; r.children.forEach { remove(it) } }
+        val keep = mutableListOf<String>()
+        for (w in places) find(roots, w)?.let { add(it) } ?: keep.add(w)
+        outs.forEach { remove(it) }
+        // 윗단계는 안이 다 남아 있을 때만
+        fun fix(r: Region) {
+            r.children.forEach { fix(it) }
+            if (r.children.isNotEmpty() && r in sel && !r.children.all { it in sel }) sel -= r
+        }
+        roots.forEach { fix(it) }
+        val out = mutableListOf<String>()
+        fun emit(r: Region) { if (r in sel) out += r.token else r.children.forEach { emit(it) } }
+        roots.forEach { emit(it) }
+        return (keep + out).ifEmpty { null }
+    }
+
     fun all(context: Context): List<Region> {
         val out = mutableListOf<Region>()
         fun walk(r: Region) { out += r; r.children.forEach { walk(it) } }

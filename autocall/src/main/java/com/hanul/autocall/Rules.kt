@@ -13,7 +13,7 @@ enum class Action(val label: String) {
 }
 
 /**
- * 안 잡음 규칙 하나. 도착지가 [places]에 있고 [except]에 없으면 해당.
+ * 조건 하나 (콜 선택 제외 지역). 도착지가 [places]에 있으면 해당. [except]는 예전 자료용(읽을 때 places로 풀어 없앰).
  * 조건 칸(금액·운행·거리)을 모두 비우면 그 지역은 늘 안 잡고, 채우면 그 조건에 걸릴 때만 안 잡는다.
  */
 class Rule(
@@ -43,7 +43,6 @@ class Rule(
     fun summary(): String {
         val parts = mutableListOf<String>()
         parts += if (Text.words(places).isEmpty()) "모든 도착지" else Text.words(places).joinToString(", ")
-        if (Text.words(except).isNotEmpty()) parts += "빼고 잡을 곳 " + Text.words(except).joinToString(", ")
         val cond = mutableListOf<String>()
         if (minPrice > 0) cond += "%,d원 미만".format(minPrice)
         if (maxMinutes > 0) cond += "운행 ${maxMinutes}분 초과"
@@ -164,13 +163,36 @@ class Config(
         /** 처음 설치했을 때: 말씀하신 조건을 미리 넣어 둔다. 빈 칸(이름 목록)은 직접 채운다. */
         fun defaults() = Config().apply {
             rules += Rule(name = "청주 시내 제외 동 (동 이름을 넣으세요)", enabled = false)
-            rules += Rule(name = "오창·오송·내수 (읍내는 빼고 잡을 곳에)", places = "오창읍, 오송읍, 내수읍")
+            rules += Rule(name = "오창·오송·내수", places = "오창읍, 오송읍, 내수읍")
             rules += Rule(
-                name = "청주 면 지역 (잡을 곳은 빼고 잡을 곳에)",
+                name = "청주 면 지역",
                 places = "강내면, 남일면, 남이면, 미원면, 가덕면, 낭성면, 문의면, 현도면, 옥산면, 북이면",
             )
-            rules += Rule(name = "진천·증평 (읍내·혁신도시는 빼고 잡을 곳에)", places = "진천군, 증평군", except = "혁신도시, 덕산읍")
-            rules += Rule(name = "음성 (혁신도시는 빼고 잡을 곳에)", places = "음성군", except = "혁신도시, 맹동면")
+            rules += Rule(name = "진천·증평 (덕산읍 빼고)", places = "진천군, 증평군", except = "혁신도시, 덕산읍")
+            rules += Rule(name = "음성 (맹동면 빼고)", places = "음성군", except = "혁신도시, 맹동면")
+        }
+
+        private val OLD_NAMES = mapOf(
+            "오창·오송·내수 (읍내는 빼고 잡을 곳에)" to "오창·오송·내수",
+            "청주 면 지역 (잡을 곳은 빼고 잡을 곳에)" to "청주 면 지역",
+            "진천·증평 (읍내·혁신도시는 빼고 잡을 곳에)" to "진천·증평 (덕산읍 빼고)",
+            "음성 (혁신도시는 빼고 잡을 곳에)" to "음성 (맹동면 빼고)",
+        )
+
+        /** '빼고 잡을 곳'을 지역 목록으로 풀어 없앤다. 바뀐 게 있으면 true. */
+        fun dropExcept(c: Config, roots: List<Region>): Boolean {
+            if (roots.isEmpty()) return false
+            var changed = false
+            for (r in c.rules) {
+                OLD_NAMES[r.name]?.let { r.name = it; changed = true }
+                if (r.except.isBlank()) continue
+                val rest = Regions.subtract(roots, Text.words(r.places), Text.words(r.except))
+                // 지역이 모두 빠지면 예전에도 걸리는 콜이 없던 조건: 끈다 (빈 칸은 '모든 도착지'라서).
+                if (rest == null) r.enabled = false else r.places = rest.joinToString(", ")
+                r.except = ""
+                changed = true
+            }
+            return changed
         }
     }
 }
@@ -192,6 +214,7 @@ object ConfigStore {
             if (f.exists()) Config.fromJson(JSONObject(f.readText())) else null
         }.getOrNull() ?: Config.defaults()
         cache = c
+        if (Config.dropExcept(c, Regions.roots(context))) save(context)
         return c
     }
 
