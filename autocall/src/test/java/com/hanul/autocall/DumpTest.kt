@@ -7,16 +7,18 @@ import org.junit.Test
 /** 기록의 '화면 글자'를 다시 화면으로 읽어 검사에 쓸 수 있는지 확인. */
 class DumpTest {
     companion object {
-        private val LINE = Regex("""^(\[누름] )?(⟨묶음⟩ )?(.*) @(-?\d+),(-?\d+),(-?\d+),(-?\d+)$""")
+        private val LINE = Regex("""^(\[누름] )?(⟨묶음⟩ )?(.*) @(-?\d+),(-?\d+),(-?\d+),(-?\d+)(?: #(\d+))?$""")
 
         /** 보내 준 기록의 [화면 글자] 부분을 Snapshot으로 되돌린다. */
         fun parse(dump: String): Snapshot {
             val nodes = dump.lines().mapNotNull { l ->
                 val m = LINE.find(l) ?: return@mapNotNull null
-                val (click, group, text, a, b, c, d) = m.destructured
-                val box = Box(a.toInt(), b.toInt(), c.toInt(), d.toInt())
-                if (group.isNotEmpty()) Node("app", null, "", text, box, click.isNotEmpty())
-                else Node("app", null, text, text, box, click.isNotEmpty())
+                val g = m.groupValues
+                val click = g[1]; val group = g[2]; val text = g[3]
+                val box = Box(g[4].toInt(), g[5].toInt(), g[6].toInt(), g[7].toInt())
+                val w = g[8].toIntOrNull() ?: 0
+                if (group.isNotEmpty()) Node("app", null, "", text, box, click.isNotEmpty(), w)
+                else Node("app", null, text, text, box, click.isNotEmpty(), w)
             }
             return Snapshot(nodes, setOf("app"))
         }

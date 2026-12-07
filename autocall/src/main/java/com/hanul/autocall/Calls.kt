@@ -17,7 +17,16 @@ data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
 private val ICON_CHARS = Regex("[\\uE000-\\uF8FF\\uFFFD\\u2665\\u2764\\uFE0F]")
 
 /** 화면의 노드 하나. text는 자기 글자, all은 자기와 아래 노드 글자 전부. info는 누를 때 쓴다(검사에서는 null). */
-class Node(val pkg: String, val info: AccessibilityNodeInfo?, val text: String, val all: String, val bounds: Box, val clickable: Boolean)
+class Node(
+    val pkg: String,
+    val info: AccessibilityNodeInfo?,
+    val text: String,
+    val all: String,
+    val bounds: Box,
+    val clickable: Boolean,
+    /** 몇 번째 창인지 (대화상자·팝업은 따로 창으로 뜨는 경우가 많다). */
+    val window: Int = 0,
+)
 
 /** 지금 화면 한 장: 앱 창들의 노드. */
 class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
@@ -31,6 +40,13 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
             ?: nodes.filter { !it.clickable && Text.norm(it.text) in ws }.maxByOrNull { it.bounds.top }
     }
 
+    /** [n]과 같은 창의 노드만. 그 창 글자가 너무 적으면(같은 창에 다 있는 경우) 그대로. */
+    fun sameWindow(n: Node?): Snapshot {
+        if (n == null) return this
+        val mine = nodes.filter { it.window == n.window }
+        return if (mine.count { it.text.isNotEmpty() } >= 4 && mine.size < nodes.size) Snapshot(mine, packages) else this
+    }
+
     /** 글자를 포함하는 누를 수 있는 노드(짧은 것). */
     fun buttonContaining(word: String): Node? {
         val w = Text.norm(word)
@@ -42,7 +58,7 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
     fun dump(): String = nodes.joinToString("\n") { n ->
         val b = n.bounds
         val text = if (n.text.isNotEmpty()) n.text else "⟨묶음⟩ " + n.all
-        (if (n.clickable) "[누름] " else "") + text.replace('\n', ' ') + " @${b.left},${b.top},${b.right},${b.bottom}"
+        (if (n.clickable) "[누름] " else "") + text.replace('\n', ' ') + " @${b.left},${b.top},${b.right},${b.bottom} #${n.window}"
     }
 
     companion object {
@@ -50,23 +66,23 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
         fun read(service: AccessibilityService, onlyPackage: String? = null): Snapshot {
             val out = mutableListOf<Node>()
             val pkgs = mutableSetOf<String>()
-            for (root in ScreenText.roots(service)) {
+            for ((w, root) in ScreenText.roots(service).withIndex()) {
                 val pkg = root.packageName?.toString() ?: continue
                 if (onlyPackage != null && pkg != onlyPackage) continue
                 pkgs += pkg
-                walk(pkg, root, out)
+                walk(pkg, root, out, w)
             }
             return Snapshot(out, pkgs)
         }
 
-        private fun walk(pkg: String, node: AccessibilityNodeInfo, out: MutableList<Node>): String {
+        private fun walk(pkg: String, node: AccessibilityNodeInfo, out: MutableList<Node>, w: Int): String {
             if (!node.isVisibleToUser) return ""
             val own = node.text?.toString()?.trim().orEmpty().ifEmpty { node.contentDescription?.toString()?.trim().orEmpty() }
                 .replace('\n', ' ').replace(ICON_CHARS, "").trim()
             val sb = StringBuilder(own)
             for (i in 0 until node.childCount) {
                 val child = runCatching { node.getChild(i) }.getOrNull() ?: continue
-                val t = walk(pkg, child, out)
+                val t = walk(pkg, child, out, w)
                 if (t.isNotEmpty()) sb.append(' ').append(t)
             }
             val all = sb.toString().trim()
@@ -74,7 +90,7 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
                 val r = Rect()
                 node.getBoundsInScreen(r)
                 val b = Box(r.left, r.top, r.right, r.bottom)
-                if (!b.isEmpty) out += Node(pkg, node, own, all, b, node.isClickable)
+                if (!b.isEmpty) out += Node(pkg, node, own, all, b, node.isClickable, w)
             }
             return all
         }
@@ -149,7 +165,9 @@ object CallReader {
      * 상세 화면('수락'이 있는 화면): '출발'·'도착' 이름표 오른쪽 글자를 읽는다.
      * 뒤에 깔린 목록 글자가 섞이지 않게 금액·제휴 등은 출발 이름표부터 수락 버튼 위까지만 본다.
      */
-    fun detail(s: Snapshot): Call {
+    fun detail(whole: Snapshot): Call {
+        // 상세가 대화상자(따로 창)로 뜨면 그 창 글자만 본다.
+        val s = whole.sameWindow(whole.button("수락"))
         val texts = s.nodes.filter { it.text.isNotEmpty() }
         val startLabel = texts.filter { it.text == "출발" }.maxByOrNull { it.bounds.top }
         val destLabel = texts.filter { it.text == "도착" }.maxByOrNull { it.bounds.top }
@@ -184,7 +202,8 @@ object CallReader {
      * 팝업('넘기기 / 확인'): 위에서 아래로 출발 → 도착 순서. 가장 아래 주소가 도착지.
      * '도보 ○km' 줄부터 확인 버튼까지만 본다(뒤에 깔린 목록 제외).
      */
-    fun popup(s: Snapshot): Call {
+    fun popup(whole: Snapshot): Call {
+        val s = whole.sameWindow(whole.button("확인"))
         val ok = s.button("확인")
         val bottom = ok?.bounds?.bottom ?: Int.MAX_VALUE
         var texts = s.nodes.filter { it.text.isNotEmpty() && it.bounds.top < bottom }

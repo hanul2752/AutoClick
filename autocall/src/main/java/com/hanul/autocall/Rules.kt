@@ -103,8 +103,8 @@ class Config(
                 o.optLong("refreshMs", 3000).coerceAtLeast(500),
                 o.optBoolean("jitter", true),
                 o.optBoolean("popupSkip", false),
-                o.optBoolean("practice", true),
-                o.optString("preferred", ""),
+                preferred = o.optString("preferred", ""),
+                practice = o.optBoolean("practice", true),
             )
             val arr = o.optJSONArray("rules") ?: JSONArray()
             for (i in 0 until arr.length()) c.rules += Rule.fromJson(arr.getJSONObject(i))
