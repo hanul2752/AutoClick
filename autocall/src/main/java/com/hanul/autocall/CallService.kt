@@ -81,6 +81,13 @@ class CallService : AccessibilityService() {
         changed()
     }
 
+    /** 메뉴 크기·투명도를 바꿨을 때: 떠 있으면 다시 그린다. */
+    fun reloadController() {
+        val c = controller ?: return
+        c.dismiss()
+        controller = Controller(this).also { it.show(); if (running) it.setRunning(true) }
+    }
+
     fun closeController() {
         engine?.stop()
         closePanels()

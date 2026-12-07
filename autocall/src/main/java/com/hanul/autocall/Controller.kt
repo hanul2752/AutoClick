@@ -24,6 +24,9 @@ class Controller(private val service: CallService) {
     private val wm = service.getSystemService(WindowManager::class.java)
     private val prefs = Prefs.of(service)
     private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+    /** 메뉴 크기 배율 (설정의 떠 있는 메뉴 크기). */
+    private val sc = prefs.controllerScale / 100f
+    private fun sdp(v: Int) = ctx.dp(v * sc)
     private var collapsed = prefs.controllerCollapsed
     private var running = false
 
@@ -60,8 +63,9 @@ class Controller(private val service: CallService) {
         build()
         val screen = Screen.size(service)
         val pos = prefs.controllerPos(key())
-        params.x = pos?.x ?: (screen.x - ctx.dp(80))
+        params.x = pos?.x ?: (screen.x - sdp(80))
         params.y = pos?.y ?: (screen.y / 3)
+        root.alpha = Prefs.alphaFor(prefs.controllerTransparency)
         runCatching { wm.addView(root, params) }.onSuccess { shown = true }
         ConfigStore.addListener(onConfig)
         apply()
@@ -86,42 +90,42 @@ class Controller(private val service: CallService) {
         if (!shown) return
         play.setImageResource(if (value) R.drawable.ic_stop else R.drawable.ic_play)
         play.contentDescription = if (value) "정지" else "시작"
-        ring.setStroke(ctx.dp(3), if (value) Palette.ACCENT else 0)
+        ring.setStroke(sdp(3), if (value) Palette.ACCENT else 0)
         val only = value && service.refreshOnly
-        refreshOnly.background = pressable(roundRect(if (only) Palette.ACCENT else 0x22FFFFFF, ctx.dp(16).toFloat()), onDark = true)
+        refreshOnly.background = pressable(roundRect(if (only) Palette.ACCENT else 0x22FFFFFF, sdp(16).toFloat()), onDark = true)
         refreshOnly.setTextColor(if (only) Palette.CARD else Palette.ON_DARK)
         if (value && !collapsed) setCollapsed(true)
         if (!value) {
             bubbleText.text = "콜"
-            bubbleText.textSize = 18f
+            bubbleText.textSize = 18f * sc
             count.visibility = View.GONE
         }
     }
 
     private fun build() {
         val dark = Palette.DARK
-        pill.background = roundRect(dark, ctx.dp(28).toFloat())
-        pill.setPadding(ctx.dp(6), ctx.dp(8), ctx.dp(6), ctx.dp(8))
-        pill.elevation = ctx.dp(10).toFloat()
+        pill.background = roundRect(dark, sdp(28).toFloat())
+        pill.setPadding(sdp(6), sdp(8), sdp(6), sdp(8))
+        pill.elevation = sdp(10).toFloat()
         pill.gravity = Gravity.CENTER_HORIZONTAL
         play = ImageView(ctx).apply {
             setImageResource(R.drawable.ic_play)
             imageTintList = android.content.res.ColorStateList.valueOf(Palette.CARD)
             background = pressable(oval(Palette.ACCENT), onDark = true)
-            val pad = ctx.dp(14)
+            val pad = sdp(14)
             setPadding(pad, pad, pad, pad)
             contentDescription = "시작"
             setOnClickListener { service.toggleRun() }
         }
-        pill.addView(play, lp(ctx.dp(52), ctx.dp(52)))
-        count = ctx.label("", 11f, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
-        pill.addView(count, lp(ctx.dp(52), WRAP).apply { topMargin = ctx.dp(4) })
+        pill.addView(play, lp(sdp(52), sdp(52)))
+        count = ctx.label("", 11f * sc, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
+        pill.addView(count, lp(sdp(52), WRAP).apply { topMargin = sdp(4) })
         // 내 위치: 누를 때마다 다음 대표지역으로 (마지막 다음은 대표지역 외).
-        where = textButton("") { nextSpot() }.apply { textSize = 12f }
+        where = textButton("") { nextSpot() }.apply { textSize = 12f * sc }
         showWhere()
         pill.addView(where)
         // 새로고침만: 콜 판단 없이 새로고침 버튼만 2초마다 누른다.
-        refreshOnly = textButton("새로고침만") { service.toggleRefreshOnly() }.apply { textSize = 10f }
+        refreshOnly = textButton("새로고침만") { service.toggleRefreshOnly() }.apply { textSize = 10f * sc }
         pill.addView(refreshOnly)
         pill.addView(textButton("판정") { service.toggleJudgePanel() })
         pill.addView(textButton("글자") { service.toggleTextPanel() })
@@ -130,16 +134,16 @@ class Controller(private val service: CallService) {
         pill.addView(iconButton(R.drawable.ic_close, "닫기") { service.closeController() })
 
         bubble.background = oval(dark)
-        bubble.elevation = ctx.dp(10).toFloat()
-        ring = oval(0, ctx.dp(3), 0)
+        bubble.elevation = sdp(10).toFloat()
+        ring = oval(0, sdp(3), 0)
         bubble.addView(View(ctx).apply { background = ring }, FrameLayout.LayoutParams(MATCH, MATCH))
-        bubbleText = ctx.label("콜", 18f, Palette.ON_DARK, HEAVY).apply { gravity = Gravity.CENTER }
+        bubbleText = ctx.label("콜", 18f * sc, Palette.ON_DARK, HEAVY).apply { gravity = Gravity.CENTER }
         bubble.addView(bubbleText, FrameLayout.LayoutParams(MATCH, MATCH))
         bubble.contentDescription = "메뉴 펼치기"
         bubble.setOnClickListener { setCollapsed(false) }
 
         root.addView(pill, FrameLayout.LayoutParams(WRAP, WRAP))
-        root.addView(bubble, FrameLayout.LayoutParams(ctx.dp(54), ctx.dp(54)))
+        root.addView(bubble, FrameLayout.LayoutParams(sdp(54), sdp(54)))
     }
 
     /** 새로고침을 누를 때마다: 횟수를 보이고 살짝 튀게 해서 돌고 있는 걸 알게 한다. 버튼을 못 찾으면 그렇게 표시. */
@@ -147,7 +151,7 @@ class Controller(private val service: CallService) {
         if (!shown) return
         val t = if (found) "↻$n" else "↻못찾음"
         bubbleText.text = t
-        bubbleText.textSize = if (t.length > 4) 11f else 14f
+        bubbleText.textSize = (if (t.length > 4) 11f else 14f) * sc
         bubbleText.setTextColor(if (found) Palette.ON_DARK else 0xFFFF6B6B.toInt())
         count.text = t
         count.setTextColor(if (found) Palette.ON_DARK else 0xFFFF6B6B.toInt())
@@ -210,22 +214,22 @@ class Controller(private val service: CallService) {
         android.widget.Toast.makeText(service, "내 위치: ${c.hereLabel()}", android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    private fun textButton(text: String, onClick: () -> Unit) = ctx.label(text, 13f, Palette.ON_DARK, BOLD).apply {
+    private fun textButton(text: String, onClick: () -> Unit) = ctx.label(text, 13f * sc, Palette.ON_DARK, BOLD).apply {
         gravity = Gravity.CENTER
-        background = pressable(roundRect(0x22FFFFFF, ctx.dp(16).toFloat()), onDark = true)
+        background = pressable(roundRect(0x22FFFFFF, sdp(16).toFloat()), onDark = true)
         setOnClickListener { onClick() }
-        layoutParams = lp(ctx.dp(52), ctx.dp(40)).apply { topMargin = ctx.dp(6) }
+        layoutParams = lp(sdp(52), sdp(40)).apply { topMargin = sdp(6) }
     }
 
     private fun iconButton(res: Int, desc: String, onClick: () -> Unit) = ImageView(ctx).apply {
         setImageResource(res)
         imageTintList = android.content.res.ColorStateList.valueOf(Palette.ON_DARK)
-        val pad = ctx.dp(12)
+        val pad = sdp(12)
         setPadding(pad, pad, pad, pad)
         background = pressable(oval(0), onDark = true)
         contentDescription = desc
         setOnClickListener { onClick() }
-        layoutParams = lp(ctx.dp(48), ctx.dp(48)).apply { topMargin = ctx.dp(2) }
+        layoutParams = lp(sdp(48), sdp(48)).apply { topMargin = sdp(2) }
     }
 
     private fun setCollapsed(value: Boolean) {

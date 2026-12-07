@@ -57,7 +57,37 @@ class Prefs private constructor(private val p: SharedPreferences) {
         get() = p.getBoolean("ctrl_collapsed", false)
         set(v) = p.edit().putBoolean("ctrl_collapsed", v).apply()
 
+    /** 누르는 자리 동그라미 지름(dp). */
+    var markerDp: Int
+        get() = p.getInt("marker_dp", 56).coerceIn(MARKER_MIN, MARKER_MAX)
+        set(v) = p.edit().putInt("marker_dp", v).apply()
+
+    /** 동그라미 투명도 (0~100, 클수록 투명). */
+    var markerTransparency: Int
+        get() = p.getInt("marker_transp", 10).coerceIn(0, 100)
+        set(v) = p.edit().putInt("marker_transp", v).apply()
+
+    /** 떠 있는 메뉴 크기(%). */
+    var controllerScale: Int
+        get() = p.getInt("ctrl_scale", 100).coerceIn(SCALE_MIN, SCALE_MAX)
+        set(v) = p.edit().putInt("ctrl_scale", v).apply()
+
+    /** 떠 있는 메뉴 투명도 (0~100, 클수록 투명). */
+    var controllerTransparency: Int
+        get() = p.getInt("ctrl_transp", 0).coerceIn(0, 100)
+        set(v) = p.edit().putInt("ctrl_transp", v).apply()
+
     companion object {
+        const val MARKER_MIN = 28
+        const val MARKER_MAX = 80
+        const val SCALE_MIN = 60
+        const val SCALE_MAX = 140
+        /** 투명도 100%여도 이만큼은 보인다. */
+        private const val MIN_ALPHA = 0.15f
+
+        /** 투명도(0~100) → 불투명도. */
+        fun alphaFor(transparency: Int): Float = 1f - transparency.coerceIn(0, 100) / 100f * (1f - MIN_ALPHA)
+
         fun of(context: Context) =
             Prefs(context.applicationContext.getSharedPreferences("prefs", Context.MODE_PRIVATE))
     }
@@ -324,3 +354,29 @@ class TimeField(
     }
 }
 
+
+/** 값 표시가 붙은 슬라이더. */
+fun Context.slider(min: Int, max: Int, value: Int, format: (Int) -> String, onChange: (Int) -> Unit): LinearLayout {
+    val valueText = label(format(value), 14f, Palette.TEXT, BOLD)
+    val bar = android.widget.SeekBar(this).apply {
+        this.max = max - min
+        progress = value - min
+        progressTintList = ColorStateList.valueOf(Palette.ACCENT)
+        thumbTintList = ColorStateList.valueOf(Palette.ACCENT)
+        progressBackgroundTintList = ColorStateList.valueOf(Palette.LINE)
+        setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                valueText.text = format(p + min)
+                if (fromUser) onChange(p + min)
+            }
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+        })
+    }
+    return hbox(8).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(bar, lp(0, dp(44), 1f))
+        addView(valueText, lp(dp(56), WRAP))
+        valueText.gravity = Gravity.END
+    }
+}

@@ -98,6 +98,7 @@ class MainActivity : Activity() {
                 content.addView(logCard())
                 content.addView(spotCard())
                 content.addView(commonCard())
+                content.addView(lookCard())
                 content.addView(aboutCard())
             }
             1 -> {
@@ -640,6 +641,36 @@ class MainActivity : Activity() {
                     .showTinted()
             }
         }
+    }
+
+    /** 떠 있는 메뉴·누르는 자리 동그라미의 크기와 투명도 (오토클릭과 같은 방식). 바꾸면 바로 적용. */
+    private fun lookCard() = card().apply {
+        val p = Prefs.of(context)
+        addView(label("메뉴·동그라미 보기", 17f, Palette.TEXT, HEAVY))
+        val sample = android.view.View(context)
+        fun paint() {
+            val m = dp(p.markerDp)
+            val dot = (m * 0.22f).toInt().coerceAtLeast(dp(6))
+            val inset = (m - dot) / 2
+            sample.background = android.graphics.drawable.LayerDrawable(arrayOf(oval(Palette.ACCENT, dp(3), Palette.CARD), oval(Palette.CARD))).apply {
+                setLayerInset(1, inset, inset, inset, inset)
+            }
+            sample.alpha = Prefs.alphaFor(p.markerTransparency)
+            sample.layoutParams = LinearLayout.LayoutParams(m, m).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8) }
+        }
+        paint()
+        addView(sample)
+        val reload = Runnable { CallService.instance?.reloadController() }
+        fun later() { removeCallbacks(reload); postDelayed(reload, 400) }
+        addView(fieldLabel("누르는 자리 동그라미 크기"))
+        addView(slider(Prefs.MARKER_MIN, Prefs.MARKER_MAX, p.markerDp, { "${it}dp" }) { p.markerDp = it; paint(); sample.requestLayout() }, lp(MATCH, WRAP))
+        addView(fieldLabel("동그라미 투명도"))
+        addView(slider(0, 100, p.markerTransparency, { "$it%" }) { p.markerTransparency = it; paint() }, lp(MATCH, WRAP))
+        addView(fieldLabel("떠 있는 메뉴 크기"))
+        addView(slider(Prefs.SCALE_MIN, Prefs.SCALE_MAX, p.controllerScale, { "$it%" }) { p.controllerScale = it; later() }, lp(MATCH, WRAP))
+        addView(fieldLabel("떠 있는 메뉴 투명도"))
+        addView(slider(0, 100, p.controllerTransparency, { "$it%" }) { p.controllerTransparency = it; later() }, lp(MATCH, WRAP))
+        addView(label("100%로 해도 흐릿하게 보이도록 남겨 둬요. 메뉴가 떠 있으면 바로 바뀌어요.", 12f, Palette.TEXT2).apply { setPadding(0, dp(4), 0, 0) })
     }
 
     private fun aboutCard() = card().apply {
