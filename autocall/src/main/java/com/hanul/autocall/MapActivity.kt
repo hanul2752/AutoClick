@@ -21,8 +21,13 @@ class MapActivity : Activity() {
             addJavascriptInterface(Bridge(), "Android")
             loadUrl("file:///android_asset/map.html")
         }
-        setContentView(web)
-        applyInsets(web, top = true, bottom = true)
+        // 상태바·아래 버튼 줄에 가리지 않게 감싸서 여백을 준다 (WebView 자체 여백은 내용에 안 먹음).
+        val box = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(0xFF1B2A4A.toInt())
+            addView(web, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+        setContentView(box)
+        applyInsets(box, top = true, bottom = true)
     }
 
     inner class Bridge {
@@ -32,6 +37,9 @@ class MapActivity : Activity() {
         @JavascriptInterface
         fun save(json: String) {
             runOnUiThread {
+                // 대표지역이 하나도 없는 글로 기존 대표지역을 지우지 않는다.
+                val n = runCatching { org.json.JSONObject(json).getJSONArray("reps").length() }.getOrDefault(0)
+                if (n == 0 && ConfigStore.get(this@MapActivity).spots.isNotEmpty()) return@runOnUiThread
                 runCatching {
                     Spots.load(ConfigStore.get(this@MapActivity), json)
                     ConfigStore.save(this@MapActivity)

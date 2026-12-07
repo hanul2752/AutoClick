@@ -129,7 +129,7 @@ class Config(
         val arr = JSONArray()
         rules.forEach { arr.put(it.toJson()) }
         return JSONObject()
-            .put("v", 6)
+            .put("v", 7)
             .put("maxStartKm", maxStartKm).put("openOnly", openOnly).put("never", never)
             .put("refreshText", refreshText).put("refreshMs", refreshMs).put("jitter", jitter)
             .put("popupSkip", popupSkip).put("practice", practice).put("preferred", preferred).put("order", order)
@@ -188,6 +188,8 @@ class Config(
             if (v < 5) c.stepMinutes = 1.5
             // 6: 새로고침 간격 2초
             if (v < 6) c.refreshMs = 2000
+            // 7: 대표지역이 비어 있으면 저장해 둔 금액표(기본값)를 다시 넣는다.
+            if (v < 7 && c.spots.isEmpty()) c.spots += Spots.defaults()
             else for (i in 0 until sp.length()) c.spots += Spot.fromJson(sp.getJSONObject(i))
             c.here = o.optString("here", "")
             o.optJSONArray("tiers")?.let { t -> for (i in 0 until t.length()) t.optInt(i, 0).takeIf { it > 0 }?.let { c.tiers += it } }

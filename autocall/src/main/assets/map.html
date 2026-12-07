@@ -106,7 +106,10 @@ const APP=!!window.Android;
 const tok=id=>{const w=id.replace(/\([^)]*\)/g,'').trim().split(/\s+/).filter(Boolean);if(w.length>=2&&w[w.length-1]===w[w.length-2])w.pop();if(w[0]==='청주시'&&w.length>1)w.shift();return w.join(' ')};
 let S;
 if(APP){try{const a=JSON.parse(Android.load());const P={};for(const r of a.reps){const q=a.prices[r.name]||{},o={};for(const f of MAP.f){const v=q[tok(f.id)];if(v)o[f.id]=v}if(Object.keys(o).length)P[r.name]=o}
- S={tiers:a.tiers&&a.tiers.length?a.tiers:[...DEF.tiers],reps:a.reps,prices:P,fare:a.fare}}catch(e){S={reps:[],prices:{},tiers:[...DEF.tiers]}}}
+ S={tiers:a.tiers&&a.tiers.length?a.tiers:[...DEF.tiers],reps:a.reps,prices:P,fare:a.fare};
+ // 앱에 대표지역이 없으면 저장해 둔 금액표(DEF)로 시작
+ if(!S.reps.length){S.reps=JSON.parse(JSON.stringify(DEF.reps));S.prices=JSON.parse(JSON.stringify(DEF.prices))}
+ window.loadOk=true}catch(e){window.loadErr=String(e&&e.message||e);S=JSON.parse(JSON.stringify(DEF))}}
 else try{S=JSON.parse(localStorage.getItem('barocall-map3'))}catch(e){}
 if(!S||!S.reps)S=JSON.parse(JSON.stringify(DEF));
 S.fare??=JSON.parse(JSON.stringify(DEF.fare));
@@ -134,7 +137,7 @@ const svg=document.getElementById('map'),g=document.getElementById('g'),tip=docu
 const short=id=>id.replace(/^청주시 (상당구|서원구|흥덕구|청원구) /,'');
 g.innerHTML=MAP.f.map(f=>`<path class="p" data-id="${esc(f.id)}" d="${f.d}"></path>`).join('')+MAP.o.map(o=>`<path class="ol" d="${o.d}"></path>`).join('')+'<g id="labels"></g>';
 const labels=document.getElementById('labels');
-let last='';function save(){const t=JSON.stringify({v:1,...S});if(APP){if(t!==last){last=t;Android.save(t)}return}try{localStorage.setItem('barocall-map3',t)}catch(e){}document.getElementById('out').value=t}
+let last='';function save(){const t=JSON.stringify({v:1,...S});if(APP){if(window.loadOk&&S.reps.length&&t!==last){last=t;Android.save(t)}return}try{localStorage.setItem('barocall-map3',t)}catch(e){}document.getElementById('out').value=t}
 function draw(){
  document.getElementById('reps').innerHTML=S.reps.map(r=>`<button class="rep${r.name===rep?' on':''}" data-r="${esc(r.name)}">${esc(r.name)}</button>`).join('')+`<button class="rep out${rep===OUT?' on':''}" data-r="${OUT}">${OUT}</button>`;
  S.fare.maxKm??=3; for(const [id,k] of F){const i=document.getElementById(id);if(document.activeElement!==i)i.value=S.fare[k]}fareEx();
@@ -221,7 +224,7 @@ document.getElementById('reset').onclick=()=>ask("처음으로 되돌리려면 '
 // 분은 소수 가능 (1.5 = 1분 30초), 금액은 정수.
 for(const [id,k] of F)document.getElementById(id).addEventListener('input',e=>{const dec=k==='baseMin'||k==='stepMin'||k==='maxKm';const v=e.target.value.replace(dec?/[^\d.]/g:/\D/g,'');const n=dec?parseFloat(v):parseInt(v,10);S.fare[k]=isNaN(n)?0:n;fareEx();save()});
 if(APP){document.documentElement.classList.add('app');document.querySelector('.tools .hint').textContent='끌어서 이동 · 두 손가락으로 확대';
- document.getElementById('appCard').style.display='none';const mm=document.getElementById('msg');mm.style.color='#F2C94C';mm.style.margin='6px 0 0';document.querySelector('header').appendChild(mm);document.getElementById('reset').onclick=null}
+ document.getElementById('appCard').style.display='none';const mm=document.getElementById('msg');mm.style.color='#F2C94C';mm.style.margin='6px 0 0';document.querySelector('header').appendChild(mm);if(window.loadErr)mm.textContent='앱 설정을 읽지 못해 저장해 둔 금액표를 보여 줘요. 고쳐도 앱에 저장되지 않아요. ('+window.loadErr+')';document.getElementById('reset').onclick=null}
 setVB();draw();requestAnimationFrame(()=>fit(isCity));
 }
 </script></body></html>
