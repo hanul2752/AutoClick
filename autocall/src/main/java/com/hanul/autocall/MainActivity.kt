@@ -720,7 +720,7 @@ class MainActivity : Activity() {
                 c.openOnly = openOnly.text.toString().trim()
                 c.never = never.text.toString().trim()
                 c.refreshText = refresh.text.toString().trim()
-                c.refreshMs = interval.valueMs(3000, 500, 600_000)
+                c.refreshMs = interval.valueMs(2000, 500, 600_000)
                 c.jitter = jitter
                 c.preferred = preferred.text.toString().trim()
                 c.order = order.joinToString(",")

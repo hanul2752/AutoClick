@@ -110,7 +110,7 @@ class Controller(private val service: CallService) {
         where = textButton("") { nextSpot() }.apply { textSize = 12f }
         showWhere()
         pill.addView(where)
-        // 새로고침만: 콜 판단 없이 새로고침 버튼만 0.7초마다 누른다.
+        // 새로고침만: 콜 판단 없이 새로고침 버튼만 2초마다 누른다.
         refreshOnly = textButton("새로고침만") { service.toggleRefreshOnly() }.apply { textSize = 10f }
         pill.addView(refreshOnly)
         pill.addView(textButton("판정") { service.toggleJudgePanel() })

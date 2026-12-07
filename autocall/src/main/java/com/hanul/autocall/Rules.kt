@@ -68,7 +68,7 @@ class Config(
     var never: String = "",
     /** 맞는 콜이 없을 때 누를 버튼 글자와 간격. */
     var refreshText: String = "새로고침",
-    var refreshMs: Long = 3000,
+    var refreshMs: Long = 2000,
     /** 새로고침 간격을 ±0.2초 흔든다. */
     var jitter: Boolean = true,
     /** (안 씀) 예전 팝업 설정. 이제 팝업은 늘 확인을 눌러 상세에서 판정한다. */
@@ -129,7 +129,7 @@ class Config(
         val arr = JSONArray()
         rules.forEach { arr.put(it.toJson()) }
         return JSONObject()
-            .put("v", 5)
+            .put("v", 6)
             .put("maxStartKm", maxStartKm).put("openOnly", openOnly).put("never", never)
             .put("refreshText", refreshText).put("refreshMs", refreshMs).put("jitter", jitter)
             .put("popupSkip", popupSkip).put("practice", practice).put("preferred", preferred).put("order", order)
@@ -152,7 +152,7 @@ class Config(
                 o.optString("openOnly", "제휴, 경유").let { if (it == "제휴, 경유, 주소확인필요") "제휴, 경유" else it },
                 o.optString("never", ""),
                 o.optString("refreshText", "새로고침"),
-                o.optLong("refreshMs", 3000).coerceAtLeast(500),
+                o.optLong("refreshMs", 2000).coerceAtLeast(500),
                 o.optBoolean("jitter", true),
                 o.optBoolean("popupSkip", false),
                 preferred = o.optString("preferred", ""),
@@ -186,6 +186,8 @@ class Config(
             if (v < 5 || sp == null) c.spots += Spots.defaults()
             // 금액 지도에서 정한 운행 시간 요금: 1.5분마다 오름.
             if (v < 5) c.stepMinutes = 1.5
+            // 6: 새로고침 간격 2초
+            if (v < 6) c.refreshMs = 2000
             else for (i in 0 until sp.length()) c.spots += Spot.fromJson(sp.getJSONObject(i))
             c.here = o.optString("here", "")
             o.optJSONArray("tiers")?.let { t -> for (i in 0 until t.length()) t.optInt(i, 0).takeIf { it > 0 }?.let { c.tiers += it } }

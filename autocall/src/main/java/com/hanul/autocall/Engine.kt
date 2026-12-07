@@ -247,7 +247,7 @@ class Engine(
 
     companion object {
         private const val SCAN_MS = 250L
-        const val REFRESH_ONLY_MS = 700L
+        const val REFRESH_ONLY_MS = 2000L
         private const val WAIT_DETAIL_MS = 3000L
         private const val REJECT_MS = 90_000L
         private const val OPENED_MS = 20_000L

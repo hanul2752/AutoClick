@@ -93,7 +93,7 @@ class CallService : AccessibilityService() {
     /** 지금 새로고침만 누르는 중인지. */
     val refreshOnly get() = engine?.refreshOnly == true
 
-    /** 새로고침만: 콜 찾기를 멈추고 새로고침 버튼만 0.7초마다 누른다. 다시 누르면 멈춘다. */
+    /** 새로고침만: 콜 찾기를 멈추고 새로고침 버튼만 2초마다 누른다. 다시 누르면 멈춘다. */
     fun toggleRefreshOnly() {
         val was = refreshOnly
         if (running) engine?.stop()
@@ -103,7 +103,7 @@ class CallService : AccessibilityService() {
             return
         }
         startRun(refreshOnly = true)
-        Toast.makeText(this, "새로고침만 누르는 중 (0.7초마다)", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "새로고침만 누르는 중 (2초마다)", Toast.LENGTH_SHORT).show()
     }
 
     fun startRun(refreshOnly: Boolean = false) {
