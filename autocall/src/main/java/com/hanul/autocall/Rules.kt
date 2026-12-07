@@ -78,6 +78,8 @@ class Config(
     var jitter: Boolean = true,
     /** 팝업 콜이 공통 조건에서 확실히 아니면: true = '넘기기', false = 그대로 둠. */
     var popupSkip: Boolean = false,
+    /** 연습 모드: 잡을 콜이어도 '수락'은 누르지 않고 멈춘다 (기록만). */
+    var practice: Boolean = true,
     val rules: MutableList<Rule> = mutableListOf(),
 ) {
     fun toJson(): JSONObject {
@@ -86,7 +88,7 @@ class Config(
         return JSONObject()
             .put("maxStartKm", maxStartKm).put("openOnly", openOnly).put("never", never)
             .put("refreshText", refreshText).put("refreshMs", refreshMs).put("jitter", jitter)
-            .put("popupSkip", popupSkip).put("rules", arr)
+            .put("popupSkip", popupSkip).put("practice", practice).put("rules", arr)
     }
 
     companion object {
@@ -99,6 +101,7 @@ class Config(
                 o.optLong("refreshMs", 3000).coerceAtLeast(500),
                 o.optBoolean("jitter", true),
                 o.optBoolean("popupSkip", false),
+                o.optBoolean("practice", true),
             )
             val arr = o.optJSONArray("rules") ?: JSONArray()
             for (i in 0 until arr.length()) c.rules += Rule.fromJson(arr.getJSONObject(i))

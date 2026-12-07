@@ -35,6 +35,13 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
         return nodes.filter { it.clickable && it.all.length <= 20 && Text.norm(it.all).contains(w) }.minByOrNull { it.all.length }
     }
 
+    /** 기록용: 노드마다 한 줄 '글자 @왼,위,오른,아래' (누를 수 있으면 [누름], 묶음이면 ⟨묶음⟩ 안 글자). */
+    fun dump(): String = nodes.joinToString("\n") { n ->
+        val b = n.bounds
+        val text = if (n.text.isNotEmpty()) n.text else "⟨묶음⟩ " + n.all
+        (if (n.clickable) "[누름] " else "") + text.replace('\n', ' ') + " @${b.left},${b.top},${b.right},${b.bottom}"
+    }
+
     companion object {
         /** 오토콜 자신·키보드·상태바를 뺀 창들을 읽는다. [onlyPackage]가 있으면 그 앱 창만. */
         fun read(service: AccessibilityService, onlyPackage: String? = null): Snapshot {

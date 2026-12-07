@@ -37,6 +37,12 @@
                 android:resource="@xml/accessibility_config" />
         </service>
 
+        <provider
+            android:name=".LogProvider"
+            android:authorities="com.hanul.autocall.log"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <receiver
             android:name=".InstallReceiver"
             android:exported="false" />

@@ -34,6 +34,8 @@ class Engine(
     private val rejected = HashMap<String, Long>()
     /** 팝업에서 이미 판정한 콜(같은 팝업을 계속 기록하지 않게). */
     private var lastPopupKey = ""
+    /** 목록에서 이미 기록한 콜. */
+    private val seen = HashSet<String>()
 
     private val tick = Runnable { loop() }
 
@@ -45,6 +47,7 @@ class Engine(
         waitUntil = 0L
         rejected.clear()
         lastPopupKey = ""
+        seen.clear()
         loop()
     }
 
@@ -80,16 +83,20 @@ class Engine(
             val j = Judge.judge(ctx, call, cfg, final = true)
             when (j.verdict) {
                 Verdict.GRAB -> {
-                    click(accept)
-                    record(j, call)
+                    if (cfg.practice) {
+                        record(Judgement(Verdict.GRAB, j.reason + " (연습 모드: 수락 안 누름)"), call, s, "상세")
+                    } else {
+                        click(accept)
+                        record(j, call, s, "상세")
+                    }
                     stop()
                 }
                 Verdict.OPEN, Verdict.MAYBE -> {
-                    record(Judgement(Verdict.OPEN, j.reason), call)
+                    record(Judgement(Verdict.OPEN, j.reason), call, s, "상세")
                     stop()
                 }
                 Verdict.SKIP -> {
-                    record(j, call)
+                    record(j, call, s, "상세")
                     rejected[call.key] = now
                     if (close != null) click(close) else runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
                     waitUntil = 0L
@@ -108,7 +115,7 @@ class Engine(
             if (j.verdict == Verdict.SKIP) {
                 if (call.key != lastPopupKey) {
                     lastPopupKey = call.key
-                    record(j, call)
+                    record(j, call, s, "팝업")
                 }
                 if (cfg.popupSkip) {
                     click(pass)
@@ -117,6 +124,7 @@ class Engine(
                     later(SCAN_MS)
                 }
             } else {
+                if (call.key != lastPopupKey) record(j, call, s, "팝업 → 확인 누름", notify = false)
                 lastPopupKey = call.key
                 click(ok)
                 waitUntil = now + WAIT_DETAIL_MS
@@ -133,10 +141,16 @@ class Engine(
         val refreshWords = Text.words(cfg.refreshText)
         val app = s.only(target)
         val calls = CallReader.list(app, refreshWords)
-        val pick = calls.firstOrNull { c ->
-            c.row != null && c.key !in rejected && Judge.judge(ctx, c, cfg, final = false).verdict != Verdict.SKIP
+        var pick: Call? = null
+        var pickJ: Judgement? = null
+        for (c in calls) {
+            val j = Judge.judge(ctx, c, cfg, final = false)
+            // 목록에서 처음 본 콜은 한 번씩 기록한다 (안 잡은 이유 확인용).
+            if (j.verdict == Verdict.SKIP && seen.add(c.key)) record(j, c, s, "목록", notify = false)
+            if (pick == null && c.row != null && c.key !in rejected && j.verdict != Verdict.SKIP) { pick = c; pickJ = j }
         }
         if (pick != null) {
+            record(pickJ!!, pick, s, "목록 → 누름", notify = false)
             click(pick.row!!)
             waitUntil = now + WAIT_DETAIL_MS
             later(300)
@@ -149,9 +163,9 @@ class Engine(
         later(SCAN_MS)
     }
 
-    private fun record(j: Judgement, call: Call) {
-        CallLog.add(ctx, j.verdict.label, j.reason, call.describe())
-        onEvent(j.verdict, "${j.verdict.label}: ${j.reason}")
+    private fun record(j: Judgement, call: Call, s: Snapshot, where: String, notify: Boolean = true) {
+        CallLog.add(ctx, j.verdict.label, j.reason, call.describe(), where, s.dump())
+        if (notify) onEvent(j.verdict, "${j.verdict.label}: ${j.reason}")
     }
 
     private fun click(n: Node) {

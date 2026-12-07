@@ -184,7 +184,7 @@ class MainActivity : Activity() {
         val svc = CallService.instance
         val state = when {
             svc == null -> "접근성 서비스가 꺼져 있어요"
-            svc.running -> "콜 찾는 중"
+            svc.running -> if (cfg.practice) "연습 모드로 콜 찾는 중" else "콜 찾는 중"
             svc.showing -> "메뉴가 떠 있어요"
             else -> "대기 중"
         }
@@ -208,6 +208,14 @@ class MainActivity : Activity() {
             setPadding(0, dp(12), 0, dp(2))
         })
         addView(label("콜 대기 화면에서 메뉴의 ▶를 누르세요", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
+        addView(label(
+            if (cfg.practice) "연습 모드 · 수락은 누르지 않아요" else "실전 · 맞는 콜은 수락까지 눌러요",
+            13f, if (cfg.practice) 0xFF2F6FED.toInt() else Palette.ACCENT, HEAVY,
+        ).apply {
+            gravity = Gravity.CENTER
+            background = roundRect(if (cfg.practice) 0xFFE0E9FC.toInt() else Palette.ACCENT_SOFT, dp(14).toFloat())
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }, lp(WRAP, WRAP).apply { topMargin = dp(10) })
     }
 
     private fun toggleMenu() {
@@ -283,6 +291,7 @@ class MainActivity : Activity() {
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초" + if (c.jitter) " ±0.2" else ""),
             "안 맞는 팝업" to (if (c.popupSkip) "넘기기" else "그대로 둠"),
             "켜진 규칙" to "${c.rules.count { it.enabled }}개",
+            "연습 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
         )
         rows.forEachIndexed { i, (k, v) ->
             if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
@@ -348,11 +357,22 @@ class MainActivity : Activity() {
         val log = CallLog.all(context)
         addView(hbox().apply {
             addView(label("기록", 28f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
-            if (log.isNotEmpty()) addView(label("지우기", 14f, Palette.ACCENT, BOLD).apply {
+            if (log.isNotEmpty()) addView(label("지우기", 14f, Palette.TEXT2, BOLD).apply {
+                minHeight = dp(44)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), 0, dp(8), 0)
                 isClickable = true
-                setOnClickListener { CallLog.clear(context) }
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("기록을 모두 지울까요?")
+                        .setPositiveButton("지우기") { _, _ -> CallLog.clear(context) }
+                        .setNegativeButton("취소", null)
+                        .showTinted()
+                }
             })
         }, lp(MATCH, WRAP))
+        if (log.isNotEmpty()) addView(pillButton("기록 보내기", Palette.ACCENT, Palette.CARD, heightDp = 44) { shareLog() }
+            .apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) })
         if (log.isEmpty()) {
             addView(label("아직 없어요.", 13f, Palette.TEXT2).apply { setPadding(0, dp(6), 0, 0) })
             return@apply
@@ -369,10 +389,30 @@ class MainActivity : Activity() {
                     addView(label(CallLog.time(e.time), 12f, Palette.TEXT2), lp(0, WRAP, 1f))
                     addView(label(e.verdict, 13f, color, HEAVY))
                 }, lp(MATCH, WRAP))
+                if (e.where.isNotEmpty()) addView(label(e.where, 12f, Palette.TEXT2))
                 addView(label(e.call, 13f, Palette.TEXT))
                 addView(label(e.reason, 12f, color))
             }, lp(MATCH, WRAP))
         }
+    }
+
+    /** 기록(설정·판정·화면 글자)을 파일 하나로 만들어 카톡·메일 등으로 보낸다. */
+    private fun shareLog() {
+        val file = runCatching { CallLog.export(this) }.getOrNull()
+        if (file == null) {
+            Toast.makeText(this, "기록 파일을 만들지 못했어요", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val uri = LogProvider.uri(this)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "오토콜 기록")
+            clipData = android.content.ClipData.newRawUri("오토콜 기록", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivity(Intent.createChooser(send, "기록 보내기")) }
+            .onFailure { Toast.makeText(this, "보낼 앱이 없어요", Toast.LENGTH_SHORT).show() }
     }
 
     private fun aboutCard() = card().apply {
@@ -402,8 +442,11 @@ class MainActivity : Activity() {
         val interval = TimeField(this, c.refreshMs, listOf(TimeUnitChoice.SEC, TimeUnitChoice.MS))
         var jitter = c.jitter
         var popupSkip = c.popupSkip
+        var practice = c.practice
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
+            addView(switchRow("연습 모드 (수락은 누르지 않음)", practice) { practice = it }, lp(MATCH, WRAP))
+            addView(label("켜 두면 잡을 콜을 찾아 상세 화면까지 열고 멈춰요. 기록으로 판정이 맞는지 본 뒤 끄세요.", 12f, Palette.TEXT2))
             addView(fieldLabel("출발지까지 최대 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
             addView(fieldLabel("열기만 할 글자 (쉼표로 여러 개)"))
@@ -430,6 +473,7 @@ class MainActivity : Activity() {
                 c.refreshMs = interval.valueMs(3000, 500, 600_000)
                 c.jitter = jitter
                 c.popupSkip = popupSkip
+                c.practice = practice
                 save()
                 render()
             }
