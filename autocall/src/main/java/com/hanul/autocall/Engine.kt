@@ -173,7 +173,11 @@ class Engine(
             return
         }
         if (refreshWords.isNotEmpty() && now >= nextRefreshAt) {
-            refreshWords.firstNotNullOfOrNull { app.buttonContaining(it) }?.let { click(it) }
+            // 새로고침은 실제 손가락처럼 화면을 톡 누른다 (앱이 접근성 클릭을 무시할 수 있어서).
+            val btn = refreshWords.firstNotNullOfOrNull { w ->
+                app.buttonContaining(w) ?: app.nodes.filter { Text.norm(it.text).contains(Text.norm(w)) }.maxByOrNull { it.bounds.top }
+            }
+            if (btn != null) tap(btn, cfg.jitter)
             nextRefreshAt = now + refreshDelay()
         }
         later(SCAN_MS)
@@ -182,6 +186,21 @@ class Engine(
     private fun record(j: Judgement, call: Call, s: Snapshot, where: String, notify: Boolean = true) {
         CallLog.add(ctx, j.verdict.label, j.reason, call.describe(), where, s.dump())
         if (notify) onEvent(j.verdict, "${j.verdict.label}: ${j.reason}")
+    }
+
+    /** 손가락 터치처럼: 버튼 안쪽 가운데 부근 한 점을 잠깐 누른다. 흔들기가 켜져 있으면 위치·누르는 시간을 조금씩 바꾼다. */
+    private fun tap(n: Node, jitter: Boolean) {
+        val b = n.bounds
+        val dx = if (jitter) (Random.nextDouble(-0.25, 0.25) * (b.right - b.left)).toFloat() else 0f
+        val dy = if (jitter) (Random.nextDouble(-0.2, 0.2) * (b.bottom - b.top)).toFloat() else 0f
+        val path = Path().apply { moveTo(b.centerX() + dx, b.centerY() + dy) }
+        val ms = if (jitter) Random.nextLong(60, 121) else 80L
+        val sent = runCatching {
+            service.dispatchGesture(
+                GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms)).build(), null, handler,
+            )
+        }.getOrDefault(false)
+        if (!sent) runCatching { n.info?.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
     }
 
     private fun click(n: Node) {
