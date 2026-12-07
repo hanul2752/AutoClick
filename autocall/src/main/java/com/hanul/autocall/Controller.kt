@@ -130,8 +130,33 @@ class Controller(private val service: CallService) {
         where.contentDescription = "내 위치 ${c.hereLabel()}, 누르면 바꿈"
     }
 
+    /** 버튼을 연달아 누르기 전 위치. 다 고른 뒤(1.5초 뒤) 한 번만 지금 위치를 확인하고, 멀면 되돌릴지 묻는다. */
+    private var beforeCycle: String? = null
+    private val checkCycle = Runnable {
+        val c = ConfigStore.get(service)
+        val before = beforeCycle ?: return@Runnable
+        beforeCycle = null
+        val s = c.spot() ?: return@Runnable
+        if (s.name == before || s.lat == null || !Gps.allowed(service)) return@Runnable
+        Gps.once(service) { l ->
+            if (l == null || c.here != s.name) return@once
+            val m = Near.meters(s, l.latitude, l.longitude) ?: return@once
+            if (m < 1000) return@once
+            OverlayAsk.show(service, "대표 위치와 현재 위치가 달라요",
+                "지금 위치가 ${s.name} 기준 주소(${s.addr})에서 ${Near.km(m)} 떨어져 있어요.\n그래도 ${s.name}(으)로 설정할까요?",
+                "설정", "되돌리기", onYes = {}, onNo = {
+                    c.here = before
+                    ConfigStore.save(service)
+                    android.widget.Toast.makeText(service, "내 위치: ${c.hereLabel()}", android.widget.Toast.LENGTH_SHORT).show()
+                })
+        }
+    }
+
     private fun nextSpot() {
         val c = ConfigStore.get(service)
+        if (beforeCycle == null) beforeCycle = c.here
+        where.removeCallbacks(checkCycle)
+        where.postDelayed(checkCycle, 1500)
         val i = c.spots.indexOfFirst { it.name == c.here }
         c.here = when {
             c.spots.isEmpty() -> ""

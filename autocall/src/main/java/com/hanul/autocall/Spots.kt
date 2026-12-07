@@ -87,8 +87,13 @@ object Spots {
             val r = reps.getJSONObject(i)
             val s = Spot(r.getString("name"), r.optString("home", ""))
             prices.optJSONObject(s.name)?.let { p -> p.keys().forEach { k -> s.put(k, p.optInt(k, 0)) } }
-            // 지도에는 기준 주소가 없으므로 앱에 있던 것을 그대로 둔다.
-            c.spots.firstOrNull { it.name == s.name }?.let { old -> s.addr = old.addr; s.lat = old.lat; s.lon = old.lon }
+            if (r.has("lat") && r.has("lon")) {
+                // 백업 파일: 기준 주소도 들어 있음
+                s.addr = r.optString("addr", ""); s.lat = r.optDouble("lat"); s.lon = r.optDouble("lon")
+            } else {
+                // 금액 지도에는 기준 주소가 없으므로 앱에 있던 것을 그대로 둔다.
+                c.spots.firstOrNull { it.name == s.name }?.let { old -> s.addr = old.addr; s.lat = old.lat; s.lon = old.lon }
+            }
             out += s
         }
         c.spots.clear()
@@ -100,6 +105,7 @@ object Spots {
             c.stepMinutes = f.optDouble("stepMin", c.stepMinutes).takeIf { !it.isNaN() && it >= 0 } ?: c.stepMinutes
             c.stepPrice = f.optInt("stepPrice", c.stepPrice)
             c.cityDongPrice = f.optInt("cityCap", c.cityDongPrice)
+            if (f.has("maxKm")) c.maxStartKm = f.optDouble("maxKm", c.maxStartKm).takeIf { !it.isNaN() && it >= 0 } ?: c.maxStartKm
         }
         o.optJSONArray("tiers")?.let { t ->
             c.tiers.clear()
@@ -113,10 +119,17 @@ object Spots {
         c.spots.forEach { s -> prices.put(s.name, JSONObject().apply { s.prices.forEach { (k, v) -> put(k, v) } }) }
         return JSONObject()
             .put("tiers", JSONArray().apply { c.tiers.forEach { put(it) } })
-            .put("reps", JSONArray().apply { c.spots.forEach { put(JSONObject().put("name", it.name).put("home", it.home)) } })
+            .put("reps", JSONArray().apply {
+                c.spots.forEach { s ->
+                    put(JSONObject().put("name", s.name).put("home", s.home).apply {
+                        if (s.lat != null && s.lon != null) put("addr", s.addr).put("lat", s.lat).put("lon", s.lon)
+                    })
+                }
+            })
             .put("prices", prices)
             .put("fare", JSONObject().put("baseMin", c.baseMinutes).put("basePrice", c.basePrice)
-                .put("stepMin", c.stepMinutes).put("stepPrice", c.stepPrice).put("cityCap", c.cityDongPrice))
+                .put("stepMin", c.stepMinutes).put("stepPrice", c.stepPrice).put("cityCap", c.cityDongPrice).put("maxKm", c.maxStartKm))
+            .put("app", "barocall").put("v", 1)
             .toString()
     }
 

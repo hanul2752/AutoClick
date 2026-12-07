@@ -261,8 +261,9 @@ class MainActivity : Activity() {
     }
 
     private fun unitRow(field: View, unit: String) = hbox(10).apply {
+        gravity = Gravity.CENTER_VERTICAL
         addView(field, lp(0, WRAP, 1f))
-        addView(label(unit, 15f, Palette.TEXT2, MEDIUM))
+        addView(label(unit, 15f, Palette.TEXT2, MEDIUM), lp(0, WRAP, 1f))
     }
 
     private fun switchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) = Switch(this).apply {
@@ -570,6 +571,65 @@ class MainActivity : Activity() {
             }
             if (c.spots.isEmpty()) addView(label("아직 없어요. 지도에서 '+ 대표지역'으로 넣어요.", 13f, Palette.TEXT2))
         })
+        content.addView(card().apply {
+            addView(label("백업", 17f, Palette.TEXT, HEAVY))
+            addView(label("대표지역·기준 주소·칠한 금액·운행 시간 요금을 파일 하나로 저장해요. 폰을 바꾸거나 앱을 지웠을 때 불러오면 돼요.", 12f, Palette.TEXT2)
+                .apply { setLineSpacing(0f, 1.3f); setPadding(0, dp(4), 0, 0) })
+            addView(pickLink("백업 파일로 저장 ›") { backupSave() })
+            addView(pickLink("백업 파일 불러오기 ›") { backupOpen() })
+        })
+    }
+
+    private val REQ_BACKUP_SAVE = 21
+    private val REQ_BACKUP_OPEN = 22
+
+    private fun backupSave() {
+        val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.KOREA).format(java.util.Date())
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "바로콜_금액지도_$day.json")
+        }
+        runCatching { startActivityForResult(i, REQ_BACKUP_SAVE) }
+            .onFailure { Toast.makeText(this, "파일을 저장할 앱이 없어요", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun backupOpen() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        runCatching { startActivityForResult(i, REQ_BACKUP_OPEN) }
+            .onFailure { Toast.makeText(this, "파일을 고를 앱이 없어요", Toast.LENGTH_SHORT).show() }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return
+        when (requestCode) {
+            REQ_BACKUP_SAVE -> runCatching {
+                contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Spots.mapJson(cfg).toByteArray()) }
+            }.onSuccess { Toast.makeText(this, "백업 파일을 저장했어요", Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(this, "저장하지 못했어요", Toast.LENGTH_SHORT).show() }
+            REQ_BACKUP_OPEN -> {
+                val text = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+                val ok = text != null && runCatching { org.json.JSONObject(text).getJSONArray("reps") }.isSuccess
+                if (!ok) { Toast.makeText(this, "바로콜 백업 파일이 아니에요", Toast.LENGTH_LONG).show(); return }
+                AlertDialog.Builder(this)
+                    .setTitle("백업 불러오기")
+                    .setMessage("지금 있는 대표지역·기준 주소·금액·운행 시간 요금을 이 파일 내용으로 바꿀까요?")
+                    .setPositiveButton("불러오기") { _, _ ->
+                        runCatching { Spots.load(cfg, text!!) }
+                            .onSuccess { save(); render(); Toast.makeText(this, "불러왔어요: 대표지역 ${cfg.spots.size}곳", Toast.LENGTH_SHORT).show() }
+                            .onFailure { Toast.makeText(this, "불러오지 못했어요", Toast.LENGTH_SHORT).show() }
+                    }
+                    .setNegativeButton("취소", null)
+                    .showTinted()
+            }
+        }
     }
 
     private fun aboutCard() = card().apply {
@@ -626,15 +686,15 @@ class MainActivity : Activity() {
             addView(label("켜 두면 잡을 콜을 찾아 상세 화면까지 열고 멈춰요. 기록으로 판정이 맞는지 본 뒤 끄세요.", 12f, Palette.TEXT2))
             addView(fieldLabel("출발지까지 최대 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
+            addView(label("금액 지도에서 칠한 금액으로 잡는 콜에도 적용돼요. 0이면 제한 없음.", 12f, Palette.TEXT2))
             addView(fieldLabel("운행 시간별 최소 금액"))
             addView(unitRow(baseMin, "분 이내 운행은"), lp(MATCH, WRAP))
             addView(unitRow(basePrice, "원 이상이면 잡음"), lp(MATCH, WRAP))
             addView(unitRow(stepMin, "분 늘 때마다"), lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
-            addView(label("예: 5분 이내 12,000원, 2분마다 800원 → 7분 12,800원, 9분 13,600원, 15분 16,000원.", 12f, Palette.TEXT2))
-            addView(fieldLabel("청주시 동 지역 (0이면 안 씀)"))
-            addView(unitRow(cityDong, "원 이상이면 시간 상관없이 잡음"), lp(MATCH, WRAP))
-            addView(label("콜 선택 지역 중 청주시의 동(읍·면·리 제외)으로 가는 콜이에요.", 12f, Palette.TEXT2))
+            addView(fieldLabel("청주시 동 지역"))
+            addView(unitRow(cityDong, "원 이상"), lp(MATCH, WRAP))
+            addView(label("콜 선택 지역 중 청주시의 동(읍·면·리 제외)으로 가는 콜은 이 금액 이상이면 운행 시간과 상관없이 잡아요. 0이면 이 기준을 쓰지 않아요.", 12f, Palette.TEXT2))
             addView(fieldLabel("열기만 할 글자 (쉼표로 여러 개)"))
             addView(openOnly, lp(MATCH, WRAP))
             addView(label("이 글자가 있는 콜은 조건이 맞아도 상세 화면만 열고 멈춰요. 수락은 직접 하세요.", 12f, Palette.TEXT2))

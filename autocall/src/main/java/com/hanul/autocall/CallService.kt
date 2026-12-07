@@ -91,6 +91,7 @@ class CallService : AccessibilityService() {
     fun startRun() {
         if (running) return
         closePanels()
+        suggestSpot()
         val e = Engine(
             this,
             onEvent = { verdict, msg ->
@@ -111,6 +112,36 @@ class CallService : AccessibilityService() {
 
     fun stopRun() {
         engine?.stop()
+    }
+
+    /** 콜 찾기를 시작할 때 지금 위치를 한 번 보고, 가까운 대표지역이 지금 내 위치와 다르면 바꿀지 묻는다. */
+    private fun suggestSpot() {
+        val c = ConfigStore.get(this)
+        if (c.spots.none { it.lat != null } || !Gps.allowed(this)) return
+        Gps.once(this) { l ->
+            if (l == null) return@once
+            val near = Near.closest(c, l.latitude, l.longitude)
+            val cur = c.spot()
+            when {
+                near != null && near.first.name != c.here -> OverlayAsk.show(this, "가까운 대표지역이 있어요",
+                    "지금 위치는 ${near.first.name} 기준 주소에서 ${Near.km(near.second)}예요.\n내 위치를 ${c.hereLabel()}에서 ${near.first.name}(으)로 바꿀까요?",
+                    "바꾸기", "그대로", onYes = {
+                        c.here = near.first.name
+                        ConfigStore.save(this)
+                        Toast.makeText(this, "내 위치: ${c.hereLabel()}", Toast.LENGTH_SHORT).show()
+                    })
+                near == null && cur != null && cur.lat != null -> {
+                    val m = Near.meters(cur, l.latitude, l.longitude) ?: return@once
+                    OverlayAsk.show(this, "대표 위치와 현재 위치가 달라요",
+                        "지금 위치가 ${cur.name} 기준 주소에서 ${Near.km(m)} 떨어져 있어요.\n1km 안에 다른 대표지역도 없어요. ${Spots.OUTSIDE}(으)로 바꿀까요?",
+                        "바꾸기", "그대로", onYes = {
+                            c.here = ""
+                            ConfigStore.save(this)
+                            Toast.makeText(this, "내 위치: ${c.hereLabel()}", Toast.LENGTH_SHORT).show()
+                        })
+                }
+            }
+        }
     }
 
     fun toggleRun() = if (running) stopRun() else startRun()
