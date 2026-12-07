@@ -97,7 +97,16 @@ class Config(
     /** 청주시 동 지역(콜 선택 지역 안)은 이 금액 이상이면 운행 시간과 상관없이 잡음. 0이면 안 씀. */
     var cityDongPrice: Int = 18_400,
     val rules: MutableList<Rule> = mutableListOf(),
+    /** 내 위치(대표지역)별 도착지 금액. */
+    val spots: MutableList<Spot> = mutableListOf(),
+    /** 지금 내 위치 이름. 비우면 대표지역 외(운행 시간 요금). */
+    var here: String = "",
 ) {
+    /** 지금 내 위치의 금액표. 대표지역 외면 null. */
+    fun spot(): Spot? = spots.firstOrNull { it.name == here }
+
+    fun hereLabel() = spot()?.name ?: Spots.OUTSIDE
+
     /** 운행 [minutes]분 콜의 최소 금액. 시간을 모르면 null. */
     fun needPrice(minutes: Int?): Int? {
         if (minutes == null) return null
@@ -115,7 +124,7 @@ class Config(
         val arr = JSONArray()
         rules.forEach { arr.put(it.toJson()) }
         return JSONObject()
-            .put("v", 4)
+            .put("v", 5)
             .put("maxStartKm", maxStartKm).put("openOnly", openOnly).put("never", never)
             .put("refreshText", refreshText).put("refreshMs", refreshMs).put("jitter", jitter)
             .put("popupSkip", popupSkip).put("practice", practice).put("preferred", preferred).put("order", order)
@@ -125,6 +134,7 @@ class Config(
             .put("stepPrice", stepPrice).put("cityDongPrice", cityDongPrice)
             .put("exclude", exclude)
             .put("rules", arr)
+            .put("spots", Spots.toJson(spots)).put("here", here)
     }
 
     companion object {
@@ -165,6 +175,11 @@ class Config(
                 c.rules += defaults().rules
                 c.legacy = false
             }
+            // 5: 내 위치별 금액표. 처음엔 금액 지도에서 받은 기본값.
+            val sp = o.optJSONArray("spots")
+            if (v < 5 || sp == null) c.spots += Spots.defaults()
+            else for (i in 0 until sp.length()) c.spots += Spot.fromJson(sp.getJSONObject(i))
+            c.here = o.optString("here", "")
             return c
         }
 
@@ -191,6 +206,7 @@ class Config(
         /** 콜 선택 지역 기본값 (2026-12 엑셀로 정리한 목록). */
         fun defaults() = Config().apply {
             areas = ""
+            spots += Spots.defaults()
             rules += Rule(name = "청주시 상당구", places = "상당구 금천동, 상당구 남문로1가, 상당구 남문로2가, 상당구 남주동, 상당구 대성동, 상당구 명암동, 상당구 문화동, 상당구 방서동, 상당구 북문로1가, 상당구 북문로2가, 상당구 북문로3가, 상당구 서문동, 상당구 서운동, 상당구 석교동, 상당구 수동, 상당구 영동, 상당구 영운동, 상당구 용담동, 상당구 용암동, 상당구 용정동, 상당구 운동동, 상당구 탑동")
             rules += Rule(name = "청주시 서원구", places = "서원구 개신동, 서원구 모충동, 서원구 미평동, 서원구 분평동, 서원구 사직동, 서원구 사창동, 서원구 산남동, 서원구 성화동, 서원구 수곡동, 서원구 죽림동")
             rules += Rule(name = "청주시 청원구", places = "청원구 내덕동, 청원구 내수읍 내수리, 청원구 내수읍 마산리, 청원구 내수읍 학평리, 청원구 사천동, 청원구 오창읍 상평리, 청원구 오창읍 농소리, 청원구 오창읍 양청리, 청원구 오창읍 창리, 청원구 오창읍 중신리, 청원구 오창읍 구룡리, 청원구 오창읍 장대리, 청원구 오창읍 기암리, 청원구 오창읍 각리, 청원구 오창읍 주성리, 청원구 오창읍 송대리, 청원구 우암동, 청원구 율량동, 청원구 주성동, 청원구 주중동")

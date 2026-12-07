@@ -277,9 +277,23 @@ object Judge {
             return if (final) Judgement(Verdict.OPEN, "도착지를 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "도착지를 못 읽음")
         }
         val cut = !final && (c.dest.endsWith("…") || c.dest.endsWith("..."))
+        // 내 위치 금액표: 금액을 정한 도착지면 그 금액으로만 판단 (콜 선택 지역과 상관없이).
+        val spot = cfg.spot()
+        fun priced(found: String?): Judgement? {
+            val s = spot ?: return null
+            val (key, p) = s.find(if (found == null) c.dest else "${c.dest} $found") ?: return null
+            if (c.price == null) {
+                return if (final) Judgement(Verdict.OPEN, "금액을 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "금액을 못 읽음")
+            }
+            if (c.price < p) return Judgement(Verdict.SKIP, "${s.name}에서 $key → %,d원 미만".format(p))
+            val label = "${s.name}에서 $key %,d원 이상".format(p)
+            val open = Text.containsAny(c.full, Text.words(cfg.openOnly))
+            return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
+        }
+        priced(null)?.let { return it }
         // 콜 선택 지역: 체크한 곳으로 가는 콜만 잡는다.
         val areas = cfg.rules.filter { it.enabled }.flatMap { Text.words(it.places) }
-        if (areas.isEmpty()) return Judgement(Verdict.SKIP, "콜 선택 지역이 없음")
+        if (areas.isEmpty() && spot == null) return Judgement(Verdict.SKIP, "콜 선택 지역이 없음")
         var hit = Text.containsAny(c.dest, areas)
         if (hit == null && cut) return Judgement(Verdict.MAYBE, "도착지가 잘림")
         // 동이 없어도 청주·진천·음성·증평이 아닌 시군구가 보이면 밖이다.
@@ -294,15 +308,17 @@ object Judge {
             if (found == null) {
                 return if (final) Judgement(Verdict.OPEN, "동을 몰라(도로명·건물 이름) → 직접 판단") else Judgement(Verdict.MAYBE, "동을 모름")
             }
+            priced(found)?.let { return it }
             hit = Text.containsAny("${c.dest} $found", areas)
         }
         // 읍·면 안의 몇몇 리만 골랐는데 도착지에 리 이름이 없으면 주소표로 리를 찾고, 못 찾으면 직접 판단.
         if (hit == null) {
-            val parents = areas.map { it.trim().split(Regex("\\s+")) }.filter { it.size == 3 }.map { "${it[0]} ${it[1]}" }.distinct()
+            val parents = (areas + spot?.prices?.keys.orEmpty()).map { it.trim().split(Regex("\\s+")) }.filter { it.size == 3 }.map { "${it[0]} ${it[1]}" }.distinct()
             if (Text.containsAny(c.dest, parents) != null && !RI.containsMatchIn(c.dest)) {
                 val found = if (context == null) null else
                     ROAD.find(c.dest)?.let { m -> AddressBook.dong(context, c.dest, m.groupValues[1], m.groupValues[2].toInt()) }
                         ?: AddressBook.dongByName(context, c.dest)
+                if (found != null) priced(found)?.let { return it }
                 hit = found?.let { Text.containsAny("${c.dest} $it", areas) }
                 if (hit == null && found?.let { RI.containsMatchIn(it) } != true) {
                     return if (final) Judgement(Verdict.OPEN, "리를 몰라 → 직접 판단") else Judgement(Verdict.MAYBE, "리를 모름")

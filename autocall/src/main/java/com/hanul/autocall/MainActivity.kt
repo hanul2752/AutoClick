@@ -95,6 +95,7 @@ class MainActivity : Activity() {
                 (Updater.state as? Updater.State.Ready)?.let { content.addView(updateCard(it.release.version)) }
                 if (CallService.instance == null) content.addView(serviceCard())
                 content.addView(startCard())
+                content.addView(spotCard())
                 content.addView(commonCard())
                 content.addView(addressCard())
                 content.addView(aboutCard())
@@ -342,6 +343,56 @@ class MainActivity : Activity() {
         })
         setOnClickListener { editRule(r) }
         layoutParams = lp(MATCH, WRAP)
+    }
+
+    /** 내 위치: 고르면 그 위치의 도착지 금액표로 판단. 대표지역 외면 운행 시간 요금. */
+    private fun spotCard() = card().apply {
+        val c = cfg
+        val s = c.spot()
+        addView(hbox().apply {
+            addView(label("내 위치", 17f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
+            addView(label(c.hereLabel(), 17f, Palette.ACCENT, HEAVY))
+        })
+        addView(label(
+            if (s == null) "운행 시간 요금으로 판단해요. 누르면 내 위치를 바꿔요."
+            else "금액 정한 도착지 ${s.prices.size}곳은 그 금액 이상이면 잡고, 못 미치면 안 잡아요. 나머지는 콜 선택 지역 + 운행 시간 요금. 누르면 바꿔요.",
+            12f, Palette.TEXT2,
+        ).apply { setLineSpacing(0f, 1.3f); setPadding(0, dp(4), 0, dp(6)) })
+        addView(pickLink("금액 지도 자료 넣기") { importSpots() })
+        isClickable = true
+        background = pressable(roundRect(Palette.CARD, dp(22).toFloat()))
+        setOnClickListener { pickSpot() }
+    }
+
+    private fun pickSpot() {
+        val c = cfg
+        val names = c.spots.map { "${it.name} (${it.prices.size}곳)" } + Spots.OUTSIDE
+        val cur = c.spots.indexOfFirst { it.name == c.here }.let { if (it < 0) c.spots.size else it }
+        AlertDialog.Builder(this)
+            .setTitle("내 위치")
+            .setSingleChoiceItems(names.toTypedArray(), cur) { d, which ->
+                c.here = c.spots.getOrNull(which)?.name ?: ""
+                save()
+                d.dismiss()
+            }
+            .setNegativeButton("닫기", null)
+            .showTinted()
+    }
+
+    private fun importSpots() {
+        val field = textField("", "금액 지도에서 '복사'한 글을 붙여 넣으세요", multi = true)
+        AlertDialog.Builder(this)
+            .setTitle("금액 지도 자료 넣기")
+            .setMessage("대표지역과 도착지 금액, 운행 시간 요금을 모두 이 자료로 바꿔요.")
+            .setView(FrameLayout(this).apply { setPadding(dp(20), 0, dp(20), 0); addView(field) })
+            .setPositiveButton("넣기") { _, _ ->
+                val c = cfg
+                runCatching { Spots.load(c, field.text.toString()) }
+                    .onSuccess { save(); Toast.makeText(this, "넣었어요: $it", Toast.LENGTH_LONG).show() }
+                    .onFailure { Toast.makeText(this, "글이 맞지 않아요. 금액 지도에서 다시 복사해 주세요.", Toast.LENGTH_LONG).show() }
+            }
+            .setNegativeButton("취소", null)
+            .showTinted()
     }
 
     private fun addressCard() = card().apply {

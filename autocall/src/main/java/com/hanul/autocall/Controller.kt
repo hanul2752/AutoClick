@@ -43,6 +43,8 @@ class Controller(private val service: CallService) {
     private lateinit var play: ImageView
     private lateinit var ring: GradientDrawable
     private var shown = false
+    private lateinit var where: android.widget.TextView
+    private val onConfig: () -> Unit = { where.post { showWhere() } }
 
     private fun key(): String {
         val p = Screen.size(service)
@@ -57,6 +59,7 @@ class Controller(private val service: CallService) {
         params.x = pos?.x ?: (screen.x - ctx.dp(80))
         params.y = pos?.y ?: (screen.y / 3)
         runCatching { wm.addView(root, params) }.onSuccess { shown = true }
+        ConfigStore.addListener(onConfig)
         apply()
     }
 
@@ -70,6 +73,7 @@ class Controller(private val service: CallService) {
 
     fun dismiss() {
         if (shown) runCatching { wm.removeViewImmediate(root) }
+        ConfigStore.removeListener(onConfig)
         shown = false
     }
 
@@ -98,6 +102,10 @@ class Controller(private val service: CallService) {
             setOnClickListener { service.toggleRun() }
         }
         pill.addView(play, lp(ctx.dp(52), ctx.dp(52)))
+        // 내 위치: 누를 때마다 다음 대표지역으로 (마지막 다음은 대표지역 외).
+        where = textButton("") { nextSpot() }.apply { textSize = 12f }
+        showWhere()
+        pill.addView(where)
         pill.addView(textButton("판정") { service.toggleJudgePanel() })
         pill.addView(textButton("글자") { service.toggleTextPanel() })
         pill.addView(iconButton(R.drawable.ic_minimize, "접기") { setCollapsed(true) })
@@ -114,6 +122,25 @@ class Controller(private val service: CallService) {
 
         root.addView(pill, FrameLayout.LayoutParams(WRAP, WRAP))
         root.addView(bubble, FrameLayout.LayoutParams(ctx.dp(54), ctx.dp(54)))
+    }
+
+    private fun showWhere() {
+        val c = ConfigStore.get(service)
+        where.text = c.spot()?.name ?: "외"
+        where.contentDescription = "내 위치 ${c.hereLabel()}, 누르면 바꿈"
+    }
+
+    private fun nextSpot() {
+        val c = ConfigStore.get(service)
+        val i = c.spots.indexOfFirst { it.name == c.here }
+        c.here = when {
+            c.spots.isEmpty() -> ""
+            i < 0 -> c.spots[0].name
+            i == c.spots.size - 1 -> ""
+            else -> c.spots[i + 1].name
+        }
+        ConfigStore.save(service)
+        android.widget.Toast.makeText(service, "내 위치: ${c.hereLabel()}", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun textButton(text: String, onClick: () -> Unit) = ctx.label(text, 13f, Palette.ON_DARK, BOLD).apply {
