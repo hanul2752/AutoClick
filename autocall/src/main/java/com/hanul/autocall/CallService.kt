@@ -35,6 +35,7 @@ class CallService : AccessibilityService() {
         override fun onDisplayRemoved(displayId: Int) = Unit
         override fun onDisplayChanged(displayId: Int) {
             main.removeCallbacks(screenCheck)
+        stopWatch()
             main.postDelayed(screenCheck, 300)
         }
     }
@@ -113,6 +114,7 @@ class CallService : AccessibilityService() {
 
     fun startRun(refreshOnly: Boolean = ConfigStore.get(this).refreshOnly, target: String? = null) {
         if (running) return
+        stopWatch()
         closePanels()
         if (!refreshOnly) suggestSpot()
         val e = Engine(
@@ -129,6 +131,7 @@ class CallService : AccessibilityService() {
             onTap = { x, y -> tapMark.show(x, y) },
             refreshOnly = refreshOnly,
             startTarget = target,
+            onWatch = { pkg -> watchTrip(pkg) },
         )
         if (refreshOnly) {
             if (Text.words(ConfigStore.get(this).refreshText).isEmpty()) {
@@ -142,6 +145,50 @@ class CallService : AccessibilityService() {
         e.start()
         changed()
     }
+
+    // region 수락 뒤 지켜보기: 배정 완료 화면을 봤는지, 콜 목록으로 돌아왔는지 3초마다 본다.
+    private var watchPkg: String? = null
+    private var watchAssigned = false
+    private var watchUntil = 0L
+    private val watchTick = Runnable { checkTrip() }
+
+    private fun watchTrip(pkg: String?) {
+        if (pkg == null) return
+        watchPkg = pkg
+        watchAssigned = false
+        watchUntil = android.os.SystemClock.uptimeMillis() + 10 * 60_000
+        main.removeCallbacks(watchTick)
+        main.postDelayed(watchTick, 3000)
+    }
+
+    private fun stopWatch() {
+        watchPkg = null
+        main.removeCallbacks(watchTick)
+    }
+
+    private fun checkTrip() {
+        val pkg = watchPkg ?: return
+        if (running) { stopWatch(); return }
+        val now = android.os.SystemClock.uptimeMillis()
+        val s = runCatching { Snapshot.read(this).only(pkg) }.getOrNull()
+        if (s != null && s.nodes.isNotEmpty()) {
+            if (Engine.assigned(s)) {
+                // 배정되면 운행이 끝날 때까지 (시간 제한 없이) 지켜본다.
+                watchAssigned = true
+            } else if (Engine.listScreen(s, Text.words(ConfigStore.get(this).refreshText))) {
+                val done = watchAssigned
+                stopWatch()
+                OverlayAsk.show(this,
+                    if (done) "운행이 끝난 것 같아요" else "콜 목록으로 돌아왔어요",
+                    if (done) "콜 목록 화면으로 돌아왔어요. 바로콜을 다시 시작할까요?" else "배정 완료 화면이 안 보였어요 (수락이 안 됐을 수 있어요). 바로콜을 다시 시작할까요?",
+                    "시작", "아니요", onYes = { startRun(target = pkg) })
+                return
+            }
+        }
+        if (!watchAssigned && now > watchUntil) { stopWatch(); return }
+        main.postDelayed(watchTick, 3000)
+    }
+    // endregion
 
     fun stopRun() {
         engine?.stop()

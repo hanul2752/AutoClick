@@ -26,6 +26,8 @@ class Engine(
     val refreshOnly: Boolean = false,
     /** 누를 앱. 비우면 시작할 때 맨 앞 앱 (바꿔서 다시 시작할 때 이어 받음). */
     private val startTarget: String? = null,
+    /** 수락했거나(누름·배정 화면) 직접 판단하라고 멈췄을 때: 이 앱의 화면을 지켜보게 한다. */
+    private val onWatch: (pkg: String?) -> Unit = {},
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val ctx = service.applicationContext
@@ -100,6 +102,13 @@ class Engine(
             return
         }
         rejected.entries.removeAll { now - it.value > REJECT_MS }
+        // 배정 완료 화면('밀어서 고객에게 도착알림')이면 수락된 것: 멈춘다 (직접 수락한 경우도).
+        if (assigned(s.only(target))) {
+            CallLog.add(ctx, "배정", "배정 완료 화면 → 멈춤", "", "화면", "")
+            onWatch(target)
+            stop()
+            return
+        }
 
         // 1) 상세 화면: 최종 결정
         val accept = s.button("수락")
@@ -123,11 +132,13 @@ class Engine(
                     } else {
                         click(accept)
                         record(j, call, s, "상세")
+                        onWatch(target)
                     }
                     stop()
                 }
                 Verdict.OPEN, Verdict.MAYBE -> {
                     record(Judgement(Verdict.OPEN, j.reason), call, s, "상세")
+                    onWatch(target)
                     stop()
                 }
                 Verdict.SKIP -> {
@@ -255,6 +266,13 @@ class Engine(
         private const val REJECT_MS = 90_000L
         private const val OPENED_MS = 20_000L
         private const val POPUP_AGAIN_MS = 10_000L
+
+        /** 배정 완료 화면: '밀어서 고객에게 도착알림'. */
+        fun assigned(s: Snapshot) = s.nodes.any { Text.norm(it.text).contains("도착알림") }
+
+        /** 콜 목록 화면: 새로고침 버튼이 보임. */
+        fun listScreen(s: Snapshot, refreshWords: List<String>) =
+            refreshWords.isNotEmpty() && refreshWords.any { w -> s.buttonContaining(w) != null || s.nodes.any { Text.norm(it.text) == Text.norm(w) } }
 
         /** 팝업 구별 표식: 팝업 안 글자 전부. */
         fun popupKey(c: Call) = Text.norm(c.full)

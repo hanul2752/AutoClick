@@ -268,4 +268,13 @@ class ScreensTest {
     }
 
     // endregion
+
+    @Test fun assignedAndListScreen() {
+        val assigned = snap(listOf(t("배정 완료", 0, 0, 300, 80), t("밀어서 고객에게 도착알림", 0, 1600, 800, 1700)))
+        assertEquals(true, Engine.assigned(assigned))
+        assertEquals(false, Engine.listScreen(assigned, listOf("새로고침")))
+        val list = snap(listOf(t("새로고침", 0, 1700, 400, 1800, clickable = true)))
+        assertEquals(false, Engine.assigned(list))
+        assertEquals(true, Engine.listScreen(list, listOf("새로고침")))
+    }
 }
