@@ -37,7 +37,8 @@ class SpotsTest {
     @Test fun find_longestFirst() {
         val g = Spots.defaults().first { it.name == "가경동" }
         assertEquals("상당구 영동", g.find("청주시상당구 영동 123")?.first)
-        assertNull(g.find("청주시상당구 영운동 12"))
+        assertEquals("상당구 영운동", g.find("청주시상당구 영운동 12")?.first)
+        assertNull(g.find("청주시상당구 운동동 12"))
         assertEquals("청원구 오창읍 양청리", g.find("청주시청원구 오창읍양청리 아파트")?.first)
     }
 
