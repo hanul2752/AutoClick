@@ -1,0 +1,209 @@
+package com.hanul.autocall
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.view.ContextThemeWrapper
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+
+/**
+ * 플로팅 메뉴: ▶/■, 판정 보기, 화면 글자, 접기, 닫기.
+ * 아무 곳이나 누른 채 끌면 옮겨지고, 위치는 화면 크기(폴드 접힘/펼침)별로 기억한다.
+ */
+class Controller(private val service: CallService) {
+    private val ctx: Context = ContextThemeWrapper(service, R.style.Theme_AutoClick)
+    private val wm = service.getSystemService(WindowManager::class.java)
+    private val prefs = Prefs.of(service)
+    private val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+    private var collapsed = prefs.controllerCollapsed
+    private var running = false
+
+    private val params = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+    }
+
+    private val root = DragFrame(ctx)
+    private val pill = ctx.vbox(2)
+    private val bubble = FrameLayout(ctx)
+    private lateinit var play: ImageView
+    private lateinit var ring: GradientDrawable
+    private var shown = false
+
+    private fun key(): String {
+        val p = Screen.size(service)
+        return "${p.x}x${p.y}" + if (collapsed) ":min" else ""
+    }
+
+    fun show() {
+        if (shown) return
+        build()
+        val screen = Screen.size(service)
+        val pos = prefs.controllerPos(key())
+        params.x = pos?.x ?: (screen.x - ctx.dp(80))
+        params.y = pos?.y ?: (screen.y / 3)
+        runCatching { wm.addView(root, params) }.onSuccess { shown = true }
+        apply()
+    }
+
+    /** 폴드폰 접기·펼치기, 회전: 그 화면에서 쓰던 위치로 옮긴다. */
+    fun onScreenChanged() {
+        if (!shown) return
+        prefs.controllerPos(key())?.let { params.x = it.x; params.y = it.y }
+        update()
+        root.post { clamp() }
+    }
+
+    fun dismiss() {
+        if (shown) runCatching { wm.removeViewImmediate(root) }
+        shown = false
+    }
+
+    fun setRunning(value: Boolean) {
+        running = value
+        if (!shown) return
+        play.setImageResource(if (value) R.drawable.ic_stop else R.drawable.ic_play)
+        play.contentDescription = if (value) "정지" else "시작"
+        ring.setStroke(ctx.dp(3), if (value) Palette.ACCENT else 0)
+        if (value && !collapsed) setCollapsed(true)
+    }
+
+    private fun build() {
+        val dark = Palette.DARK
+        pill.background = roundRect(dark, ctx.dp(28).toFloat())
+        pill.setPadding(ctx.dp(6), ctx.dp(8), ctx.dp(6), ctx.dp(8))
+        pill.elevation = ctx.dp(10).toFloat()
+        pill.gravity = Gravity.CENTER_HORIZONTAL
+        play = ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_play)
+            imageTintList = android.content.res.ColorStateList.valueOf(Palette.CARD)
+            background = pressable(oval(Palette.ACCENT), onDark = true)
+            val pad = ctx.dp(14)
+            setPadding(pad, pad, pad, pad)
+            contentDescription = "시작"
+            setOnClickListener { service.toggleRun() }
+        }
+        pill.addView(play, lp(ctx.dp(52), ctx.dp(52)))
+        pill.addView(textButton("판정") { service.toggleJudgePanel() })
+        pill.addView(textButton("글자") { service.toggleTextPanel() })
+        pill.addView(iconButton(R.drawable.ic_minimize, "접기") { setCollapsed(true) })
+        pill.addView(iconButton(R.drawable.ic_close, "닫기") { service.closeController() })
+
+        bubble.background = oval(dark)
+        bubble.elevation = ctx.dp(10).toFloat()
+        ring = oval(0, ctx.dp(3), 0)
+        bubble.addView(View(ctx).apply { background = ring }, FrameLayout.LayoutParams(MATCH, MATCH))
+        bubble.addView(ctx.label("콜", 18f, Palette.ON_DARK, HEAVY).apply { gravity = Gravity.CENTER },
+            FrameLayout.LayoutParams(MATCH, MATCH))
+        bubble.contentDescription = "메뉴 펼치기"
+        bubble.setOnClickListener { setCollapsed(false) }
+
+        root.addView(pill, FrameLayout.LayoutParams(WRAP, WRAP))
+        root.addView(bubble, FrameLayout.LayoutParams(ctx.dp(54), ctx.dp(54)))
+    }
+
+    private fun textButton(text: String, onClick: () -> Unit) = ctx.label(text, 13f, Palette.ON_DARK, BOLD).apply {
+        gravity = Gravity.CENTER
+        background = pressable(roundRect(0x22FFFFFF, ctx.dp(16).toFloat()), onDark = true)
+        setOnClickListener { onClick() }
+        layoutParams = lp(ctx.dp(52), ctx.dp(40)).apply { topMargin = ctx.dp(6) }
+    }
+
+    private fun iconButton(res: Int, desc: String, onClick: () -> Unit) = ImageView(ctx).apply {
+        setImageResource(res)
+        imageTintList = android.content.res.ColorStateList.valueOf(Palette.ON_DARK)
+        val pad = ctx.dp(12)
+        setPadding(pad, pad, pad, pad)
+        background = pressable(oval(0), onDark = true)
+        contentDescription = desc
+        setOnClickListener { onClick() }
+        layoutParams = lp(ctx.dp(48), ctx.dp(48)).apply { topMargin = ctx.dp(2) }
+    }
+
+    private fun setCollapsed(value: Boolean) {
+        if (collapsed == value) return
+        savePos()
+        collapsed = value
+        prefs.controllerCollapsed = value
+        prefs.controllerPos(key())?.let { params.x = it.x; params.y = it.y }
+        apply()
+    }
+
+    private fun apply() {
+        pill.visibility = if (collapsed) View.GONE else View.VISIBLE
+        bubble.visibility = if (collapsed) View.VISIBLE else View.GONE
+        update()
+        root.post { clamp() }
+    }
+
+    private fun update() {
+        if (shown) runCatching { wm.updateViewLayout(root, params) }
+    }
+
+    private fun clamp() {
+        val screen = Screen.size(service)
+        params.x = params.x.coerceIn(0, (screen.x - root.width).coerceAtLeast(0))
+        params.y = params.y.coerceIn(0, (screen.y - root.height).coerceAtLeast(0))
+        update()
+    }
+
+    private fun savePos() = prefs.setControllerPos(key(), params.x, params.y)
+
+    /** 누른 채 조금 움직이면 끌기로 바꾼다 (버튼 위에서도). */
+    @SuppressLint("ViewConstructor")
+    private inner class DragFrame(c: Context) : FrameLayout(c) {
+        private var downX = 0f
+        private var downY = 0f
+        private var startX = 0
+        private var startY = 0
+        private var dragging = false
+
+        override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y; dragging = false
+                }
+                MotionEvent.ACTION_MOVE -> if (!dragging &&
+                    (Math.abs(e.rawX - downX) > slop * 2 || Math.abs(e.rawY - downY) > slop * 2)
+                ) {
+                    dragging = true
+                }
+            }
+            return dragging
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = startX + (e.rawX - downX).toInt()
+                    params.y = startY + (e.rawY - downY).toInt()
+                    update()
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    dragging = false
+                    clamp()
+                    savePos()
+                }
+            }
+            return true
+        }
+    }
+}

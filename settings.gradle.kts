@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "AutoClick"
 include(":app")
+include(":autocall")
