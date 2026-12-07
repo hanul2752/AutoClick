@@ -83,6 +83,7 @@ textarea{width:100%;min-height:110px;font:13px/1.4 ui-monospace,monospace;border
 <aside>
 <div class="card"><h2>운행 시간 요금</h2><p class="mute">대표지역 밖에 있을 때, 그리고 칠하지 않은 도착지에 써요.</p>
 <div class="fare"><label><input id="fBm" inputmode="decimal"> 분 이내</label><label><input id="fBp" inputmode="numeric"> 원</label>
+<label class="w"><input id="fBk" inputmode="decimal"> km 안 출발지만 (단거리, 0이면 최대 거리만)</label>
 <label><input id="fSm" inputmode="decimal"> 분마다</label><label><input id="fSp" inputmode="numeric"> 원씩 올림</label>
 <label class="w"><input id="fCap" inputmode="numeric"> 원 이상이면 청주 동 지역은 시간 상관없이 잡음</label>
 <label class="w"><input id="fKm" inputmode="decimal"> km 넘게 먼 출발지는 안 잡음 (칠한 금액에도 적용)</label></div>
@@ -123,7 +124,7 @@ function fixTiers(){const u=new Set(S.tiers);for(const r in S.prices)for(const v
 if(!APP)try{localStorage.setItem('barocall-map3',JSON.stringify(S))}catch(e){}
 const OUT='대표지역 외';
 S.fare.maxKm??=3;
-const F=[['fBm','baseMin'],['fBp','basePrice'],['fSm','stepMin'],['fSp','stepPrice'],['fCap','cityCap'],['fKm','maxKm']];
+const F=[['fBm','baseMin'],['fBp','basePrice'],['fSm','stepMin'],['fSp','stepPrice'],['fCap','cityCap'],['fKm','maxKm'],['fBk','baseKm']];
 function fareNeed(m){const f=S.fare;if(m<=f.baseMin||f.stepMin<=0)return f.basePrice;return f.basePrice+Math.ceil((m-f.baseMin)/f.stepMin)*f.stepPrice}
 function fareEx(){document.getElementById('fEx').textContent=[5,6,7,8,9,15,20,30].map(m=>`${m}분 ${fareNeed(m).toLocaleString('ko-KR')}`).join(' · ')}
 let rep=S.reps[0]?.name||'',tier=S.tiers[0]||0,pick=false;
@@ -140,7 +141,7 @@ const labels=document.getElementById('labels');
 let last='';function save(){const t=JSON.stringify({v:1,...S});if(APP){if(window.loadOk&&S.reps.length&&t!==last){last=t;Android.save(t)}return}try{localStorage.setItem('barocall-map3',t)}catch(e){}document.getElementById('out').value=t}
 function draw(){
  document.getElementById('reps').innerHTML=S.reps.map(r=>`<button class="rep${r.name===rep?' on':''}" data-r="${esc(r.name)}">${esc(r.name)}</button>`).join('')+`<button class="rep out${rep===OUT?' on':''}" data-r="${OUT}">${OUT}</button>`;
- S.fare.maxKm??=3; for(const [id,k] of F){const i=document.getElementById(id);if(document.activeElement!==i)i.value=S.fare[k]}fareEx();
+ S.fare.maxKm??=3;S.fare.baseKm??=0; for(const [id,k] of F){const i=document.getElementById(id);if(document.activeElement!==i)i.value=S.fare[k]}fareEx();
  document.getElementById('tiers').innerHTML=S.tiers.map(t=>`<button class="tier${t===tier?' on':''}" data-t="${t}"><i style="background:${col(t)}"></i>${won(t)}원</button>`).join('')+`<button class="tier${tier===0?' on':''}" data-t="0"><i style="background:transparent"></i>지우기</button>`;
  const pr=W,home=(S.reps.find(r=>r.name===rep)||{}).home;
  for(const p of g.querySelectorAll('.p')){p.classList.toggle('ri',KIND[p.dataset.id]==='ri');const v=pr[p.dataset.id];p.style.fill=v?col(v):'';p.classList.toggle('home',p.dataset.id===home)}
@@ -222,7 +223,7 @@ document.getElementById('copy').onclick=async()=>{const t=document.getElementByI
 document.getElementById('load').onclick=()=>{try{const o=JSON.parse(document.getElementById('out').value);if(!o.reps||!o.tiers||!o.prices)throw 0;S={tiers:o.tiers,reps:o.reps,prices:o.prices,fare:o.fare||JSON.parse(JSON.stringify(DEF.fare))};fixTiers();rep=S.reps[0]?.name||'';tier=S.tiers[0]||0;W=cp(S.prices[rep]);dirty=false;draw();msg('불러왔어요.')}catch(e){msg('글 형식이 맞지 않아요.')}};
 document.getElementById('reset').onclick=()=>ask("처음으로 되돌리려면 '처음' 입력",'',v=>{if(v.trim()==='처음'){S=JSON.parse(JSON.stringify(DEF));rep=S.reps[0].name;tier=S.tiers[0];W=cp(S.prices[rep]);dirty=false;draw();msg('처음 상태로 돌렸어요.')}});
 // 분은 소수 가능 (1.5 = 1분 30초), 금액은 정수.
-for(const [id,k] of F)document.getElementById(id).addEventListener('input',e=>{const dec=k==='baseMin'||k==='stepMin'||k==='maxKm';const v=e.target.value.replace(dec?/[^\d.]/g:/\D/g,'');const n=dec?parseFloat(v):parseInt(v,10);S.fare[k]=isNaN(n)?0:n;fareEx();save()});
+for(const [id,k] of F)document.getElementById(id).addEventListener('input',e=>{const dec=k==='baseMin'||k==='stepMin'||k==='maxKm'||k==='baseKm';const v=e.target.value.replace(dec?/[^\d.]/g:/\D/g,'');const n=dec?parseFloat(v):parseInt(v,10);S.fare[k]=isNaN(n)?0:n;fareEx();save()});
 if(APP){document.documentElement.classList.add('app');document.querySelector('.tools .hint').textContent='끌어서 이동 · 두 손가락으로 확대';
  document.getElementById('appCard').style.display='none';const mm=document.getElementById('msg');mm.style.color='#F2C94C';mm.style.margin='6px 0 0';document.querySelector('header').appendChild(mm);if(window.loadErr)mm.textContent='앱 설정을 읽지 못해 저장해 둔 금액표를 보여 줘요. 고쳐도 앱에 저장되지 않아요. ('+window.loadErr+')';document.getElementById('reset').onclick=null}
 setVB();draw();requestAnimationFrame(()=>fit(isCity));

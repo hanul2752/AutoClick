@@ -93,20 +93,23 @@ class CallService : AccessibilityService() {
     /** 지금 새로고침만 누르는 중인지. */
     val refreshOnly get() = engine?.refreshOnly == true
 
-    /** 새로고침만: 콜 찾기를 멈추고 새로고침 버튼만 2초마다 누른다. 다시 누르면 멈춘다. */
+    /** 떠 있는 메뉴의 '새로고침만': 바로콜 끄기를 켜고 바로 시작, 켜져 있으면 끄고 멈춘다. */
     fun toggleRefreshOnly() {
-        val was = refreshOnly
-        if (running) engine?.stop()
-        if (was) return
-        if (Text.words(ConfigStore.get(this).refreshText).isEmpty()) {
-            Toast.makeText(this, "공통 조건에서 '맞는 콜이 없을 때 누를 버튼'을 먼저 정하세요", Toast.LENGTH_LONG).show()
-            return
-        }
-        startRun(refreshOnly = true)
-        Toast.makeText(this, "새로고침만 누르는 중 (2초마다)", Toast.LENGTH_SHORT).show()
+        val on = !ConfigStore.get(this).refreshOnly
+        setRefreshOnly(on)
+        if (on && !running) startRun()
+        if (!on && running) stopRun()
     }
 
-    fun startRun(refreshOnly: Boolean = false) {
+    /** 바로콜 끄기(새로고침만) 설정. 돌고 있으면 바뀐 방식으로 다시 시작한다. */
+    fun setRefreshOnly(on: Boolean) {
+        val c = ConfigStore.get(this)
+        c.refreshOnly = on
+        ConfigStore.save(this)
+        if (running) { engine?.stop(); startRun() }
+    }
+
+    fun startRun(refreshOnly: Boolean = ConfigStore.get(this).refreshOnly) {
         if (running) return
         closePanels()
         if (!refreshOnly) suggestSpot()
@@ -124,6 +127,13 @@ class CallService : AccessibilityService() {
             onTap = { x, y -> tapMark.show(x, y) },
             refreshOnly = refreshOnly,
         )
+        if (refreshOnly) {
+            if (Text.words(ConfigStore.get(this).refreshText).isEmpty()) {
+                Toast.makeText(this, "공통 조건에서 '맞는 콜이 없을 때 누를 버튼'을 먼저 정하세요", Toast.LENGTH_LONG).show()
+                return
+            }
+            Toast.makeText(this, "바로콜 꺼짐: 새로고침만 누르는 중 (2초마다)", Toast.LENGTH_SHORT).show()
+        }
         engine = e
         controller?.setRunning(true)
         e.start()

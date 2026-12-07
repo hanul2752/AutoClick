@@ -108,4 +108,15 @@ class SpotsTest {
         assertEquals(13600, c.needPrice(8))
         assertEquals(14400, c.needPrice(9))
     }
+
+    @Test fun shortTrip_startDistance() {
+        // 대표지역 외(운행 시간 요금): 5분 이내 12,000원 콜은 출발지 1.5km 안만
+        val c = Config.defaults().apply { here = ""; baseMaxKm = 1.5 }
+        fun j(km: Double, min: Int) = Judge.judge(null, Call(km, min, 12000, "출발", "청주시청원구 오창읍양청리", "청주시청원구 오창읍양청리"), c, true).verdict
+        assertEquals(Verdict.GRAB, j(1.0, 5))
+        assertEquals(Verdict.SKIP, j(2.0, 5))
+        // 0이면 최대 출발지 거리(3km)만
+        c.baseMaxKm = 0.0
+        assertEquals(Verdict.GRAB, j(2.0, 5))
+    }
 }

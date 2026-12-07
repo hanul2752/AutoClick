@@ -97,6 +97,10 @@ class Config(
     var stepPrice: Int = 800,
     /** 청주시 동 지역(콜 선택 지역 안)은 이 금액 이상이면 운행 시간과 상관없이 잡음. 0이면 안 씀. */
     var cityDongPrice: Int = 18_400,
+    /** 단거리(운행 [baseMinutes]분 이내) 콜은 출발지가 이 km 안일 때만 잡음. 0이면 최대 출발지 거리만. */
+    var baseMaxKm: Double = 0.0,
+    /** 바로콜 끄기: ▶를 누르면 콜 판단 없이 새로고침만 누른다. */
+    var refreshOnly: Boolean = false,
     val rules: MutableList<Rule> = mutableListOf(),
     /** 내 위치(대표지역)별 도착지 금액. */
     val spots: MutableList<Spot> = mutableListOf(),
@@ -137,6 +141,7 @@ class Config(
             .put("shortKm", shortKm).put("shortMinutes", shortMinutes).put("shortPrice", shortPrice)
             .put("basePrice", basePrice).put("baseMinutes", baseMinutes).put("stepMinutes", stepMinutes)
             .put("stepPrice", stepPrice).put("cityDongPrice", cityDongPrice)
+            .put("baseMaxKm", baseMaxKm).put("refreshOnly", refreshOnly)
             .put("exclude", exclude)
             .put("rules", arr)
             .put("spots", Spots.toJson(spots)).put("here", here)
@@ -192,6 +197,8 @@ class Config(
             if (v < 7 && c.spots.isEmpty()) c.spots += Spots.defaults()
             else for (i in 0 until sp.length()) c.spots += Spot.fromJson(sp.getJSONObject(i))
             c.here = o.optString("here", "")
+            c.baseMaxKm = o.optDouble("baseMaxKm", 0.0).takeIf { !it.isNaN() && it >= 0 } ?: 0.0
+            c.refreshOnly = o.optBoolean("refreshOnly", false)
             o.optJSONArray("tiers")?.let { t -> for (i in 0 until t.length()) t.optInt(i, 0).takeIf { it > 0 }?.let { c.tiers += it } }
             return c
         }

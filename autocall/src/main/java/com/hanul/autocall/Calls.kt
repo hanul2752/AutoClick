@@ -336,11 +336,16 @@ object Judge {
             cityDong && c.price >= cfg.cityDongPrice -> "청주 동 지역 %,d원 이상".format(cfg.cityDongPrice)
             need == null -> return if (final) Judgement(Verdict.OPEN, "운행 시간을 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "운행 시간을 못 읽음")
             c.price < need -> return Judgement(Verdict.SKIP, "운행 ${c.minutes}분 → %,d원 미만".format(need))
+            short(c, cfg) -> return Judgement(Verdict.SKIP, "단거리(운행 ${c.minutes}분) 출발지 ${Text.km(c.startKm!!)}km (${Text.km(cfg.baseMaxKm)}km 초과)")
             else -> "운행 ${c.minutes}분 %,d원 이상".format(need)
         }
         val open = Text.containsAny(c.full, Text.words(cfg.openOnly))
         return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
     }
+
+    /** 단거리 콜인데 출발지가 [Config.baseMaxKm]보다 먼지. */
+    private fun short(c: Call, cfg: Config) =
+        cfg.baseMaxKm > 0 && c.minutes != null && c.minutes <= cfg.baseMinutes && c.startKm != null && c.startKm > cfg.baseMaxKm
 
     /** 시·군·구 다음에 동·읍·면·리 이름이 있는지. */
     fun hasDong(dest: String): Boolean {

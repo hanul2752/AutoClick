@@ -186,6 +186,7 @@ class MainActivity : Activity() {
         val svc = CallService.instance
         val state = when {
             svc == null -> "접근성 서비스가 꺼져 있어요"
+            svc.running && svc.refreshOnly -> "바로콜 꺼짐 · 새로고침만 누르는 중"
             svc.running -> if (cfg.practice) "연습 모드로 콜 찾는 중" else "콜 찾는 중"
             svc.showing -> "메뉴가 떠 있어요"
             else -> "대기 중"
@@ -210,6 +211,12 @@ class MainActivity : Activity() {
             setPadding(0, dp(12), 0, dp(2))
         })
         addView(label("콜 대기 화면에서 메뉴의 ▶를 누르세요", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
+        // 바로콜 끄기: 콜 판단 없이 새로고침만 (오토클릭처럼)
+        addView(switchRow("바로콜 끄기 (새로고침만 2초마다)", cfg.refreshOnly) { on ->
+            val svc = CallService.instance
+            if (svc != null) svc.setRefreshOnly(on) else { cfg.refreshOnly = on; save() }
+            render()
+        }.apply { setPadding(dp(8), dp(4), dp(8), 0) }, lp(MATCH, WRAP))
         addView(label(
             if (cfg.practice) "연습 모드 · 수락은 누르지 않아요" else "실전 · 맞는 콜은 수락까지 눌러요",
             13f, if (cfg.practice) 0xFF2F6FED.toInt() else Palette.ACCENT, HEAVY,
@@ -232,6 +239,8 @@ class MainActivity : Activity() {
             moveTaskToBack(true)
         }
     }
+
+    private fun section(text: String) = label(text, 16f, Palette.TEXT, HEAVY).apply { setPadding(0, dp(18), 0, dp(2)) }
 
     private fun fieldLabel(text: String) = label(text, 13f, Palette.TEXT2, MEDIUM).apply { setPadding(0, dp(10), 0, dp(2)) }
 
@@ -288,9 +297,10 @@ class MainActivity : Activity() {
             addView(label("편집", 14f, Palette.ACCENT, BOLD))
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
-            "출발지 최대" to (if (c.maxStartKm > 0) Text.km(c.maxStartKm) + "km" else "제한 없음"),
-            "운행 시간별 금액" to "${Text.km(c.baseMinutes)}분 이내 %,d원, ${Text.km(c.stepMinutes)}분마다 +%,d원".format(c.basePrice, c.stepPrice),
-            "청주 동 지역" to (if (c.cityDongPrice > 0) "%,d원 이상이면 잡음".format(c.cityDongPrice) else "안 씀"),
+            "최대 출발지 거리" to (if (c.maxStartKm > 0) Text.km(c.maxStartKm) + "km" else "제한 없음"),
+            "단거리 수락 조건" to "${Text.km(c.baseMinutes)}분 이내 %,d원".format(c.basePrice) + if (c.baseMaxKm > 0) ", 출발지 ${Text.km(c.baseMaxKm)}km 안" else "",
+            "설정 외 지역 계산" to "${Text.km(c.stepMinutes)}분마다 +%,d원".format(c.stepPrice),
+            "청주 동 지역 수락 금액" to (if (c.cityDongPrice > 0) "%,d원 이상".format(c.cityDongPrice) else "안 씀"),
             "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초" + if (c.jitter) " ±0.2" else ""),
@@ -655,6 +665,7 @@ class MainActivity : Activity() {
         val stepMin = decimalField(c.stepMinutes)
         val stepPrice = numberField(c.stepPrice.toLong(), "0")
         val cityDong = numberField(c.cityDongPrice.toLong(), "0")
+        val baseKm = decimalField(c.baseMaxKm)
         val order = Ranking.order(c).toMutableList()
         val orderBox = vbox(4)
         fun drawOrder() {
@@ -684,17 +695,22 @@ class MainActivity : Activity() {
             setPadding(dp(22), dp(4), dp(22), 0)
             addView(switchRow("연습 모드 (수락은 누르지 않음)", practice) { practice = it }, lp(MATCH, WRAP))
             addView(label("켜 두면 잡을 콜을 찾아 상세 화면까지 열고 멈춰요. 기록으로 판정이 맞는지 본 뒤 끄세요.", 12f, Palette.TEXT2))
-            addView(fieldLabel("출발지까지 최대 거리"))
+            addView(section("1. 최대 출발지 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
-            addView(label("금액 지도에서 칠한 금액으로 잡는 콜에도 적용돼요. 0이면 제한 없음.", 12f, Palette.TEXT2))
-            addView(fieldLabel("운행 시간별 최소 금액"))
+            addView(label("모든 콜에 적용돼요 (금액 지도 금액으로 잡는 콜 포함). 0이면 제한 없음.", 12f, Palette.TEXT2))
+            addView(section("2. 단거리 수락 조건"))
             addView(unitRow(baseMin, "분 이내 운행은"), lp(MATCH, WRAP))
-            addView(unitRow(basePrice, "원 이상이면 잡음"), lp(MATCH, WRAP))
+            addView(unitRow(basePrice, "원 이상이고"), lp(MATCH, WRAP))
+            addView(unitRow(baseKm, "km 안 출발지만 잡음"), lp(MATCH, WRAP))
+            addView(label("출발지 거리를 0으로 두면 최대 출발지 거리만 따라요.", 12f, Palette.TEXT2))
+            addView(section("3. 설정 외 지역 계산"))
+            addView(label("금액 지도에 칠하지 않은 도착지와 '대표지역 외'일 때: 단거리 금액에서", 12f, Palette.TEXT2))
             addView(unitRow(stepMin, "분 늘 때마다"), lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
-            addView(fieldLabel("청주시 동 지역"))
-            addView(unitRow(cityDong, "원 이상"), lp(MATCH, WRAP))
-            addView(label("콜 선택 지역 중 청주시의 동(읍·면·리 제외)으로 가는 콜은 이 금액 이상이면 운행 시간과 상관없이 잡아요. 0이면 이 기준을 쓰지 않아요.", 12f, Palette.TEXT2))
+            addView(section("4. 청주 동 지역 수락 금액"))
+            addView(unitRow(cityDong, "원 이상이면 잡음"), lp(MATCH, WRAP))
+            addView(label("청주시의 동(읍·면·리 제외)으로 가는 콜은 운행 시간과 상관없이 이 금액 이상이면 잡아요. 콜 선택 지역에서 뺀 동은 적용 안 해요. 0이면 안 써요.", 12f, Palette.TEXT2))
+            addView(section("5. 그 밖의 조건"))
             addView(fieldLabel("열기만 할 글자 (쉼표로 여러 개)"))
             addView(openOnly, lp(MATCH, WRAP))
             addView(label("이 글자가 있는 콜은 조건이 맞아도 상세 화면만 열고 멈춰요. 수락은 직접 하세요.", 12f, Palette.TEXT2))
@@ -730,6 +746,7 @@ class MainActivity : Activity() {
                 c.stepMinutes = stepMin.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 10_000.0) ?: 0.0
                 c.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
                 c.cityDongPrice = cityDong.longValue(0, 0, 100_000_000).toInt()
+                c.baseMaxKm = baseKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
                 save()
                 render()
             }
