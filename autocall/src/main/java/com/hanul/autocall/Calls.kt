@@ -354,7 +354,7 @@ object Ranking {
     fun preferred(c: Call, cfg: Config) = Text.containsAny(c.dest, Text.words(cfg.preferred)) != null
 
     /** 잡는 순서 항목: 칸 글자 → 화면 이름. */
-    val KEYS = linkedMapOf("preferred" to "선호 도착지", "price" to "금액 높은 순", "near" to "출발지 가까운 순")
+    val KEYS = linkedMapOf("preferred" to "우선 선택 선호도착지", "price" to "금액 높은 순", "near" to "출발지 가까운 순")
 
     /** 설정의 순서 글자를 항목 목록으로 (빠진 항목은 뒤에 붙임). */
     fun order(cfg: Config): List<String> {
@@ -376,5 +376,5 @@ object Ranking {
         return cands.sortedWith(cmp).firstOrNull()
     }
 
-    fun note(c: Call, cfg: Config) = if (preferred(c, cfg)) " (선호 도착지)" else ""
+    fun note(c: Call, cfg: Config) = if (preferred(c, cfg)) " (우선 선택 선호도착지)" else ""
 }

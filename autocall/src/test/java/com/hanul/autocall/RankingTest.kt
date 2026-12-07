@@ -27,7 +27,7 @@ class RankingTest {
         val a = c("청주시흥덕구 복대동", 0.8, 16000)
         val b = c("청주시서원구 산남동", 2.0, 30000)
         assertEquals(a, Ranking.best(listOf(b to j, a to j), cfg)!!.first)
-        assertEquals("출발지 가까운 순 → 금액 높은 순 → 선호 도착지", Ranking.label(cfg))
+        assertEquals("출발지 가까운 순 → 금액 높은 순 → 우선 선택 선호도착지", Ranking.label(cfg))
     }
 
     @Test fun badOrder_fillsMissing() {

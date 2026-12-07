@@ -294,7 +294,7 @@ class MainActivity : Activity() {
             "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초" + if (c.jitter) " ±0.2" else ""),
-            "선호 도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
+            "우선 선택 선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
             "잡는 순서" to Ranking.label(c),
             "팝업" to "확인 눌러 상세에서 판정",
             "콜 선택 지역" to "${c.rules.count { it.enabled }}개 켜짐",
@@ -705,9 +705,9 @@ class MainActivity : Activity() {
             addView(fieldLabel("새로고침 간격"))
             addView(interval.view, lp(MATCH, WRAP))
             addView(switchRow("탐지 방지 (간격 ±0.2초)", jitter) { jitter = it }, lp(MATCH, WRAP))
-            addView(fieldLabel("선호 도착지 (맞는 콜이 여럿이면 여기 가는 콜부터)"))
+            addView(fieldLabel("우선 선택 선호도착지"))
             addView(preferred, lp(MATCH, WRAP))
-            addView(pickLink("선호 지역 고르기 ›") { pick("선호 도착지", preferred) })
+            addView(pickLink("선호도착지 고르기 ›") { pick("우선 선택 선호도착지", preferred) })
             addView(fieldLabel("잡는 순서 (맞는 콜이 여럿일 때, 위가 먼저)"))
             addView(orderBox, lp(MATCH, WRAP))
             addView(label("화살표로 순서를 바꿔요. 팝업은 늘 확인을 눌러 상세 화면에서 판정해요.", 12f, Palette.TEXT2))
