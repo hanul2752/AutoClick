@@ -102,6 +102,8 @@ class Config(
     val spots: MutableList<Spot> = mutableListOf(),
     /** 지금 내 위치 이름. 비우면 대표지역 외(운행 시간 요금). */
     var here: String = "",
+    /** 금액 지도의 금액 단계(색). 비우면 지도 기본값. */
+    val tiers: MutableList<Int> = mutableListOf(),
 ) {
     /** 지금 내 위치의 금액표. 대표지역 외면 null. */
     fun spot(): Spot? = spots.firstOrNull { it.name == here }
@@ -138,6 +140,7 @@ class Config(
             .put("exclude", exclude)
             .put("rules", arr)
             .put("spots", Spots.toJson(spots)).put("here", here)
+            .put("tiers", org.json.JSONArray().apply { tiers.forEach { put(it) } })
     }
 
     companion object {
@@ -185,6 +188,7 @@ class Config(
             if (v < 5) c.stepMinutes = 1.5
             else for (i in 0 until sp.length()) c.spots += Spot.fromJson(sp.getJSONObject(i))
             c.here = o.optString("here", "")
+            o.optJSONArray("tiers")?.let { t -> for (i in 0 until t.length()) t.optInt(i, 0).takeIf { it > 0 }?.let { c.tiers += it } }
             return c
         }
 

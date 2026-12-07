@@ -91,13 +91,13 @@ class MainActivity : Activity() {
         renderTabs()
         when (tab) {
             0 -> {
-                content.addView(header("바로콜"))
+                content.addView(header("바로콜", Updater.currentVersion(this)))
                 (Updater.state as? Updater.State.Ready)?.let { content.addView(updateCard(it.release.version)) }
                 if (CallService.instance == null) content.addView(serviceCard())
                 content.addView(startCard())
+                content.addView(logCard())
                 content.addView(spotCard())
                 content.addView(commonCard())
-                content.addView(addressCard())
                 content.addView(aboutCard())
             }
             1 -> {
@@ -107,14 +107,14 @@ class MainActivity : Activity() {
                     .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
                 cfg.rules.forEachIndexed { i, r -> content.addView(ruleRow(i, r)) }
             }
-            else -> content.addView(logCard())
+            else -> mapTab()
         }
     }
 
     private fun renderTabs() {
         tabBar.removeAllViews()
         val on = cfg.rules.count { it.enabled }
-        val items = listOf("●" to "홈", "☰" to "콜 선택 지역 $on", "⏱" to "기록")
+        val items = listOf("●" to "홈", "☰" to "콜 선택 지역 $on", "▦" to "금액 지도")
         items.forEachIndexed { i, (icon, name) ->
             val color = if (i == tab) Palette.ACCENT else Palette.TEXT2
             tabBar.addView(vbox().apply {
@@ -133,9 +133,10 @@ class MainActivity : Activity() {
 
     // region parts
 
-    private fun header(title: String) = hbox().apply {
-        gravity = Gravity.CENTER_VERTICAL
-        addView(label(title, 28f, Palette.TEXT, HEAVY).apply { letterSpacing = -0.02f }, lp(0, WRAP, 1f))
+    private fun header(title: String, sub: String = "") = hbox(8).apply {
+        gravity = Gravity.BOTTOM
+        addView(label(title, 28f, Palette.TEXT, HEAVY).apply { letterSpacing = -0.02f })
+        if (sub.isNotEmpty()) addView(label(sub, 14f, Palette.TEXT2, BOLD).apply { setPadding(0, 0, 0, dp(5)) })
     }
 
     private fun sectionTitle(title: String, action: String?, size: Float = 17f, onAction: () -> Unit = {}) = hbox().apply {
@@ -380,20 +381,10 @@ class MainActivity : Activity() {
             .showTinted()
     }
 
-    private fun addressCard() = card().apply {
-        val n = AddressBook.size(context)
-        addView(label("도로명 주소표", 15f, Palette.TEXT, BOLD))
-        addView(label(
-            if (n > 0) "도로 ${"%,d".format(n)}개 · 동 이름 없이 도로명 주소나 건물 이름(아파트명 등)만 있는 콜은 이 표로 동을 찾아 판단해요."
-            else "아직 없어요. 도로명 주소만 있는 콜은 '열기만'(수락은 직접)으로 처리해요.",
-            12f, Palette.TEXT2,
-        ).apply { setLineSpacing(0f, 1.3f); setPadding(0, dp(4), 0, 0) })
-    }
-
     private fun logCard() = card().apply {
         val log = CallLog.all(context)
         addView(hbox().apply {
-            addView(label("기록", 28f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
+            addView(label("기록", 17f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
             if (log.isNotEmpty()) addView(label("지우기", 14f, Palette.TEXT2, BOLD).apply {
                 minHeight = dp(44)
                 gravity = Gravity.CENTER_VERTICAL
@@ -452,17 +443,30 @@ class MainActivity : Activity() {
             .onFailure { Toast.makeText(this, "보낼 앱이 없어요", Toast.LENGTH_SHORT).show() }
     }
 
-    private fun aboutCard() = card().apply {
-        addView(label("바로콜 ${Updater.currentVersion(context)}", 14f, Palette.TEXT, BOLD))
-        addView(label("업데이트 확인", 14f, Palette.ACCENT, BOLD).apply {
-            minHeight = dp(40)
-            gravity = Gravity.CENTER_VERTICAL
-            isClickable = true
-            setOnClickListener {
-                Toast.makeText(context, "업데이트를 확인해요", Toast.LENGTH_SHORT).show()
-                Updater.check(this@MainActivity, download = true)
-            }
+    /** 금액 지도 탭: 대표지역 목록과 지도 열기. */
+    private fun mapTab() {
+        val c = cfg
+        content.addView(header("금액 지도"))
+        content.addView(label("내 위치(대표지역)마다 도착지별 금액을 지도에 칠해요. 대표지역 추가, 운행 시간 요금도 지도에서 고쳐요.", 12f, Palette.TEXT2)
+            .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
+        content.addView(pillButton("지도 열기", Palette.ACCENT, Palette.CARD, heightDp = 52) {
+            startActivity(Intent(this, MapActivity::class.java))
         })
+        content.addView(card().apply {
+            addView(label("대표지역", 17f, Palette.TEXT, HEAVY))
+            c.spots.forEach { s ->
+                addView(hbox(8).apply {
+                    setPadding(0, dp(10), 0, 0)
+                    addView(label(if (s.name == c.here) "★ ${s.name}" else s.name, 15f,
+                        if (s.name == c.here) Palette.ACCENT else Palette.TEXT, BOLD), lp(0, WRAP, 1f))
+                    addView(label(if (s.prices.isEmpty()) "칠한 곳 없음" else "${s.prices.size}곳", 13f, Palette.TEXT2))
+                }, lp(MATCH, WRAP))
+            }
+            if (c.spots.isEmpty()) addView(label("아직 없어요. 지도에서 '+ 대표지역'으로 넣어요.", 13f, Palette.TEXT2))
+        })
+    }
+
+    private fun aboutCard() = card().apply {
         addView(label("앱 이용 약관에 따라 자동 조작이 금지될 수 있어요. 사용 책임은 본인에게 있어요.", 11f, Palette.TEXT2))
     }
 

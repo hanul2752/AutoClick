@@ -64,5 +64,49 @@ object Spots {
 
     fun defaults(): MutableList<Spot> = parse(SpotDefaults.TEXT).toMutableList()
 
+    /**
+     * 금액 지도에서 저장한 글(대표지역·지도 이름별 금액·운행 시간 요금·금액 단계)을 설정에 넣는다.
+     * 맞지 않는 글자면 예외.
+     */
+    fun load(c: Config, json: String) {
+        val o = JSONObject(json.trim())
+        val reps = o.getJSONArray("reps")
+        val prices = o.optJSONObject("prices") ?: JSONObject()
+        val out = mutableListOf<Spot>()
+        for (i in 0 until reps.length()) {
+            val r = reps.getJSONObject(i)
+            val s = Spot(r.getString("name"), r.optString("home", ""))
+            prices.optJSONObject(s.name)?.let { p -> p.keys().forEach { k -> s.put(k, p.optInt(k, 0)) } }
+            out += s
+        }
+        c.spots.clear()
+        c.spots += out
+        if (c.spots.none { it.name == c.here }) c.here = ""
+        o.optJSONObject("fare")?.let { f ->
+            c.baseMinutes = f.optDouble("baseMin", c.baseMinutes).takeIf { !it.isNaN() && it >= 0 } ?: c.baseMinutes
+            c.basePrice = f.optInt("basePrice", c.basePrice)
+            c.stepMinutes = f.optDouble("stepMin", c.stepMinutes).takeIf { !it.isNaN() && it >= 0 } ?: c.stepMinutes
+            c.stepPrice = f.optInt("stepPrice", c.stepPrice)
+            c.cityDongPrice = f.optInt("cityCap", c.cityDongPrice)
+        }
+        o.optJSONArray("tiers")?.let { t ->
+            c.tiers.clear()
+            for (i in 0 until t.length()) t.optInt(i, 0).takeIf { it > 0 }?.let { c.tiers += it }
+        }
+    }
+
+    /** 금액 지도에 넘길 글. 금액은 도착지 글자('흥덕구 가경동')로 — 지도에서 지도 이름으로 바꾼다. */
+    fun mapJson(c: Config): String {
+        val prices = JSONObject()
+        c.spots.forEach { s -> prices.put(s.name, JSONObject().apply { s.prices.forEach { (k, v) -> put(k, v) } }) }
+        return JSONObject()
+            .put("tiers", JSONArray().apply { c.tiers.forEach { put(it) } })
+            .put("reps", JSONArray().apply { c.spots.forEach { put(JSONObject().put("name", it.name).put("home", it.home)) } })
+            .put("prices", prices)
+            .put("fare", JSONObject().put("baseMin", c.baseMinutes).put("basePrice", c.basePrice)
+                .put("stepMin", c.stepMinutes).put("stepPrice", c.stepPrice).put("cityCap", c.cityDongPrice))
+            .toString()
+    }
+
     fun toJson(list: List<Spot>) = JSONArray().apply { list.forEach { put(it.toJson()) } }
 }
