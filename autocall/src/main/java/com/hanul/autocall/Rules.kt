@@ -89,8 +89,23 @@ class Config(
     var shortPrice: Int = 12_000,
     /** (예전 자료용) 콜 선택 제외지역(공통). 콜 선택 지역 목록으로 옮긴다. */
     var exclude: String = "",
+    /** 운행 시간별 최소 금액: [baseMinutes]분 이내 [basePrice], 그 뒤 [stepMinutes]분마다 [stepPrice]씩 오름. */
+    var basePrice: Int = 12_000,
+    var baseMinutes: Int = 5,
+    var stepMinutes: Int = 2,
+    var stepPrice: Int = 800,
+    /** 청주시 동 지역(콜 선택 지역 안)은 이 금액 이상이면 운행 시간과 상관없이 잡음. 0이면 안 씀. */
+    var cityDongPrice: Int = 18_400,
     val rules: MutableList<Rule> = mutableListOf(),
 ) {
+    /** 운행 [minutes]분 콜의 최소 금액. 시간을 모르면 null. */
+    fun needPrice(minutes: Int?): Int? {
+        if (minutes == null) return null
+        if (minutes <= baseMinutes || stepMinutes <= 0) return basePrice
+        val steps = (minutes - baseMinutes + stepMinutes - 1) / stepMinutes
+        return basePrice + steps * stepPrice
+    }
+
     val shortOn get() = shortKm > 0 && shortMinutes > 0 && shortPrice > 0
 
     /** 예전(안 잡음 규칙) 자료: 지역 자료로 [invert]해서 콜 선택 지역으로 바꿔야 함. */
@@ -106,6 +121,8 @@ class Config(
             .put("popupSkip", popupSkip).put("practice", practice).put("preferred", preferred).put("order", order)
             .put("areas", areas).put("minPrice", minPrice)
             .put("shortKm", shortKm).put("shortMinutes", shortMinutes).put("shortPrice", shortPrice)
+            .put("basePrice", basePrice).put("baseMinutes", baseMinutes).put("stepMinutes", stepMinutes)
+            .put("stepPrice", stepPrice).put("cityDongPrice", cityDongPrice)
             .put("exclude", exclude)
             .put("rules", arr)
     }
@@ -130,6 +147,11 @@ class Config(
                 shortKm = o.optDouble("shortKm", 1.5).takeIf { !it.isNaN() } ?: 1.5,
                 shortMinutes = o.optInt("shortMinutes", 5),
                 shortPrice = o.optInt("shortPrice", 12_000),
+                basePrice = o.optInt("basePrice", 12_000),
+                baseMinutes = o.optInt("baseMinutes", 5),
+                stepMinutes = o.optInt("stepMinutes", 2),
+                stepPrice = o.optInt("stepPrice", 800),
+                cityDongPrice = o.optInt("cityDongPrice", 18_400),
                 exclude = o.optString("exclude", ""),
             )
             val arr = o.optJSONArray("rules") ?: JSONArray()

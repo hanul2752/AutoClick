@@ -17,7 +17,8 @@ class MinutesTest {
         val c = CallReader.list(Snapshot(listOf(row) + inside, setOf("app")), listOf("새로고침")).single()
         assertEquals(16, c.minutes)
         assertEquals(1.9, c.startKm!!, 0.001)
-        assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults(), false).verdict)
+        // 16분 → 16,800원 필요인데 16,000원 → 안 잡음
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults(), false).verdict)
     }
 
     @Test fun walkMinutesIgnored() {

@@ -166,8 +166,8 @@ class ScreensTest {
         assertEquals(17600, c.price)
         assertEquals("충북 청주 흥덕구 복대동", c.start)
         assertEquals("충북 청주 청원구 내덕동 우성아파트", c.dest)
-        // 청주 시내 16,000 이상 → '확인'을 누른다
-        assertEquals(Verdict.GRAB, judge(c, false))
+        // 운행 24분 → 20,000원 필요, 청주 동 지역 18,400원에도 못 미침 → 안 잡음
+        assertEquals(Verdict.SKIP, judge(c, false))
     }
 
     // region 판정만
@@ -181,7 +181,18 @@ class ScreensTest {
 
     @Test fun cheongju_under16000_skip() = assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", price = 15000), true))
 
-    @Test fun cheongju_16000_grab() = assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 복대동", price = 16000), true))
+    @Test fun cheongju_cityDong18400_grab() = assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 복대동", min = 40, price = 18400), true))
+
+    @Test fun ladder_bokdae8min_12800skip_13600grab() {
+        assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 가경동", min = 8, price = 12800), true))
+        assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 가경동", min = 7, price = 12800), true))
+        assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 가경동", min = 8, price = 13600), true))
+    }
+
+    @Test fun ladder_notCityDong_noCap() =
+        assertEquals(Verdict.SKIP, judge(call("충북 음성군 맹동면 두성리", min = 40, price = 18400), true))
+
+    @Test fun minutesUnknown_open() = assertEquals(Verdict.OPEN, judge(call("청주시흥덕구 가경동", min = null, price = 14000), true))
 
     @Test fun startOver3km_skip() = assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", km = 3.1, price = 50000), true))
 
@@ -189,10 +200,10 @@ class ScreensTest {
         assertEquals(Verdict.OPEN, judge(call("충북 진천군 덕산읍 혁신도시아파트", price = 16000), true))
 
     @Test fun jincheon_duchonri_grab() =
-        assertEquals(Verdict.GRAB, judge(call("충북 진천군 덕산읍 두촌리", price = 16000), true))
+        assertEquals(Verdict.GRAB, judge(call("충북 진천군 덕산읍 두촌리", price = 18400), true))
 
     @Test fun innovationCity_eumseong_grab() =
-        assertEquals(Verdict.GRAB, judge(call("충북 음성군 맹동면 두성리", price = 16000), true))
+        assertEquals(Verdict.GRAB, judge(call("충북 음성군 맹동면 두성리", price = 18400), true))
 
     @Test fun otherRegion_skip() = assertEquals(Verdict.SKIP, judge(call("대전시 유성구 봉명동", price = 40000), true))
 

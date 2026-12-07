@@ -286,8 +286,8 @@ class MainActivity : Activity() {
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
             "출발지 최대" to (if (c.maxStartKm > 0) Text.km(c.maxStartKm) + "km" else "제한 없음"),
-            "최소 금액" to (if (c.minPrice > 0) "%,d원".format(c.minPrice) else "없음"),
-            "단거리 예외" to (if (c.shortOn) "${Text.km(c.shortKm)}km·${c.shortMinutes}분 이내 %,d원".format(c.shortPrice) else "안 씀"),
+            "운행 시간별 금액" to "${c.baseMinutes}분 이내 %,d원, ${c.stepMinutes}분마다 +%,d원".format(c.basePrice, c.stepPrice),
+            "청주 동 지역" to (if (c.cityDongPrice > 0) "%,d원 이상이면 잡음".format(c.cityDongPrice) else "안 씀"),
             "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초" + if (c.jitter) " ±0.2" else ""),
@@ -444,10 +444,11 @@ class MainActivity : Activity() {
         var jitter = c.jitter
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         var practice = c.practice
-        val minPrice = numberField(c.minPrice.toLong(), "0")
-        val shortKm = decimalField(c.shortKm)
-        val shortMin = numberField(c.shortMinutes.toLong(), "0")
-        val shortPrice = numberField(c.shortPrice.toLong(), "0")
+        val basePrice = numberField(c.basePrice.toLong(), "0")
+        val baseMin = numberField(c.baseMinutes.toLong(), "0")
+        val stepMin = numberField(c.stepMinutes.toLong(), "0")
+        val stepPrice = numberField(c.stepPrice.toLong(), "0")
+        val cityDong = numberField(c.cityDongPrice.toLong(), "0")
         val order = Ranking.order(c).toMutableList()
         val orderBox = vbox(4)
         fun drawOrder() {
@@ -479,12 +480,15 @@ class MainActivity : Activity() {
             addView(label("켜 두면 잡을 콜을 찾아 상세 화면까지 열고 멈춰요. 기록으로 판정이 맞는지 본 뒤 끄세요.", 12f, Palette.TEXT2))
             addView(fieldLabel("출발지까지 최대 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
-            addView(fieldLabel("최소 금액"))
-            addView(unitRow(minPrice, "원 미만이면 안 잡음"), lp(MATCH, WRAP))
-            addView(fieldLabel("단거리 예외 (0이면 안 씀)"))
-            addView(unitRow(shortKm, "km 이내 출발"), lp(MATCH, WRAP))
-            addView(unitRow(shortMin, "분 이내 운행이면"), lp(MATCH, WRAP))
-            addView(unitRow(shortPrice, "원 이상이면 잡음"), lp(MATCH, WRAP))
+            addView(fieldLabel("운행 시간별 최소 금액"))
+            addView(unitRow(baseMin, "분 이내 운행은"), lp(MATCH, WRAP))
+            addView(unitRow(basePrice, "원 이상이면 잡음"), lp(MATCH, WRAP))
+            addView(unitRow(stepMin, "분 늘 때마다"), lp(MATCH, WRAP))
+            addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
+            addView(label("예: 5분 이내 12,000원, 2분마다 800원 → 7분 12,800원, 9분 13,600원, 15분 16,000원.", 12f, Palette.TEXT2))
+            addView(fieldLabel("청주시 동 지역 (0이면 안 씀)"))
+            addView(unitRow(cityDong, "원 이상이면 시간 상관없이 잡음"), lp(MATCH, WRAP))
+            addView(label("콜 선택 지역 중 청주시의 동(읍·면·리 제외)으로 가는 콜이에요.", 12f, Palette.TEXT2))
             addView(fieldLabel("열기만 할 글자 (쉼표로 여러 개)"))
             addView(openOnly, lp(MATCH, WRAP))
             addView(label("이 글자가 있는 콜은 조건이 맞아도 상세 화면만 열고 멈춰요. 수락은 직접 하세요.", 12f, Palette.TEXT2))
@@ -515,10 +519,11 @@ class MainActivity : Activity() {
                 c.preferred = preferred.text.toString().trim()
                 c.order = order.joinToString(",")
                 c.practice = practice
-                c.minPrice = minPrice.longValue(0, 0, 100_000_000).toInt()
-                c.shortKm = shortKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
-                c.shortMinutes = shortMin.longValue(0, 0, 10_000).toInt()
-                c.shortPrice = shortPrice.longValue(0, 0, 100_000_000).toInt()
+                c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
+                c.baseMinutes = baseMin.longValue(0, 0, 10_000).toInt()
+                c.stepMinutes = stepMin.longValue(0, 0, 10_000).toInt()
+                c.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
+                c.cityDongPrice = cityDong.longValue(0, 0, 100_000_000).toInt()
                 save()
                 render()
             }
