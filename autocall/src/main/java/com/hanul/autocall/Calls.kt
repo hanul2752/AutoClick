@@ -262,6 +262,7 @@ class Judgement(val verdict: Verdict, val reason: String)
 object Judge {
     private val DONG = Regex("""[가-힣0-9.]+(동|읍|면|리|가)(?![가-힣])""")
     private val ROAD = Regex("""([가-힣0-9]+(?:로|길))\s*(\d+)""")
+    private val RI = Regex("""[가-힣0-9]+리(?![가-힣])""")
     private val HOME = listOf("청주", "상당구", "서원구", "흥덕구", "청원구", "진천", "음성", "증평")
     private val OTHER_AREA = Regex("""[가-힣]{1,4}(시|군|구)(?![가-힣])|^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충남|전북|전남|경북|경남|제주)""")
 
@@ -292,6 +293,19 @@ object Judge {
                 return if (final) Judgement(Verdict.OPEN, "동을 몰라(도로명·건물 이름) → 직접 판단") else Judgement(Verdict.MAYBE, "동을 모름")
             }
             hit = Text.containsAny("${c.dest} $found", areas)
+        }
+        // 읍·면 안의 몇몇 리만 골랐는데 도착지에 리 이름이 없으면 주소표로 리를 찾고, 못 찾으면 직접 판단.
+        if (hit == null) {
+            val parents = areas.map { it.trim().split(Regex("\\s+")) }.filter { it.size == 3 }.map { "${it[0]} ${it[1]}" }.distinct()
+            if (Text.containsAny(c.dest, parents) != null && !RI.containsMatchIn(c.dest)) {
+                val found = if (context == null) null else
+                    ROAD.find(c.dest)?.let { m -> AddressBook.dong(context, c.dest, m.groupValues[1], m.groupValues[2].toInt()) }
+                        ?: AddressBook.dongByName(context, c.dest)
+                hit = found?.let { Text.containsAny("${c.dest} $it", areas) }
+                if (hit == null && found?.let { RI.containsMatchIn(it) } != true) {
+                    return if (final) Judgement(Verdict.OPEN, "리를 몰라 → 직접 판단") else Judgement(Verdict.MAYBE, "리를 모름")
+                }
+            }
         }
         if (hit == null) return Judgement(Verdict.SKIP, "콜 선택 지역 밖")
         // 최소 금액 (단거리 예외)

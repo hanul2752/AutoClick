@@ -121,7 +121,8 @@ class ScreensTest {
         assertEquals("청주시흥덕구 신성동 신성교회", c.dest)
         assertEquals(20000, c.price)
         assertEquals(16, c.minutes)
-        assertEquals(Verdict.OPEN, judge(c, false))
+        val custom = Config.defaults().apply { rules += Rule(name = "신성동", places = "흥덕구 신성동") }
+        assertEquals(Verdict.OPEN, Judge.judge(null, c, custom, false).verdict)
     }
 
     @Test fun detail_readsInfoSection_notBackgroundList() {
@@ -135,11 +136,11 @@ class ScreensTest {
         assertEquals(Verdict.SKIP, judge(c, true))
     }
 
-    @Test fun detail_near_naesuRest_skip() {
+    @Test fun detail_near_naesuri_affiliate_open() {
         val c = CallReader.detail(snap(detail(walk = "도보 2.0km(약40분 )")))
         assertEquals(2.0, c.startKm!!, 0.001)
-        // 내수읍은 콜 선택 지역에 없음 → 안 잡음
-        assertEquals(Verdict.SKIP, judge(c, true))
+        // 내수읍 내수리는 콜 선택 지역, 제휴 → 열기만
+        assertEquals(Verdict.OPEN, judge(c, true))
     }
 
     @Test fun detail_naesuTownEnabled_affiliate_openOnly() {
@@ -184,8 +185,11 @@ class ScreensTest {
 
     @Test fun startOver3km_skip() = assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", km = 3.1, price = 50000), true))
 
-    @Test fun innovationCity_jincheon_grab() =
-        assertEquals(Verdict.GRAB, judge(call("충북 진천군 덕산읍 혁신도시아파트", price = 16000), true))
+    @Test fun innovationCity_jincheon_noRi_open() =
+        assertEquals(Verdict.OPEN, judge(call("충북 진천군 덕산읍 혁신도시아파트", price = 16000), true))
+
+    @Test fun jincheon_duchonri_grab() =
+        assertEquals(Verdict.GRAB, judge(call("충북 진천군 덕산읍 두촌리", price = 16000), true))
 
     @Test fun innovationCity_eumseong_grab() =
         assertEquals(Verdict.GRAB, judge(call("충북 음성군 맹동면 두성리", price = 16000), true))
@@ -194,7 +198,9 @@ class ScreensTest {
 
     @Test fun myeonArea_skip() = assertEquals(Verdict.SKIP, judge(call("청주시상당구 미원면 미원리", price = 40000), true))
 
-    @Test fun ochang_skip() = assertEquals(Verdict.SKIP, judge(call("청주시청원구 오창읍양청리 호반아파트", price = 40000), true))
+    @Test fun ochang_yangcheong_grab() = assertEquals(Verdict.GRAB, judge(call("청주시청원구 오창읍양청리 호반아파트", price = 40000), true))
+
+    @Test fun ochang_otherRi_skip() = assertEquals(Verdict.SKIP, judge(call("청주시청원구 오창읍여천리", price = 40000), true))
 
     @Test fun roadOnly_final_open() = assertEquals(Verdict.OPEN, judge(call("청주시흥덕구 2순환로 1234"), true))
 
@@ -222,7 +228,8 @@ class ScreensTest {
 
     @Test fun uncheckedDong_skip() {
         val custom = Config.defaults()
-        custom.rules[2].places = custom.rules[2].places.replace("흥덕구 복대동, ", "")
+        val hd = custom.rules.first { it.name == "청주시 흥덕구" }
+        hd.places = hd.places.replace("흥덕구 복대동, ", "")
         assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 복대동", price = 30000), custom, true).verdict)
         assertEquals(Verdict.GRAB, Judge.judge(null, call("청주시흥덕구 가경동", price = 30000), custom, true).verdict)
     }

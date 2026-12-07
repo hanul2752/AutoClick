@@ -61,13 +61,10 @@ class RegionsTest {
 
     @Test fun subtract_all_null() = assertNull(Regions.subtract(roots, listOf("오창읍"), listOf("청주")))
 
-    @Test fun invert_legacyDefaults_equalsDefaults() {
-        val c = Config.legacyDefaults()
-        Config.invert(c, roots)
-        val got = c.rules.flatMap { Text.words(it.places) }.toSet()
-        val want = Config.defaults().rules.flatMap { Text.words(it.places) }.toSet()
-        assertEquals(want, got)
-        assertEquals(false, c.legacy)
+    @Test fun defaults_allRegions() {
+        val all = Config.defaults().rules.flatMap { Text.words(it.places) }
+        assertEquals(85, all.size)
+        assertEquals(true, all.all { Regions.find(roots, it) != null })
     }
 
     @Test fun invert_judge() {
