@@ -93,7 +93,7 @@ class Config(
     var basePrice: Int = 12_000,
     var baseMinutes: Double = 5.0,
     /** 분 단위, 소수 가능 (1.5 = 1분 30초). */
-    var stepMinutes: Double = 2.0,
+    var stepMinutes: Double = 1.5,
     var stepPrice: Int = 800,
     /** 청주시 동 지역(콜 선택 지역 안)은 이 금액 이상이면 운행 시간과 상관없이 잡음. 0이면 안 씀. */
     var cityDongPrice: Int = 18_400,
@@ -162,7 +162,7 @@ class Config(
                 shortPrice = o.optInt("shortPrice", 12_000),
                 basePrice = o.optInt("basePrice", 12_000),
                 baseMinutes = o.optDouble("baseMinutes", 5.0).takeIf { !it.isNaN() } ?: 5.0,
-                stepMinutes = o.optDouble("stepMinutes", 2.0).takeIf { !it.isNaN() } ?: 2.0,
+                stepMinutes = o.optDouble("stepMinutes", 1.5).takeIf { !it.isNaN() } ?: 1.5,
                 stepPrice = o.optInt("stepPrice", 800),
                 cityDongPrice = o.optInt("cityDongPrice", 18_400),
                 exclude = o.optString("exclude", ""),
@@ -181,6 +181,8 @@ class Config(
             // 5: 내 위치별 금액표. 처음엔 금액 지도에서 받은 기본값.
             val sp = o.optJSONArray("spots")
             if (v < 5 || sp == null) c.spots += Spots.defaults()
+            // 금액 지도에서 정한 운행 시간 요금: 1.5분마다 오름.
+            if (v < 5) c.stepMinutes = 1.5
             else for (i in 0 until sp.length()) c.spots += Spot.fromJson(sp.getJSONObject(i))
             c.here = o.optString("here", "")
             return c
