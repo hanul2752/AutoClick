@@ -1,12 +1,11 @@
 package com.hanul.autocall
 
 import android.content.Context
-import java.util.zip.GZIPInputStream
 
 /**
- * 도로명 주소 → 동(읍·면·리) 주소표. 앱 안의 assets/roads.tsv.gz를 쓴다 (인터넷 필요 없음).
+ * 도로명 주소 → 동(읍·면·리) 주소표. 앱 안의 assets/roads.tsv를 쓴다 (인터넷 필요 없음).
  * 한 줄: 시군구(비교용) \t 도로명 \t 건물번호 시작 \t 건물번호 끝 \t 동 이름
- * 건물 이름(아파트명 등)은 assets/names.tsv.gz: 시군구 \t 건물 이름(띄어쓰기 없음) \t 동 이름
+ * 건물 이름(아파트명 등)은 assets/names.tsv: 시군구 \t 건물 이름(띄어쓰기 없음) \t 동 이름
  */
 object AddressBook {
     class Entry(val sigungu: String, val from: Int, val to: Int, val dong: String)
@@ -29,10 +28,10 @@ object AddressBook {
         return if (pick.size == 1) pick[0] else null
     }
 
-    /** 주소표 파일(gzip, 시군구\t도로명\t건물번호부터\t까지\t동) 읽기. */
+    /** 주소표 파일(글자, 시군구\t도로명\t건물번호부터\t까지\t동) 읽기. */
     fun parse(raw: java.io.InputStream): Map<String, List<Entry>> {
         val map = HashMap<String, MutableList<Entry>>()
-        GZIPInputStream(raw).bufferedReader().forEachLine { line ->
+        raw.bufferedReader().forEachLine { line ->
             val f = line.split('\t')
             if (f.size < 5) return@forEachLine
             val from = f[2].toIntOrNull() ?: return@forEachLine
@@ -61,7 +60,7 @@ object AddressBook {
 
     fun parseNames(raw: java.io.InputStream): List<Named> {
         val out = ArrayList<Named>()
-        GZIPInputStream(raw).bufferedReader().forEachLine { line ->
+        raw.bufferedReader().forEachLine { line ->
             val f = line.split('\t')
             if (f.size >= 3) out += Named(f[0], f[1], f[2])
         }
@@ -72,7 +71,7 @@ object AddressBook {
         names?.let { return it }
         synchronized(this) {
             names?.let { return it }
-            val list = runCatching { context.assets.open("names.tsv.gz").use { parseNames(it) } }.getOrDefault(emptyList())
+            val list = runCatching { context.assets.open("names.tsv").use { parseNames(it) } }.getOrDefault(emptyList())
             names = list
             return list
         }
@@ -82,7 +81,7 @@ object AddressBook {
         table?.let { return it }
         synchronized(this) {
             table?.let { return it }
-            val map = runCatching { context.assets.open("roads.tsv.gz").use { parse(it) } }.getOrDefault(emptyMap())
+            val map = runCatching { context.assets.open("roads.tsv").use { parse(it) } }.getOrDefault(emptyMap())
             table = map
             return map
         }
