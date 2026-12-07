@@ -271,6 +271,12 @@ object Judge {
         if (c.dest.isBlank()) {
             return if (final) Judgement(Verdict.OPEN, "도착지를 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "도착지를 못 읽음")
         }
+        val cut = !final && (c.dest.endsWith("…") || c.dest.endsWith("..."))
+        // 잡을 지역 밖이면 안 잡음 (목록에서 도착지가 잘렸으면 열어서 다시 본다).
+        val areas = Text.words(cfg.areas)
+        if (areas.isNotEmpty() && Text.containsAny(c.dest, areas) == null) {
+            return if (cut) Judgement(Verdict.MAYBE, "도착지가 잘림") else Judgement(Verdict.SKIP, "잡을 지역 밖")
+        }
         var dest = c.dest
         // 도로명 주소만 있으면 주소표로 동을 찾는다.
         if (!hasDong(dest)) {
@@ -280,24 +286,33 @@ object Judge {
             }
             dest = "$dest $found"
         }
+        // 안 잡음 규칙
         for (r in cfg.rules) {
             if (!r.enabled) continue
             val places = Text.words(r.places)
             if (places.isNotEmpty() && Text.containsAny(dest, places) == null) continue
             if (Text.containsAny(dest, Text.words(r.except)) != null) continue
-            if (r.action == Action.SKIP) return Judgement(Verdict.SKIP, "규칙 '${r.name}'")
-            if (r.maxStartKm > 0 && (c.startKm == null || c.startKm > r.maxStartKm)) continue
-            if (r.maxMinutes > 0 && (c.minutes == null || c.minutes > r.maxMinutes)) continue
-            if (r.minPrice > 0 && (c.price == null || c.price < r.minPrice)) continue
-            val open = Text.containsAny(c.full, Text.words(cfg.openOnly))
-            return when {
-                open != null -> Judgement(Verdict.OPEN, "규칙 '${r.name}' + '$open' → 수락은 직접")
-                else -> Judgement(Verdict.GRAB, "규칙 '${r.name}'")
+            if (!r.hasCondition) return Judgement(Verdict.SKIP, "규칙 '${r.name}'")
+            val why = when {
+                r.minPrice > 0 && c.price != null && c.price < r.minPrice -> "%,d원 미만".format(r.minPrice)
+                r.maxMinutes > 0 && c.minutes != null && c.minutes > r.maxMinutes -> "운행 ${r.maxMinutes}분 초과"
+                r.maxStartKm > 0 && c.startKm != null && c.startKm > r.maxStartKm -> "출발 ${Text.km(r.maxStartKm)}km 초과"
+                else -> null
             }
+            if (why != null) return Judgement(Verdict.SKIP, "규칙 '${r.name}' ($why)")
         }
-        // 목록에서 도착지가 잘려 있으면(…) 열어서 다시 본다.
-        if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
-        return Judgement(Verdict.SKIP, "맞는 규칙 없음")
+        // 최소 금액 (단거리 예외)
+        val short = cfg.shortOn && c.startKm != null && c.startKm <= cfg.shortKm && c.minutes != null && c.minutes <= cfg.shortMinutes
+        val need = if (short) cfg.shortPrice else cfg.minPrice
+        if (need > 0) {
+            if (c.price == null) {
+                return if (final) Judgement(Verdict.OPEN, "금액을 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "금액을 못 읽음")
+            }
+            if (c.price < need) return Judgement(Verdict.SKIP, (if (short) "단거리 " else "") + "%,d원 미만".format(need))
+        }
+        val label = if (short) "단거리 %,d원 이상".format(need) else if (need > 0) "%,d원 이상".format(need) else "조건 맞음"
+        val open = Text.containsAny(c.full, Text.words(cfg.openOnly))
+        return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
     }
 
     /** 시·군·구 다음에 동·읍·면·리 이름이 있는지. */

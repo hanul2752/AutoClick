@@ -100,9 +100,9 @@ class MainActivity : Activity() {
                 content.addView(aboutCard())
             }
             1 -> {
-                content.addView(sectionTitle("규칙", "+ 추가", 28f) { editRule(null) })
-                content.addView(label("위에서부터 차례로 봐요. '안 잡음' 규칙에 걸리면 거기서 끝, '잡기' 규칙은 모든 조건이 맞아야 잡아요. " +
-                    "어느 규칙에도 안 맞으면 안 잡아요. 잡기 규칙에 맞아도 공통 조건의 열기만 글자(제휴·경유)가 있으면 열기만 해요. 줄을 누르면 고치고, 고치는 창의 '더 보기'에서 순서를 바꿔요.", 12f, Palette.TEXT2)
+                content.addView(sectionTitle("안 잡음 규칙", "+ 추가", 28f) { editRule(null) })
+                content.addView(label("공통 조건(거리·잡을 지역·최소 금액)을 넘고, 여기 안 잡음 규칙에 걸리지 않으면 잡아요. " +
+                    "제휴·경유 콜은 열기만 해요. 줄을 누르면 고치고, 고치는 창의 '더 보기'에서 순서를 바꿔요.", 12f, Palette.TEXT2)
                     .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
                 cfg.rules.forEachIndexed { i, r -> content.addView(ruleRow(i, r)) }
             }
@@ -286,13 +286,16 @@ class MainActivity : Activity() {
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
             "출발지 최대" to (if (c.maxStartKm > 0) Text.km(c.maxStartKm) + "km" else "제한 없음"),
+            "잡을 지역" to Text.words(c.areas).joinToString(", ").ifEmpty { "모든 지역" },
+            "최소 금액" to (if (c.minPrice > 0) "%,d원".format(c.minPrice) else "없음"),
+            "단거리 예외" to (if (c.shortOn) "${Text.km(c.shortKm)}km·${c.shortMinutes}분 이내 %,d원".format(c.shortPrice) else "안 씀"),
             "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초" + if (c.jitter) " ±0.2" else ""),
             "선호 도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
             "잡는 순서" to "선호 도착지 → 금액 높은 순 → 가까운 순",
             "팝업" to "확인 눌러 상세에서 판정",
-            "켜진 규칙" to "${c.rules.count { it.enabled }}개",
+            "안 잡음 규칙" to "${c.rules.count { it.enabled }}개 켜짐",
             "연습 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
         )
         rows.forEachIndexed { i, (k, v) ->
@@ -314,10 +317,7 @@ class MainActivity : Activity() {
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
         alpha = if (r.enabled) 1f else 0.5f
-        val color = when (r.action) {
-            Action.GRAB -> 0xFF1E9E5A.toInt()
-            Action.SKIP -> Palette.TEXT2
-        }
+        val color = Palette.TEXT2
         addView(label("${i + 1}", 14f, Palette.CARD, HEAVY).apply {
             gravity = Gravity.CENTER
             background = oval(color)
@@ -325,7 +325,7 @@ class MainActivity : Activity() {
         val texts = vbox(2)
         texts.addView(hbox(6).apply {
             addView(label(r.name, 15f, Palette.TEXT, BOLD).apply { maxLines = 2 }, lp(0, WRAP, 1f))
-            addView(label(r.action.label, 12f, color, HEAVY))
+            addView(label("안 잡음", 12f, color, HEAVY))
         }, lp(MATCH, WRAP))
         texts.addView(label(r.summary(), 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
         addView(texts, lp(0, WRAP, 1f))
@@ -445,12 +445,26 @@ class MainActivity : Activity() {
         var jitter = c.jitter
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         var practice = c.practice
+        val areas = textField(c.areas, "예: 청주시, 진천군", multi = true)
+        val minPrice = numberField(c.minPrice.toLong(), "0")
+        val shortKm = decimalField(c.shortKm)
+        val shortMin = numberField(c.shortMinutes.toLong(), "0")
+        val shortPrice = numberField(c.shortPrice.toLong(), "0")
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
             addView(switchRow("연습 모드 (수락은 누르지 않음)", practice) { practice = it }, lp(MATCH, WRAP))
             addView(label("켜 두면 잡을 콜을 찾아 상세 화면까지 열고 멈춰요. 기록으로 판정이 맞는지 본 뒤 끄세요.", 12f, Palette.TEXT2))
             addView(fieldLabel("출발지까지 최대 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
+            addView(fieldLabel("잡을 지역 (이 밖으로 가는 콜은 안 잡음)"))
+            addView(areas, lp(MATCH, WRAP))
+            addView(pickLink("잡을 지역 고르기 ›") { pick("잡을 지역", areas) })
+            addView(fieldLabel("최소 금액"))
+            addView(unitRow(minPrice, "원 미만이면 안 잡음"), lp(MATCH, WRAP))
+            addView(fieldLabel("단거리 예외 (0이면 안 씀)"))
+            addView(unitRow(shortKm, "km 이내 출발"), lp(MATCH, WRAP))
+            addView(unitRow(shortMin, "분 이내 운행이면"), lp(MATCH, WRAP))
+            addView(unitRow(shortPrice, "원 이상이면 잡음"), lp(MATCH, WRAP))
             addView(fieldLabel("열기만 할 글자 (쉼표로 여러 개)"))
             addView(openOnly, lp(MATCH, WRAP))
             addView(label("이 글자가 있는 콜은 조건이 맞아도 상세 화면만 열고 멈춰요. 수락은 직접 하세요.", 12f, Palette.TEXT2))
@@ -478,6 +492,11 @@ class MainActivity : Activity() {
                 c.jitter = jitter
                 c.preferred = preferred.text.toString().trim()
                 c.practice = practice
+                c.areas = areas.text.toString().trim()
+                c.minPrice = minPrice.longValue(0, 0, 100_000_000).toInt()
+                c.shortKm = shortKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
+                c.shortMinutes = shortMin.longValue(0, 0, 10_000).toInt()
+                c.shortPrice = shortPrice.longValue(0, 0, 100_000_000).toInt()
                 save()
                 render()
             }
@@ -494,28 +513,22 @@ class MainActivity : Activity() {
         val km = decimalField(rule.maxStartKm)
         val minutes = numberField(rule.maxMinutes.toLong(), "0")
         val price = numberField(rule.minPrice.toLong(), "0")
-        var action = rule.action
-        val actions = Action.values()
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
             addView(fieldLabel("이름"))
             addView(name, lp(MATCH, WRAP))
-            addView(fieldLabel("동작"))
-            addView(Segment(context, actions.map { it.label }, actions.indexOf(action)) { action = actions[it] }.view)
-            addView(fieldLabel("도착지에 이 글자 중 하나라도 있으면 (쉼표로 여러 개, 비우면 모든 도착지)"))
+            addView(fieldLabel("안 잡을 도착지 (쉼표로 여러 개, 비우면 모든 도착지)"))
             addView(places, lp(MATCH, WRAP))
             addView(pickLink("지역에서 고르기 ›") { pick("도착지 지역", places) })
             addView(label("동·읍·면·리 이름을 넣으세요. 띄어쓰기와 '시·군' 글자는 무시해요 (청주시흥덕구 = 청주 흥덕구).", 12f, Palette.TEXT2))
-            addView(fieldLabel("그중 이 글자가 있으면 빼기"))
+            addView(fieldLabel("그중 빼고 잡을 곳 (예: 읍내 리)"))
             addView(except, lp(MATCH, WRAP))
-            addView(pickLink("빼는 지역 고르기 ›") { pick("뺄 지역", except) })
-            addView(fieldLabel("출발지까지 거리 (0이면 안 봄)"))
-            addView(unitRow(km, "km 이내"), lp(MATCH, WRAP))
-            addView(fieldLabel("운행 예상 시간 (0이면 안 봄)"))
-            addView(unitRow(minutes, "분 이내"), lp(MATCH, WRAP))
-            addView(fieldLabel("최소 금액 (0이면 안 봄)"))
-            addView(unitRow(price, "원 이상"), lp(MATCH, WRAP))
-            addView(label("'안 잡음' 규칙은 도착지 글자만 보고 바로 빼요.", 12f, Palette.TEXT2).apply { setPadding(0, dp(8), 0, 0) })
+            addView(pickLink("빼고 잡을 곳 고르기 ›") { pick("빼고 잡을 곳", except) })
+            addView(fieldLabel("조건 (모두 0이면 이 지역은 늘 안 잡음)"))
+            addView(unitRow(price, "원 미만이면 안 잡음"), lp(MATCH, WRAP))
+            addView(unitRow(minutes, "분 넘게 운행하면 안 잡음"), lp(MATCH, WRAP))
+            addView(unitRow(km, "km 넘게 떨어져 있으면 안 잡음"), lp(MATCH, WRAP))
+            addView(label("조건을 넣으면 그중 하나라도 걸릴 때만 안 잡아요. 예: 오창읍 18,000원 미만이면 안 잡음.", 12f, Palette.TEXT2).apply { setPadding(0, dp(8), 0, 0) })
         }
         val cfgNow = cfg
         val idx = cfgNow.rules.indexOf(rule)
@@ -529,7 +542,7 @@ class MainActivity : Activity() {
                 rule.maxStartKm = km.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
                 rule.maxMinutes = minutes.longValue(0, 0, 10_000).toInt()
                 rule.minPrice = price.longValue(0, 0, 100_000_000).toInt()
-                rule.action = action
+                rule.action = Action.SKIP
                 if (r == null) cfgNow.rules += rule
                 save()
                 render()

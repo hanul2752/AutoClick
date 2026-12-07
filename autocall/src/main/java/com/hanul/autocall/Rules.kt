@@ -6,15 +6,15 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-/** 규칙이 맞았을 때 할 일. 열기만(수락은 직접)은 규칙이 아니라 공통 조건의 글자(제휴·경유)로 정한다. */
+/** (예전 저장 자료 읽기용) 이제 규칙은 모두 '안 잡음'이다. */
 enum class Action(val label: String) {
     GRAB("잡기"),
     SKIP("안 잡음"),
 }
 
 /**
- * 도착지 규칙 하나. 위에서부터 차례로 보고, '안 잡음' 규칙이 맞으면 거기서 끝,
- * '잡기/열기만' 규칙은 모든 조건(금액 포함)이 맞을 때만 적용한다. 칸을 비우면 그 조건은 보지 않는다.
+ * 안 잡음 규칙 하나. 도착지가 [places]에 있고 [except]에 없으면 해당.
+ * 조건 칸(금액·운행·거리)을 모두 비우면 그 지역은 늘 안 잡고, 채우면 그 조건에 걸릴 때만 안 잡는다.
  */
 class Rule(
     val id: String = UUID.randomUUID().toString(),
@@ -24,13 +24,13 @@ class Rule(
     var places: String = "",
     /** 도착지에 이 글자가 있으면 이 규칙에서 뺀다. */
     var except: String = "",
-    /** 출발지까지 최대 거리(km). 0이면 보지 않음. */
+    /** 출발지까지 이 거리(km)를 넘으면 안 잡음. 0이면 보지 않음. */
     var maxStartKm: Double = 0.0,
-    /** 운행 예상 최대 시간(분). 0이면 보지 않음. */
+    /** 운행 예상 시간이 이 분을 넘으면 안 잡음. 0이면 보지 않음. */
     var maxMinutes: Int = 0,
-    /** 최소 금액. 0이면 보지 않음. */
+    /** 금액이 이보다 적으면 안 잡음. 0이면 보지 않음. */
     var minPrice: Int = 0,
-    var action: Action = Action.GRAB,
+    var action: Action = Action.SKIP,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("enabled", enabled).put("places", places).put("except", except)
@@ -38,13 +38,17 @@ class Rule(
 
     fun copy() = fromJson(toJson().put("id", UUID.randomUUID().toString()))
 
+    val hasCondition get() = maxStartKm > 0 || maxMinutes > 0 || minPrice > 0
+
     fun summary(): String {
         val parts = mutableListOf<String>()
         parts += if (Text.words(places).isEmpty()) "모든 도착지" else Text.words(places).joinToString(", ")
-        if (Text.words(except).isNotEmpty()) parts += "제외 " + Text.words(except).joinToString(", ")
-        if (maxStartKm > 0) parts += "출발 ${Text.km(maxStartKm)}km 이내"
-        if (maxMinutes > 0) parts += "운행 ${maxMinutes}분 이내"
-        if (minPrice > 0) parts += "%,d원 이상".format(minPrice)
+        if (Text.words(except).isNotEmpty()) parts += "빼고 잡을 곳 " + Text.words(except).joinToString(", ")
+        val cond = mutableListOf<String>()
+        if (minPrice > 0) cond += "%,d원 미만".format(minPrice)
+        if (maxMinutes > 0) cond += "운행 ${maxMinutes}분 초과"
+        if (maxStartKm > 0) cond += "출발 ${Text.km(maxStartKm)}km 초과"
+        parts += if (cond.isEmpty()) "늘 안 잡음" else cond.joinToString(" 또는 ") + "이면 안 잡음"
         return parts.joinToString(" · ")
     }
 
@@ -58,12 +62,12 @@ class Rule(
             o.optDouble("maxStartKm", 0.0).takeIf { !it.isNaN() } ?: 0.0,
             o.optInt("maxMinutes", 0),
             o.optInt("minPrice", 0),
-            runCatching { Action.valueOf(o.getString("action")) }.getOrDefault(Action.GRAB),
+            runCatching { Action.valueOf(o.getString("action")) }.getOrDefault(Action.SKIP),
         )
     }
 }
 
-/** 공통 설정 + 규칙 목록. */
+/** 공통 설정 + 안 잡음 규칙 목록. */
 class Config(
     /** 출발지까지 최대 거리(km). 넘으면 무조건 안 잡음. 0이면 보지 않음. */
     var maxStartKm: Double = 3.0,
@@ -82,18 +86,34 @@ class Config(
     var preferred: String = "",
     /** 연습 모드: 잡을 콜이어도 '수락'은 누르지 않고 멈춘다 (기록만). */
     var practice: Boolean = true,
+    /** 잡을 지역: 도착지가 이 밖이면 안 잡음. 비우면 모든 지역. */
+    var areas: String = DEFAULT_AREAS,
+    /** 최소 금액: 이보다 적으면 안 잡음. 0이면 보지 않음. */
+    var minPrice: Int = 16_000,
+    /** 단거리 예외: 출발 [shortKm] 이내이면서 운행 [shortMinutes]분 이내면 최소 금액을 [shortPrice]로. */
+    var shortKm: Double = 1.5,
+    var shortMinutes: Int = 5,
+    var shortPrice: Int = 12_000,
     val rules: MutableList<Rule> = mutableListOf(),
 ) {
+    val shortOn get() = shortKm > 0 && shortMinutes > 0 && shortPrice > 0
+
     fun toJson(): JSONObject {
         val arr = JSONArray()
         rules.forEach { arr.put(it.toJson()) }
         return JSONObject()
+            .put("v", 2)
             .put("maxStartKm", maxStartKm).put("openOnly", openOnly).put("never", never)
             .put("refreshText", refreshText).put("refreshMs", refreshMs).put("jitter", jitter)
-            .put("popupSkip", popupSkip).put("practice", practice).put("preferred", preferred).put("rules", arr)
+            .put("popupSkip", popupSkip).put("practice", practice).put("preferred", preferred)
+            .put("areas", areas).put("minPrice", minPrice)
+            .put("shortKm", shortKm).put("shortMinutes", shortMinutes).put("shortPrice", shortPrice)
+            .put("rules", arr)
     }
 
     companion object {
+        const val DEFAULT_AREAS = "청주시, 진천군, 음성군, 증평군"
+
         fun fromJson(o: JSONObject): Config {
             val c = Config(
                 o.optDouble("maxStartKm", 3.0).takeIf { !it.isNaN() } ?: 3.0,
@@ -105,27 +125,48 @@ class Config(
                 o.optBoolean("popupSkip", false),
                 preferred = o.optString("preferred", ""),
                 practice = o.optBoolean("practice", true),
+                areas = o.optString("areas", DEFAULT_AREAS),
+                minPrice = o.optInt("minPrice", 16_000),
+                shortKm = o.optDouble("shortKm", 1.5).takeIf { !it.isNaN() } ?: 1.5,
+                shortMinutes = o.optInt("shortMinutes", 5),
+                shortPrice = o.optInt("shortPrice", 12_000),
             )
             val arr = o.optJSONArray("rules") ?: JSONArray()
-            for (i in 0 until arr.length()) c.rules += Rule.fromJson(arr.getJSONObject(i))
+            val old = (0 until arr.length()).map { Rule.fromJson(arr.getJSONObject(it)) }
+            if (o.optInt("v", 1) >= 2) c.rules += old else c.rules += migrate(old)
             return c
         }
 
-        /** 처음 설치했을 때의 규칙: 말씀하신 조건을 미리 넣어 둔다. 빈 칸(이름 목록)은 직접 채운다. */
+        /**
+         * 예전(잡기·안 잡음 규칙) 자료를 안 잡음 규칙으로 옮긴다.
+         * 안 잡음 규칙보다 위에 있던 잡기 규칙의 지역은 그 안 잡음 규칙의 '빼고 잡을 곳'으로 넣고, 잡기 규칙은 없앤다.
+         * 금액·단거리 조건은 공통 조건(기본값)으로 간다. 음성·진천·증평 규칙이 없으면 새로 넣는다.
+         */
+        fun migrate(old: List<Rule>): List<Rule> {
+            val out = mutableListOf<Rule>()
+            old.forEachIndexed { i, r ->
+                if (r.action != Action.SKIP) return@forEachIndexed
+                val above = old.take(i).filter { it.action == Action.GRAB && it.enabled && it.places.isNotBlank() }
+                    .flatMap { Text.words(it.places) }
+                val except = (Text.words(r.except) + above).distinct()
+                out += Rule(r.id, r.name, r.enabled, r.places, except.joinToString(", "), action = Action.SKIP)
+            }
+            for (d in defaults().rules) {
+                if ((d.name.startsWith("진천") || d.name.startsWith("음성")) && out.none { it.name == d.name }) out += d
+            }
+            return out
+        }
+
+        /** 처음 설치했을 때: 말씀하신 조건을 미리 넣어 둔다. 빈 칸(이름 목록)은 직접 채운다. */
         fun defaults() = Config().apply {
-            rules += Rule(name = "단거리", maxStartKm = 1.5, maxMinutes = 5, minPrice = 12_000, action = Action.GRAB)
-            rules += Rule(name = "청주 시내 제외 동 (동 이름을 넣으세요)", enabled = false, action = Action.SKIP)
-            rules += Rule(name = "오창·오송·내수 읍내 (리 이름을 넣으세요)", enabled = false, minPrice = 16_000, action = Action.GRAB)
-            rules += Rule(name = "오창·오송·내수 나머지", places = "오창읍, 오송읍, 내수읍", action = Action.SKIP)
-            rules += Rule(name = "청주 면 지역 일부 (리 이름을 넣으세요)", enabled = false, minPrice = 16_000, action = Action.GRAB)
+            rules += Rule(name = "청주 시내 제외 동 (동 이름을 넣으세요)", enabled = false)
+            rules += Rule(name = "오창·오송·내수 (읍내는 빼고 잡을 곳에)", places = "오창읍, 오송읍, 내수읍")
             rules += Rule(
-                name = "청주 면 지역 나머지",
+                name = "청주 면 지역 (잡을 곳은 빼고 잡을 곳에)",
                 places = "강내면, 남일면, 남이면, 미원면, 가덕면, 낭성면, 문의면, 현도면, 옥산면, 북이면",
-                action = Action.SKIP,
             )
-            rules += Rule(name = "청주 시내", places = "청주", minPrice = 16_000, action = Action.GRAB)
-            rules += Rule(name = "음성·진천 혁신도시", places = "혁신도시, 맹동면, 덕산읍", action = Action.GRAB)
-            rules += Rule(name = "진천·증평 읍내 (리 이름을 넣으세요)", enabled = false, action = Action.GRAB)
+            rules += Rule(name = "진천·증평 (읍내·혁신도시는 빼고 잡을 곳에)", places = "진천군, 증평군", except = "혁신도시, 덕산읍")
+            rules += Rule(name = "음성 (혁신도시는 빼고 잡을 곳에)", places = "음성군", except = "혁신도시, 맹동면")
         }
     }
 }

@@ -145,7 +145,7 @@ class ScreensTest {
     @Test fun detail_naesuTownEnabled_affiliate_openOnly() {
         val c = CallReader.detail(snap(detail(walk = "도보 2.0km(약40분 )")))
         val custom = Config.defaults()
-        custom.rules[2].apply { enabled = true; places = "내수읍내수리" }
+        custom.rules[1].except = "내수읍내수리"
         val j = Judge.judge(null, c, custom, true)
         assertEquals(Verdict.OPEN, j.verdict)
     }
@@ -153,7 +153,7 @@ class ScreensTest {
     @Test fun detail_noAffiliate_grabs_evenIfBackgroundHasAffiliate() {
         val c = CallReader.detail(snap(detail(walk = "도보 2.0km(약40분 )", info = "약 15분 운행")))
         val custom = Config.defaults()
-        custom.rules[2].apply { enabled = true; places = "내수읍내수리" }
+        custom.rules[1].except = "내수읍내수리"
         assertEquals(Verdict.GRAB, Judge.judge(null, c, custom, true).verdict)
     }
 
@@ -185,10 +185,10 @@ class ScreensTest {
     @Test fun startOver3km_skip() = assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", km = 3.1, price = 50000), true))
 
     @Test fun innovationCity_jincheon_grab() =
-        assertEquals(Verdict.GRAB, judge(call("충북 진천군 덕산읍 혁신도시아파트", price = 10000), true))
+        assertEquals(Verdict.GRAB, judge(call("충북 진천군 덕산읍 혁신도시아파트", price = 16000), true))
 
     @Test fun innovationCity_eumseong_grab() =
-        assertEquals(Verdict.GRAB, judge(call("충북 음성군 맹동면 두성리", price = 10000), true))
+        assertEquals(Verdict.GRAB, judge(call("충북 음성군 맹동면 두성리", price = 16000), true))
 
     @Test fun otherRegion_skip() = assertEquals(Verdict.SKIP, judge(call("대전시 유성구 봉명동", price = 40000), true))
 
@@ -215,6 +215,30 @@ class ScreensTest {
         assertEquals("진천덕산읍혁신도시아파트", Text.norm("충북 진천군 덕산읍 혁신도시아파트"))
         assertEquals("청주흥덕구복대동", Text.norm("청주시흥덕구 복대동"))
         assertEquals("청주흥덕구복대동", Text.norm("충북 청주 흥덕구 복대동"))
+    }
+
+    @Test fun jincheonOutsideTown_skip() =
+        assertEquals(Verdict.SKIP, judge(call("충북 진천군 문백면 구곡리", price = 30000), true))
+
+    @Test fun ruleWithPriceCondition() {
+        val custom = Config.defaults()
+        custom.rules += Rule(name = "복대동 2만원 미만", places = "흥덕구 복대동", minPrice = 20000)
+        assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 복대동", price = 18000), custom, true).verdict)
+        assertEquals(Verdict.GRAB, Judge.judge(null, call("청주시흥덕구 복대동", price = 21000), custom, true).verdict)
+    }
+
+    @Test fun migrateOldRules() {
+        val old = listOf(
+            Rule(name = "단거리", maxStartKm = 1.5, maxMinutes = 5, minPrice = 12_000, action = Action.GRAB),
+            Rule(name = "오창 읍내", places = "오창읍양청리", minPrice = 16_000, action = Action.GRAB),
+            Rule(name = "오창·오송·내수 나머지", places = "오창읍, 오송읍, 내수읍", action = Action.SKIP),
+            Rule(name = "청주 시내", places = "청주", minPrice = 16_000, action = Action.GRAB),
+        )
+        val m = Config.migrate(old)
+        assertEquals("오창·오송·내수 나머지", m[0].name)
+        assertEquals("오창읍양청리", m[0].except)
+        assertEquals(true, m.all { it.action == Action.SKIP })
+        assertEquals(true, m.any { it.name.startsWith("진천") } && m.any { it.name.startsWith("음성") })
     }
 
     // endregion
