@@ -190,19 +190,19 @@ class MainActivity : Activity() {
         }
         addView(label(state, 13f, Palette.TEXT2, MEDIUM).apply { gravity = Gravity.CENTER })
         val ring = FrameLayout(context).apply {
-            background = oval(0, dp(10), Palette.ACCENT_SOFT)
+            background = oval(0, dp(5), Palette.ACCENT_SOFT)
             val playing = svc?.showing == true
             addView(ImageView(context).apply {
                 setImageResource(if (playing) R.drawable.ic_close else R.drawable.ic_play)
                 imageTintList = android.content.res.ColorStateList.valueOf(Palette.CARD)
                 background = pressable(oval(if (playing) Palette.DARK else Palette.ACCENT))
-                val pad = dp(34)
+                val pad = dp(17)
                 setPadding(pad, pad, pad, pad)
                 contentDescription = if (playing) "메뉴 닫기" else "메뉴 띄우기"
                 setOnClickListener { toggleMenu() }
-            }, FrameLayout.LayoutParams(dp(112), dp(112), Gravity.CENTER))
+            }, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
         }
-        addView(ring, lp(dp(150), dp(150)).apply { topMargin = dp(10) })
+        addView(ring, lp(dp(75), dp(75)).apply { topMargin = dp(8) })
         addView(label(if (svc?.showing == true) "메뉴 닫기" else "메뉴 띄우기", 17f, Palette.TEXT, HEAVY).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(2))
@@ -292,7 +292,7 @@ class MainActivity : Activity() {
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초" + if (c.jitter) " ±0.2" else ""),
             "선호 도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
-            "잡는 순서" to "선호 도착지 → 금액 높은 순 → 가까운 순",
+            "잡는 순서" to Ranking.label(c),
             "팝업" to "확인 눌러 상세에서 판정",
             "콜 선택 지역" to "${c.rules.count { it.enabled }}개 켜짐",
             "연습 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
@@ -448,6 +448,31 @@ class MainActivity : Activity() {
         val shortKm = decimalField(c.shortKm)
         val shortMin = numberField(c.shortMinutes.toLong(), "0")
         val shortPrice = numberField(c.shortPrice.toLong(), "0")
+        val order = Ranking.order(c).toMutableList()
+        val orderBox = vbox(4)
+        fun drawOrder() {
+            orderBox.removeAllViews()
+            order.forEachIndexed { i, k ->
+                orderBox.addView(hbox(6).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = roundRect(Palette.SOFT, dp(12).toFloat())
+                    setPadding(dp(12), dp(2), dp(4), dp(2))
+                    addView(label("${i + 1}. ${Ranking.KEYS.getValue(k)}", 15f, Palette.TEXT, BOLD), lp(0, WRAP, 1f))
+                    listOf("▲" to -1, "▼" to 1).forEach { (t, d) ->
+                        val j = i + d
+                        addView(label(t, 16f, if (j in order.indices) Palette.ACCENT else Palette.LINE, BOLD).apply {
+                            gravity = Gravity.CENTER
+                            isClickable = j in order.indices
+                            setOnClickListener {
+                                java.util.Collections.swap(order, i, j)
+                                drawOrder()
+                            }
+                        }, lp(dp(44), dp(44)))
+                    }
+                }, lp(MATCH, WRAP))
+            }
+        }
+        drawOrder()
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
             addView(switchRow("연습 모드 (수락은 누르지 않음)", practice) { practice = it }, lp(MATCH, WRAP))
@@ -473,7 +498,9 @@ class MainActivity : Activity() {
             addView(fieldLabel("선호 도착지 (맞는 콜이 여럿이면 여기 가는 콜부터)"))
             addView(preferred, lp(MATCH, WRAP))
             addView(pickLink("선호 지역 고르기 ›") { pick("선호 도착지", preferred) })
-            addView(label("조건에 맞는 콜이 여럿이면 선호 도착지 → 금액 높은 순 → 출발지 가까운 순으로 열어요. 팝업은 늘 확인을 눌러 상세 화면에서 판정해요.", 12f, Palette.TEXT2))
+            addView(fieldLabel("잡는 순서 (맞는 콜이 여럿일 때, 위가 먼저)"))
+            addView(orderBox, lp(MATCH, WRAP))
+            addView(label("화살표로 순서를 바꿔요. 팝업은 늘 확인을 눌러 상세 화면에서 판정해요.", 12f, Palette.TEXT2))
         }
         AlertDialog.Builder(this)
             .setTitle("공통 조건")
@@ -486,6 +513,7 @@ class MainActivity : Activity() {
                 c.refreshMs = interval.valueMs(3000, 500, 600_000)
                 c.jitter = jitter
                 c.preferred = preferred.text.toString().trim()
+                c.order = order.joinToString(",")
                 c.practice = practice
                 c.minPrice = minPrice.longValue(0, 0, 100_000_000).toInt()
                 c.shortKm = shortKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0

@@ -333,12 +333,28 @@ object Judge {
 object Ranking {
     fun preferred(c: Call, cfg: Config) = Text.containsAny(c.dest, Text.words(cfg.preferred)) != null
 
-    fun best(cands: List<Pair<Call, Judgement>>, cfg: Config): Pair<Call, Judgement>? =
-        cands.sortedWith(
-            compareByDescending<Pair<Call, Judgement>> { preferred(it.first, cfg) }
-                .thenByDescending { it.first.price ?: 0 }
-                .thenBy { it.first.startKm ?: Double.MAX_VALUE },
-        ).firstOrNull()
+    /** 잡는 순서 항목: 칸 글자 → 화면 이름. */
+    val KEYS = linkedMapOf("preferred" to "선호 도착지", "price" to "금액 높은 순", "near" to "출발지 가까운 순")
+
+    /** 설정의 순서 글자를 항목 목록으로 (빠진 항목은 뒤에 붙임). */
+    fun order(cfg: Config): List<String> {
+        val got = cfg.order.split(',').map { it.trim() }.filter { it in KEYS }.distinct()
+        return got + KEYS.keys.filter { it !in got }
+    }
+
+    fun label(cfg: Config) = order(cfg).joinToString(" → ") { KEYS.getValue(it) }
+
+    fun best(cands: List<Pair<Call, Judgement>>, cfg: Config): Pair<Call, Judgement>? {
+        var cmp: Comparator<Pair<Call, Judgement>> = Comparator { _, _ -> 0 }
+        for (k in order(cfg)) {
+            cmp = when (k) {
+                "preferred" -> cmp.thenByDescending { preferred(it.first, cfg) }
+                "price" -> cmp.thenByDescending { it.first.price ?: 0 }
+                else -> cmp.thenBy { it.first.startKm ?: Double.MAX_VALUE }
+            }
+        }
+        return cands.sortedWith(cmp).firstOrNull()
+    }
 
     fun note(c: Call, cfg: Config) = if (preferred(c, cfg)) " (선호 도착지)" else ""
 }

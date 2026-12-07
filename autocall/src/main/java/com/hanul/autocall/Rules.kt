@@ -75,6 +75,8 @@ class Config(
     var popupSkip: Boolean = false,
     /** 선호 도착지: 맞는 콜이 여럿이면 이 지역으로 가는 콜부터 연다 (쉼표로 여러 개). */
     var preferred: String = "",
+    /** 잡는 순서: preferred(선호 도착지)·price(금액)·near(가까운 순)을 쉼표로. */
+    var order: String = "preferred,price,near",
     /** 연습 모드: 잡을 콜이어도 '수락'은 누르지 않고 멈춘다 (기록만). */
     var practice: Boolean = true,
     /** (예전 자료용) 잡을 지역. 이제는 콜 선택 지역 목록으로 옮긴다. */
@@ -101,7 +103,7 @@ class Config(
             .put("v", 4)
             .put("maxStartKm", maxStartKm).put("openOnly", openOnly).put("never", never)
             .put("refreshText", refreshText).put("refreshMs", refreshMs).put("jitter", jitter)
-            .put("popupSkip", popupSkip).put("practice", practice).put("preferred", preferred)
+            .put("popupSkip", popupSkip).put("practice", practice).put("preferred", preferred).put("order", order)
             .put("areas", areas).put("minPrice", minPrice)
             .put("shortKm", shortKm).put("shortMinutes", shortMinutes).put("shortPrice", shortPrice)
             .put("exclude", exclude)
@@ -121,6 +123,7 @@ class Config(
                 o.optBoolean("jitter", true),
                 o.optBoolean("popupSkip", false),
                 preferred = o.optString("preferred", ""),
+                order = o.optString("order", "preferred,price,near"),
                 practice = o.optBoolean("practice", true),
                 areas = o.optString("areas", DEFAULT_AREAS),
                 minPrice = o.optInt("minPrice", 16_000),
