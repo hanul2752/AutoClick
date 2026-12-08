@@ -92,8 +92,16 @@ class SpotsTest {
     }
 
     @Test fun priced_openOnly() {
-        val r = Judge.judge(null, call("청주시흥덕구 복대동", 20000, extra = "제휴"), cfg("가경동"), true)
-        assertEquals(Verdict.OPEN, r.verdict)
+        // 제휴: 가경동에서 복대동 12,800 + 2,000 = 14,800 ≤ 20,000 → 잡음
+        assertEquals(Verdict.GRAB, Judge.judge(null, call("청주시흥덕구 복대동", 20000, extra = "제휴"), cfg("가경동"), true).verdict)
+        assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 복대동", 14000, extra = "제휴"), cfg("가경동"), true).verdict)
+        // 경유: 운행 20분 → 시간별 금액 (12,000 + 10단계 × 800 = 20,000) 이상이면 잡음
+        assertEquals(Verdict.GRAB, Judge.judge(null, call("청주시흥덕구 복대동", 20000, extra = "경유"), cfg("가경동"), true).verdict)
+        assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 복대동", 19000, extra = "경유"), cfg("가경동"), true).verdict)
+        // 제휴+경유: 시간별 금액 이상이면 열어 두기만
+        assertEquals(Verdict.OPEN, Judge.judge(null, call("청주시흥덕구 복대동", 20000, extra = "제휴 경유"), cfg("가경동"), true).verdict)
+        // 콜 선택 지역 밖(신성동)은 제휴·경유 모두 안 잡음
+        assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 신성동", 30000, extra = "경유"), cfg("가경동"), true).verdict)
     }
 
     @Test fun here_unknownName_outside() {

@@ -310,6 +310,8 @@ class MainActivity : Activity() {
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
             "단거리 수락 조건" to "${Text.km(c.baseMinutes)}분 이내 %,d원".format(c.basePrice) + if (c.baseMaxKm > 0) "\n출발지 ${Text.km(c.baseMaxKm)}km 안" else "",
             "설정 외 지역 계산" to "${Text.km(c.stepMinutes)}분마다 +%,d원".format(c.stepPrice),
+            "제휴콜" to (if (c.affiliateOn) "금액지도 + %,d원".format(c.affiliateExtra) else "금액지도 금액 그대로"),
+            "경유콜" to "운행 시간별 금액",
             "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초마다" + if (c.jitter) " (±0.2초)" else ""),
@@ -705,6 +707,8 @@ class MainActivity : Activity() {
         var jitter = c.jitter
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         val prefPrice = numberField(c.prefPriceMargin.toLong(), "0")
+        var affOn = c.affiliateOn
+        val affExtra = numberField(c.affiliateExtra.toLong(), "0")
         val prefKm = decimalField(c.prefKmMargin)
         var practice = c.practice
         val basePrice = numberField(c.basePrice.toLong(), "0")
@@ -753,7 +757,11 @@ class MainActivity : Activity() {
             addView(label("금액 지도에 칠하지 않은 도착지와 '대표지역 외'일 때: 단거리 금액에서", 12f, Palette.TEXT2))
             addView(unitRow(stepMin, "분 늘 때마다"), lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
-            addView(section("4. 그 밖의 조건"))
+            addView(section("4. 제휴·경유 콜"))
+            addView(switchRow("제휴콜 추가 금액", affOn, "켜면 금액지도 금액에 아래 금액을 더해서 판단") { affOn = it }, lp(MATCH, WRAP))
+            addView(unitRow(affExtra, "원 더해서 그 이상이면 수락"), lp(MATCH, WRAP))
+            addView(label("제휴: 금액지도에 있는 도착지만, 끄면 금액지도 금액 그대로.\n경유: 운행 시간별 금액 이상이면 수락.\n제휴+경유: 운행 시간별 금액 이상이면 5초 열어 두고 닫기.\n모두 콜 선택 지역 안에서만 적용돼요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(section("5. 그 밖의 조건"))
             addView(fieldLabel("열기만 할 글자 · 쉼표로 여러 개"))
             addView(openOnly, lp(MATCH, WRAP))
             addView(label("이 글자가 있는 콜은 조건이 맞아도 상세 화면만 열고 멈춰요. 수락은 직접 하세요.", 12f, Palette.TEXT2))
@@ -787,6 +795,8 @@ class MainActivity : Activity() {
                 c.preferred = preferred.text.toString().trim()
                 c.order = order.joinToString(",")
                 c.prefPriceMargin = prefPrice.longValue(0, 0, 1_000_000).toInt()
+                c.affiliateOn = affOn
+                c.affiliateExtra = affExtra.longValue(0, 0, 1_000_000).toInt()
                 c.prefKmMargin = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
                 c.practice = practice
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()

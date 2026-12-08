@@ -288,6 +288,8 @@ object Judge {
             return if (final) Judgement(Verdict.OPEN, "도착지를 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "도착지를 못 읽음")
         }
         val cut = !final && (c.dest.endsWith("…") || c.dest.endsWith("..."))
+        // 제휴·경유 콜은 따로 판단 (콜 선택 지역 안에서만).
+        if (affiliate(c) || via(c)) return special(context, c, cfg, final, cut)
         // 내 위치 금액표: 금액을 정한 도착지면 그 금액으로만 판단 (콜 선택 지역과 상관없이).
         val spot = cfg.spot()
         fun priced(found: String?): Judgement? {
@@ -413,9 +415,62 @@ object Judge {
             c.startKm > cfg.baseMaxKm -> "✗ 단거리: 출발지 ${Text.km(c.startKm)}km > ${Text.km(cfg.baseMaxKm)}km"
             else -> "✓ 단거리: 출발지 ${Text.km(c.startKm)}km ≤ ${Text.km(cfg.baseMaxKm)}km"
         }
+        // 제휴·경유
+        val aff = affiliate(c)
+        val v = via(c)
+        if (aff && v) out += "· 제휴·경유 콜: 콜 선택 지역 안 + 운행 시간별 금액 이상이면 5초 열어 두기 (금액지도 안 씀)"
+        else if (aff) out += "· 제휴 콜: 콜 선택 지역 안 + 금액지도 금액" + (if (cfg.affiliateOn) " + ${won(cfg.affiliateExtra)}" else "") + " 이상이면 수락"
+        else if (v) out += "· 경유 콜: 콜 선택 지역 안 + 운행 시간별 금액 이상이면 수락 (금액지도 안 씀)"
         // 열기만
         Text.containsAny(c.full, Text.words(cfg.openOnly))?.let { out += "· '$it' 있음 → 잡아도 열기만" }
         return out
+    }
+
+    fun affiliate(c: Call) = Text.norm(c.full).contains("제휴")
+    fun via(c: Call) = Text.norm(c.full).contains("경유")
+
+    /**
+     * 제휴·경유 콜: 콜 선택 지역 안에서만.
+     * - 제휴: 금액지도 금액(+추가 금액, 켰을 때) 이상이면 수락. 금액지도에 없는 도착지는 안 잡음.
+     * - 경유: 운행 시간별 금액 이상이면 수락.
+     * - 제휴+경유: 운행 시간별 금액 이상이면 상세를 열어 두기만 (5초 뒤 닫음).
+     */
+    private fun special(context: android.content.Context?, c: Call, cfg: Config, final: Boolean, cut: Boolean): Judgement {
+        val aff = affiliate(c)
+        val v = via(c)
+        val kind = if (aff && v) "제휴·경유" else if (aff) "제휴" else "경유"
+        fun unsure(why: String) = if (final) Judgement(Verdict.OPEN, "$kind: $why → 직접 판단") else Judgement(Verdict.MAYBE, "$kind: $why")
+        val areas = cfg.rules.filter { it.enabled }.flatMap { Text.words(it.places) }
+        var found: String? = null
+        var hit = Text.containsAny(c.dest, areas)
+        if (hit == null && cut) return Judgement(Verdict.MAYBE, "$kind: 도착지가 잘림")
+        if (hit == null && !hasDong(c.dest) && OTHER_AREA.containsMatchIn(c.dest.trim()) && Text.containsAny(c.dest, HOME) == null) {
+            return Judgement(Verdict.SKIP, "$kind: 콜 선택 지역 밖")
+        }
+        if (hit == null && !hasDong(c.dest)) {
+            found = if (context == null) null else
+                ROAD.find(c.dest)?.let { m -> AddressBook.dong(context, c.dest, m.groupValues[1], m.groupValues[2].toInt()) }
+                    ?: AddressBook.dongByName(context, c.dest)
+            if (found == null) return unsure("동을 모름")
+            hit = Text.containsAny("${c.dest} $found", areas)
+        }
+        if (hit == null) return Judgement(Verdict.SKIP, "$kind: 콜 선택 지역 밖")
+        if (c.price == null) return unsure("금액을 못 읽음")
+        if (aff && !v) {
+            val spot = cfg.spot() ?: return Judgement(Verdict.SKIP, "제휴: 대표지역 외라 금액지도 없음")
+            val (key, p) = spot.find(if (found == null) c.dest else "${c.dest} $found")
+                ?: return Judgement(Verdict.SKIP, "제휴: 금액지도에 없는 도착지")
+            val extra = if (cfg.affiliateOn) cfg.affiliateExtra else 0
+            val need = p + extra
+            val how = if (extra > 0) "${spot.name}에서 $key %,d원 + 제휴 %,d원".format(p, extra) else "${spot.name}에서 $key %,d원".format(p)
+            return if (c.price < need) Judgement(Verdict.SKIP, "제휴: $how → %,d원 미만".format(need))
+            else Judgement(Verdict.GRAB, "제휴: $how → %,d원 이상".format(need))
+        }
+        val need = cfg.needPrice(c.minutes) ?: return unsure("운행 시간을 못 읽음")
+        if (c.price < need) return Judgement(Verdict.SKIP, "$kind: 운행 ${c.minutes}분 → %,d원 미만".format(need))
+        if (short(c, cfg)) return Judgement(Verdict.SKIP, "$kind: 단거리(운행 ${c.minutes}분) 출발지 ${Text.km(c.startKm!!)}km (${Text.km(cfg.baseMaxKm)}km 초과)")
+        val label = "$kind: 운행 ${c.minutes}분 %,d원 이상".format(need)
+        return if (aff && v) Judgement(Verdict.OPEN, "$label → 5초 열어 두기") else Judgement(Verdict.GRAB, label)
     }
 
     /** 단거리 콜인데 출발지가 [Config.baseMaxKm]보다 먼지. */

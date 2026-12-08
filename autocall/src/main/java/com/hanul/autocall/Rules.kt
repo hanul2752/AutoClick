@@ -65,8 +65,12 @@ class Rule(
 class Config(
     /** 출발지까지 최대 거리(km). 넘으면 무조건 안 잡음 (늘 적용, 0 이하는 기본값 3km). */
     var maxStartKm: Double = 3.0,
-    /** 이 글자가 있는 콜은 조건이 맞아도 수락하지 않고 상세 화면에서 멈춤. */
-    var openOnly: String = "제휴, 경유",
+    /** 이 글자가 있는 콜은 조건이 맞아도 수락하지 않고 상세 화면을 열어 둠. (제휴·경유는 따로 판단) */
+    var openOnly: String = "",
+    /** 제휴콜 추가 금액 켜기: 켜면 금액지도 금액 + [affiliateExtra] 이상일 때 자동 수락, 끄면 금액지도 금액 그대로. */
+    var affiliateOn: Boolean = true,
+    /** 제휴콜 추가 금액(원). */
+    var affiliateExtra: Int = 2000,
     /** 이 글자가 있는 콜은 무조건 안 잡음. */
     var never: String = "",
     /** 맞는 콜이 없을 때 누를 버튼 글자와 간격. */
@@ -138,8 +142,9 @@ class Config(
         val arr = JSONArray()
         rules.forEach { arr.put(it.toJson()) }
         return JSONObject()
-            .put("v", 7)
+            .put("v", 8)
             .put("maxStartKm", maxStartKm).put("openOnly", openOnly).put("never", never)
+            .put("affiliateOn", affiliateOn).put("affiliateExtra", affiliateExtra)
             .put("refreshText", refreshText).put("refreshMs", refreshMs).put("jitter", jitter)
             .put("popupSkip", popupSkip).put("practice", practice).put("preferred", preferred).put("order", order)
             .put("prefPriceMargin", prefPriceMargin).put("prefKmMargin", prefKmMargin)
@@ -160,7 +165,7 @@ class Config(
         fun fromJson(o: JSONObject): Config {
             val c = Config(
                 o.optDouble("maxStartKm", 3.0).takeIf { !it.isNaN() && it > 0 } ?: 3.0,
-                o.optString("openOnly", "제휴, 경유").let { if (it == "제휴, 경유, 주소확인필요") "제휴, 경유" else it },
+                o.optString("openOnly", ""),
                 o.optString("never", ""),
                 o.optString("refreshText", "새로고침"),
                 o.optLong("refreshMs", 2000).coerceAtLeast(500),
@@ -205,6 +210,10 @@ class Config(
             c.baseMaxKm = o.optDouble("baseMaxKm", 0.0).takeIf { !it.isNaN() && it >= 0 } ?: 0.0
             c.refreshOnly = o.optBoolean("refreshOnly", false)
             c.prefPriceMargin = o.optInt("prefPriceMargin", 1000).coerceAtLeast(0)
+            c.affiliateOn = o.optBoolean("affiliateOn", true)
+            c.affiliateExtra = o.optInt("affiliateExtra", 2000).coerceAtLeast(0)
+            // 8: 제휴·경유는 따로 판단하므로 '열기만 할 글자'에서 뺀다.
+            if (v < 8) c.openOnly = Text.words(c.openOnly).filter { Text.norm(it) != "제휴" && Text.norm(it) != "경유" && Text.norm(it) != "주소확인필요" }.joinToString(", ")
             c.prefKmMargin = o.optDouble("prefKmMargin", 1.0).takeIf { !it.isNaN() && it >= 0 } ?: 1.0
             o.optJSONArray("tiers")?.let { t -> for (i in 0 until t.length()) t.optInt(i, 0).takeIf { it > 0 }?.let { c.tiers += it } }
             return c

@@ -112,8 +112,15 @@ class ScreensTest {
         assertEquals("강서제1동", c.start)
         assertEquals(7, c.minutes)
         assertEquals(16000, c.price)
-        // 청주 시내 16,000 이상이지만 제휴 → 열기만 (목록에서 누름)
-        assertEquals(Verdict.OPEN, judge(c, false))
+        // 제휴: 대표지역 외(금액지도 없음)면 안 잡음
+        assertEquals(Verdict.SKIP, judge(c, false))
+        // 가경동 금액지도: 가경동 12,000 + 제휴 2,000 = 14,000 ≤ 16,000 → 잡음
+        val here = Config.defaults().apply { this.here = "가경동" }
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, here, false).verdict)
+        // 추가 금액 5,000이면 17,000 > 16,000 → 안 잡음
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, here.apply { affiliateExtra = 5000 }, false).verdict)
+        // 끄면 금액지도 금액 그대로 12,000 → 잡음
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, here.apply { affiliateOn = false }, false).verdict)
     }
 
     @Test fun listPanel_cheongjuAffiliate_open() {
@@ -121,8 +128,11 @@ class ScreensTest {
         assertEquals("청주시흥덕구 신성동 신성교회", c.dest)
         assertEquals(20000, c.price)
         assertEquals(16, c.minutes)
-        val custom = Config.defaults().apply { rules += Rule(name = "신성동", places = "흥덕구 신성동") }
-        assertEquals(Verdict.OPEN, Judge.judge(null, c, custom, false).verdict)
+        // 신성동은 기본 콜 선택 지역 밖 → 제휴여도 안 잡음
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { here = "가경동" }, false).verdict)
+        // 콜 선택 지역에 넣으면 가경동 금액지도 신성동 16,000 + 2,000 = 18,000 ≤ 20,000 → 잡음
+        val custom = Config.defaults().apply { here = "가경동"; rules += Rule(name = "신성동", places = "흥덕구 신성동") }
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, custom, false).verdict)
     }
 
     @Test fun detail_readsInfoSection_notBackgroundList() {
@@ -139,16 +149,16 @@ class ScreensTest {
     @Test fun detail_near_naesuri_affiliate_open() {
         val c = CallReader.detail(snap(detail(walk = "도보 2.0km(약40분 )")))
         assertEquals(2.0, c.startKm!!, 0.001)
-        // 내수읍 내수리는 콜 선택 지역, 제휴 → 열기만
-        assertEquals(Verdict.OPEN, judge(c, true))
+        // 내수읍 내수리는 콜 선택 지역, 제휴: 가경동 금액지도 21,600 + 2,000 = 23,600 ≤ 24,000 → 잡음
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults().apply { here = "가경동" }, true).verdict)
     }
 
     @Test fun detail_naesuTownEnabled_affiliate_openOnly() {
         val c = CallReader.detail(snap(detail(walk = "도보 2.0km(약40분 )")))
-        val custom = Config.defaults()
+        val custom = Config.defaults().apply { here = "가경동"; affiliateExtra = 3000 }
         custom.rules += Rule(name = "내수 읍내", places = "청원구 내수읍 내수리")
-        val j = Judge.judge(null, c, custom, true)
-        assertEquals(Verdict.OPEN, j.verdict)
+        // 21,600 + 3,000 = 24,600 > 24,000 → 안 잡음
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, custom, true).verdict)
     }
 
     @Test fun detail_noAffiliate_grabs_evenIfBackgroundHasAffiliate() {
