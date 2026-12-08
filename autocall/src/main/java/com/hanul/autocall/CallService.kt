@@ -145,7 +145,7 @@ class CallService : AccessibilityService() {
         if (running) return
         stopWatch()
         closePanels()
-        if (!refreshOnly) suggestSpot()
+        if (!refreshOnly) { lastSpotAsk = ""; suggestSpot() }
         // 콜 목록 화면이 아니면 기억한 콜 앱을 열고, 엔진이 '콜 리스트'를 눌러 들어간다.
         val words = Text.words(ConfigStore.get(this).refreshText)
         val app = prefs.callApp
@@ -198,6 +198,7 @@ class CallService : AccessibilityService() {
                 if (verdict == Verdict.GRAB || verdict == Verdict.OPEN) buzz(verdict == Verdict.GRAB)
             },
             onFinish = {
+                main.removeCallbacks(spotTick)
                 engine = null
                 controller?.setRunning(false)
                 changed()
@@ -219,6 +220,8 @@ class CallService : AccessibilityService() {
             Toast.makeText(this, "바로콜 꺼짐: 새로고침만 누르는 중 (2초마다)", Toast.LENGTH_SHORT).show()
         }
         refreshCount = 0
+        main.removeCallbacks(spotTick)
+        if (!refreshOnly) main.postDelayed(spotTick, SPOT_MS)
         engine = e
         controller?.setRunning(true)
         e.start()
@@ -273,7 +276,19 @@ class CallService : AccessibilityService() {
         engine?.stop()
     }
 
-    /** 콜 찾기를 시작할 때 지금 위치를 한 번 보고, 가까운 대표지역이 지금 내 위치와 다르면 바꿀지 묻는다. */
+    /** 콜 찾는 동안 1분마다 위치를 보고 대표지역을 바꿀지 묻는다. */
+    private val SPOT_MS = 60_000L
+    private val spotTick = object : Runnable {
+        override fun run() {
+            if (!running || refreshOnly) return
+            suggestSpot()
+            main.postDelayed(this, SPOT_MS)
+        }
+    }
+    /** 마지막으로 물어본 것 (같은 것을 1분마다 또 묻지 않게). 다른 곳으로 바뀌면 다시 묻는다. */
+    private var lastSpotAsk = ""
+
+    /** 지금 위치를 보고, 가까운 대표지역이 지금 내 위치와 다르면 바꿀지 묻는다 (시작할 때, 그 뒤 1분마다). */
     private fun suggestSpot() {
         val c = ConfigStore.get(this)
         if (c.spots.none { it.lat != null } || !Gps.allowed(this)) return
@@ -281,6 +296,14 @@ class CallService : AccessibilityService() {
             if (l == null) return@once
             val near = Near.closest(c, l.latitude, l.longitude)
             val cur = c.spot()
+            // 물어볼 것: 가까운 대표지역 이름, 또는 대표지역 외. 없으면 다음에 같은 것을 다시 물을 수 있게 비운다.
+            val ask = when {
+                near != null && near.first.name != c.here -> "near:" + near.first.name
+                near == null && cur != null && cur.lat != null && (Near.meters(cur, l.latitude, l.longitude) ?: 0.0) > 0 -> "out:" + cur.name
+                else -> ""
+            }
+            if (ask.isEmpty() || ask == lastSpotAsk) { lastSpotAsk = ask; return@once }
+            lastSpotAsk = ask
             when {
                 near != null && near.first.name != c.here -> OverlayAsk.show(this, "가까운 대표지역이 있어요",
                     "지금 위치는 ${near.first.name} 기준 주소에서 ${Near.km(near.second)}예요.\n내 위치를 ${c.hereLabel()}에서 ${near.first.name}(으)로 바꿀까요?",

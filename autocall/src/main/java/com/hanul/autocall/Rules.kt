@@ -165,6 +165,8 @@ class Config(
     var excludeTmap: Boolean = false
     var excludeOpen: Boolean = false
     var excludeAffiliate: Boolean = false
+    /** 티맵 연습 모드: 티맵 콜은 잡을 콜이어도 콜수락을 누르지 않는다 (티맵 화면 읽기를 맞출 때까지). */
+    var tmapPractice: Boolean = true
 
     /** 고정 금액 지역 목록. */
     val fixedAreas: MutableList<FixedArea> = mutableListOf()
@@ -195,7 +197,7 @@ class Config(
             .put("rules", arr)
             .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
             .put("fixedAffVia", fixedAffVia).put("fixedVia", fixedVia)
-            .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
+            .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate).put("tmapPractice", tmapPractice)
             .put("spots", Spots.toJson(spots)).put("here", here)
             .put("tiers", org.json.JSONArray().apply { tiers.forEach { put(it) } })
     }
@@ -262,6 +264,7 @@ class Config(
             c.excludeTmap = o.optBoolean("excludeTmap", false)
             c.excludeOpen = o.optBoolean("excludeOpen", false)
             c.excludeAffiliate = o.optBoolean("excludeAffiliate", false)
+            c.tmapPractice = o.optBoolean("tmapPractice", true)
             c.prefKmMargin = o.optDouble("prefKmMargin", 1.0).takeIf { !it.isNaN() && it >= 0 } ?: 1.0
             o.optJSONArray("tiers")?.let { t -> for (i in 0 until t.length()) t.optInt(i, 0).takeIf { it > 0 }?.let { c.tiers += it } }
             return c

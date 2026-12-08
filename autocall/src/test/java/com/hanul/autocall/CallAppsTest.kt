@@ -42,4 +42,11 @@ class CallAppsTest {
         assertEquals("오픈콜", Judge.excluded(call("오픈콜"), c))
         assertEquals(null, Judge.excluded(call(""), c))
     }
+
+    @Test fun tmapAccept_onlyOne() {
+        fun b(t: String, top: Int) = Node(tmap, null, t, t, Box(0, top, 100, top + 50), true)
+        assertEquals("콜수락", CallReader.tmapAccept(Snapshot(listOf(b("거절", 900), b("콜수락", 900)), setOf(tmap)))?.text)
+        // 목록 줄마다 콜수락이 있으면 상세가 아님
+        assertEquals(null, CallReader.tmapAccept(Snapshot(listOf(b("콜수락", 300), b("콜수락", 600)), setOf(tmap))))
+    }
 }

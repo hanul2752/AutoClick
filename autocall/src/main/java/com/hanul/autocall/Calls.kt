@@ -175,7 +175,7 @@ object CallReader {
      */
     fun detail(whole: Snapshot): Call {
         // 상세가 대화상자(따로 창)로 뜨면 그 창 글자만 본다.
-        val s = whole.sameWindow(whole.button("수락"))
+        val s = whole.sameWindow(whole.button("수락") ?: tmapAccept(whole))
         val texts = s.nodes.filter { it.text.isNotEmpty() }
         val startLabel = texts.filter { it.text == "출발" }.maxByOrNull { it.bounds.top }
         val destLabel = texts.filter { it.text == "도착" }.maxByOrNull { it.bounds.top }
@@ -210,6 +210,16 @@ object CallReader {
      * 팝업('넘기기 / 확인'): 위에서 아래로 출발 → 도착 순서. 가장 아래 주소가 도착지.
      * '도보 ○km' 줄부터 확인 버튼까지만 본다(뒤에 깔린 목록 제외).
      */
+    /**
+     * 티맵 상세의 '콜수락' 버튼. 화면에 하나뿐일 때만 (목록 줄마다 콜수락이 있으면 상세가 아니다).
+     */
+    fun tmapAccept(s: Snapshot): Node? {
+        val w = Text.norm("콜수락")
+        val btns = s.nodes.filter { it.clickable && Text.norm(it.all) == w }
+        val list = btns.ifEmpty { s.nodes.filter { !it.clickable && Text.norm(it.text) == w } }
+        return list.singleOrNull()
+    }
+
     fun popup(whole: Snapshot): Call {
         val s = whole.sameWindow(whole.button("확인"))
         val ok = s.button("확인")

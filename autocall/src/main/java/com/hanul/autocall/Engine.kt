@@ -107,12 +107,12 @@ class Engine(
         val now = SystemClock.uptimeMillis()
         val cfg = ConfigStore.get(ctx)
         // 팝업은 다른 창으로 뜰 수 있어 모든 앱 창을 읽고, 목록·새로고침은 시작한 앱에서만 누른다.
-        val s = runCatching { Snapshot.read(service) }.getOrElse { Snapshot(emptyList(), emptySet()) }
-        fixTarget(s, Text.words(cfg.refreshText))
-        if (navUntil > 0 && !navigateStep(s, Text.words(cfg.refreshText), now)) return
+        val raw = runCatching { Snapshot.read(service) }.getOrElse { Snapshot(emptyList(), emptySet()) }
+        fixTarget(raw, Text.words(cfg.refreshText))
+        if (navUntil > 0 && !navigateStep(raw, Text.words(cfg.refreshText), now)) return
         if (refreshOnly) {
             if (now >= nextRefreshAt) {
-                refresh(s, Text.words(cfg.refreshText), cfg)
+                refresh(raw, Text.words(cfg.refreshText), cfg)
                 nextRefreshAt = now + refreshDelay()
             }
             later(200)
@@ -120,18 +120,26 @@ class Engine(
         }
         rejected.entries.removeAll { now - it.value > REJECT_MS }
         // 배정 완료 화면('밀어서 고객에게 도착알림')이면 수락된 것: 멈춘다 (직접 수락한 경우도).
-        if (assigned(s.only(target))) {
+        if (assigned(raw.only(target))) {
             CallLog.add(ctx, "배정", "배정 완료 화면 → 멈춤", "", "화면", "")
             onWatch(target)
             stop()
             return
         }
 
-        // 1) 상세 화면: 최종 결정
-        val accept = s.button("수락")
-        val close = s.button("닫기")
+        // 티맵: 새로고침 앱에 티맵을 골랐을 때만 티맵 화면도 판단한다. 아니면 티맵 화면은 안 본다.
+        val tmapPkgs = raw.packages.filter { it != target && CallApps.kind(it, raw) == CallApps.Kind.TMAP }.toSet()
+        val judgeTmap = cfg.refreshApps != "kakao"
+        val whole = raw
+        val s = if (judgeTmap || tmapPkgs.isEmpty()) raw else Snapshot(raw.nodes.filter { it.pkg !in tmapPkgs }, raw.packages - tmapPkgs)
+        fun isTmap(pkg: String?) = pkg != null && CallApps.kind(pkg, whole) == CallApps.Kind.TMAP
+
+        // 1) 상세 화면: 최종 결정 (카카오: 수락·닫기, 티맵: 콜수락·거절)
+        val accept = s.button("수락") ?: CallReader.tmapAccept(s)
+        val tmap = isTmap(accept?.pkg)
+        val close = if (tmap) s.only(accept?.pkg).button("거절") else s.button("닫기")
         if (accept != null) {
-            var call = CallReader.detail(s)
+            var call = CallReader.detail(if (tmap) s.only(accept.pkg) else s)
             val src = opened?.takeIf { now - openedAt < OPENED_MS && CallReader.sameDest(it.dest, call.dest) }
             if (call.startKm == null && src?.startKm != null) call = call.withStartKm(src.startKm)
             var j = Judge.judge(ctx, call, cfg, final = true)
@@ -143,9 +151,10 @@ class Engine(
             lastDetailKey = call.key
             lastDetailAt = now
             when (j.verdict) {
-                Verdict.GRAB -> if (cfg.practice) {
+                Verdict.GRAB -> if (cfg.practice || (tmap && cfg.tmapPractice)) {
                     // 연습 모드: 수락은 안 누르고, 직접 수락할 시간을 준 뒤 닫고 계속 찾는다.
-                    hold(Judgement(Verdict.GRAB, j.reason + " (연습 모드: 수락 안 누름)"), call, s, close, now)
+                    val why = if (cfg.practice) "연습 모드" else "티맵 연습 모드"
+                    hold(Judgement(Verdict.GRAB, j.reason + " ($why: 수락 안 누름)"), call, s, close, now)
                 } else {
                     click(accept)
                     record(j, call, s, "상세")
@@ -169,6 +178,7 @@ class Engine(
             // 팝업은 무조건 '확인'을 눌러 상세 화면에서 판정한다.
             // 다만 상세에서 안 잡고 닫은 바로 그 팝업이 다시 뜨면 '넘기기' (확인·닫기 반복 막기).
             val call = CallReader.popup(s)
+            // (팝업은 카카오 모양: 확인·넘기기)
             val pk = popupKey(call)
             val again = (pk.isNotEmpty() && pk in rejected) || (pk.isEmpty() && now - lastPopupRejectAt < POPUP_AGAIN_MS)
             if (again) {
@@ -195,26 +205,31 @@ class Engine(
             return
         }
         val refreshWords = Text.words(cfg.refreshText)
-        val app = s.only(target)
-        val calls = CallReader.list(app, refreshWords)
         val cands = mutableListOf<Pair<Call, Judgement>>()
-        val reservedTop = CallReader.reservedTop(app)
-        for (c in calls) {
-            // 예약콜은 검토하지 않는다 (기록에만 한 번).
-            if (CallReader.reserved(c, reservedTop)) {
-                if (seen.add(c.key)) CallLog.add(ctx, Verdict.SKIP.label, "예약콜 제외", c.describe(), "목록")
-                continue
+        // 카카오(시작한 앱)와, 골랐으면 티맵 목록도 본다.
+        val listPkgs = listOfNotNull(target) + (if (judgeTmap) tmapPkgs else emptySet())
+        for (pkg in listPkgs.ifEmpty { listOf<String?>(null) }) {
+            val app = s.only(pkg)
+            val where = if (isTmap(pkg)) "티맵 목록" else "목록"
+            val calls = CallReader.list(app, refreshWords)
+            val reservedTop = CallReader.reservedTop(app)
+            for (c in calls) {
+                // 예약콜은 검토하지 않는다 (기록에만 한 번).
+                if (CallReader.reserved(c, reservedTop)) {
+                    if (seen.add(c.key)) CallLog.add(ctx, Verdict.SKIP.label, "예약콜 제외", c.describe(), where)
+                    continue
+                }
+                val j = Judge.judge(ctx, c, cfg, final = false)
+                // 목록에서 처음 본 콜은 한 번씩 기록한다 (안 잡은 이유 확인용).
+                if (j.verdict == Verdict.SKIP && seen.add(c.key)) record(j, c, app, where, notify = false)
+                if (c.row != null && c.key !in rejected && j.verdict != Verdict.SKIP) cands += c to j
             }
-            val j = Judge.judge(ctx, c, cfg, final = false)
-            // 목록에서 처음 본 콜은 한 번씩 기록한다 (안 잡은 이유 확인용).
-            if (j.verdict == Verdict.SKIP && seen.add(c.key)) record(j, c, s, "목록", notify = false)
-            if (c.row != null && c.key !in rejected && j.verdict != Verdict.SKIP) cands += c to j
         }
         // 선호 도착지 → 금액 높은 순 → 출발지 가까운 순.
         val best = Ranking.best(cands, cfg)
         if (best != null) {
             val (pick, pickJ) = best
-            record(pickJ, pick, s, "목록 → 누름" + Ranking.note(pick, cfg), notify = false)
+            record(pickJ, pick, s.only(pick.row?.pkg), (if (isTmap(pick.row?.pkg)) "티맵 목록" else "목록") + " → 누름" + Ranking.note(pick, cfg), notify = false)
             opened = pick
             openedFromPopup = ""
             openedAt = now
