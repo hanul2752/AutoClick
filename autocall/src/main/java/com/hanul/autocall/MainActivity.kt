@@ -96,11 +96,11 @@ class MainActivity : Activity() {
                 (Updater.state as? Updater.State.Ready)?.let { content.addView(updateCard(it.release.version)) }
                 if (CallService.instance == null) content.addView(serviceCard())
                 content.addView(startCard())
-                content.addView(logCard())
                 content.addView(spotCard())
                 content.addView(commonCard())
                 content.addView(lookCard())
                 content.addView(aboutCard())
+                content.addView(logCard())
             }
             1 -> {
                 content.addView(sectionTitle("콜 선택 지역", "+ 추가", 28f) { editRule(null) })
