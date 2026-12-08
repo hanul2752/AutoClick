@@ -256,8 +256,12 @@ class Engine(
     /** 손가락 터치처럼: 버튼 안쪽 가운데 부근 한 점을 잠깐 누른다. 흔들기가 켜져 있으면 위치·누르는 시간을 조금씩 바꾼다. */
     private fun tap(n: Node, jitter: Boolean) {
         val b = n.bounds
-        val dx = if (jitter) (Random.nextDouble(-0.25, 0.25) * (b.right - b.left)).toFloat() else 0f
-        val dy = if (jitter) (Random.nextDouble(-0.2, 0.2) * (b.bottom - b.top)).toFloat() else 0f
+        // 흔들기: 가운데에서 조금만 (넓은 버튼이어도 몇 mm 안).
+        val px = ctx.resources.displayMetrics.density
+        val rx = minOf((b.right - b.left) * 0.08f, 8 * px)
+        val ry = minOf((b.bottom - b.top) * 0.1f, 6 * px)
+        val dx = if (jitter) Random.nextDouble(-1.0, 1.0).toFloat() * rx else 0f
+        val dy = if (jitter) Random.nextDouble(-1.0, 1.0).toFloat() * ry else 0f
         val path = Path().apply { moveTo(b.centerX() + dx, b.centerY() + dy) }
         onTap(b.centerX() + dx, b.centerY() + dy)
         val ms = if (jitter) Random.nextLong(60, 121) else 80L
