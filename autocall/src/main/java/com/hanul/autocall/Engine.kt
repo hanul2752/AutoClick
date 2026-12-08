@@ -39,6 +39,8 @@ class Engine(
         private set
     var target: String? = null
         private set
+    /** 대상 앱이 정해졌는지 (새로고침을 그 앱에서 찾음). */
+    private var locked = false
 
     private var nextRefreshAt = 0L
     /** 목록에서 콜을 누른 뒤 상세 화면을 기다리는 시간. */
@@ -70,6 +72,7 @@ class Engine(
         nextRefreshAt = SystemClock.uptimeMillis() + refreshDelay()
         waitUntil = 0L
         rejected.clear()
+        locked = false
         lastPopupKey = ""
         seen.clear()
         loop()
@@ -237,15 +240,19 @@ class Engine(
 
     /** 시작할 때 다른 창(키보드·다른 앱)을 잡았으면, 새로고침이 보이는 앱으로 바꾼다. */
     private fun fixTarget(s: Snapshot, words: List<String>) {
-        if (words.isEmpty() || findRefresh(s.only(target), words) != null) return
+        // 한 번 콜 앱에서 새로고침을 찾았으면 그 앱으로 고정 (다른 앱 버튼을 누르지 않게).
+        if (locked || words.isEmpty()) return
+        if (findRefresh(s.only(target), words) != null) { locked = true; return }
         val pkg = refreshPackage(s, words) ?: return
         if (pkg == target) return
         CallLog.add(ctx, "대상", "대상 앱 바꿈: ${target ?: "없음"} → $pkg", "", "화면", "")
         target = pkg
+        locked = true
     }
 
+    /** 새로고침 글자 노드 (글자 칸 자체, 아이콘·버튼 테두리 말고). 없으면 그 글자를 가진 버튼. */
     private fun findRefresh(app: Snapshot, words: List<String>): Node? = words.firstNotNullOfOrNull { w ->
-        app.buttonContaining(w) ?: app.nodes.filter { Text.norm(it.text).contains(Text.norm(w)) }.maxByOrNull { it.bounds.top }
+        app.nodes.filter { Text.norm(it.text).contains(Text.norm(w)) }.maxByOrNull { it.bounds.top } ?: app.buttonContaining(w)
     }
 
     private fun record(j: Judgement, call: Call, s: Snapshot, where: String, notify: Boolean = true) {
@@ -256,12 +263,9 @@ class Engine(
     /** 손가락 터치처럼: 버튼 안쪽 가운데 부근 한 점을 잠깐 누른다. 흔들기가 켜져 있으면 위치·누르는 시간을 조금씩 바꾼다. */
     private fun tap(n: Node, jitter: Boolean) {
         val b = n.bounds
-        // 흔들기: 가운데에서 조금만 (넓은 버튼이어도 몇 mm 안).
-        val px = ctx.resources.displayMetrics.density
-        val rx = minOf((b.right - b.left) * 0.08f, 8 * px)
-        val ry = minOf((b.bottom - b.top) * 0.1f, 6 * px)
-        val dx = if (jitter) Random.nextDouble(-1.0, 1.0).toFloat() * rx else 0f
-        val dy = if (jitter) Random.nextDouble(-1.0, 1.0).toFloat() * ry else 0f
+        // 글자 가운데를 정확히 누른다 (탐지 방지는 간격·누르는 시간만 흔든다).
+        val dx = 0f
+        val dy = 0f
         val path = Path().apply { moveTo(b.centerX() + dx, b.centerY() + dy) }
         onTap(b.centerX() + dx, b.centerY() + dy)
         val ms = if (jitter) Random.nextLong(60, 121) else 80L
