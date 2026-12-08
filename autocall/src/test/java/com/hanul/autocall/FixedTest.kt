@@ -41,9 +41,13 @@ class FixedTest {
 
     @Test fun affiliateOnly_noExtra() = assertEquals(Verdict.GRAB, v(call("세종 조치원읍", 30000, extra = "제휴")))
 
-    @Test fun outside_notUsed() {
-        // 대표지역 외에서는 고정 금액 지역을 안 쓰고 일반 판단 (세종은 콜 선택 지역이 아니라 제외)
-        assertEquals(Verdict.SKIP, v(call("세종특별자치시 조치원읍 신안리", 30000), cfg().apply { here = "" }))
+    @Test fun outside_switch() {
+        // 켜면(기본) 대표지역 외에서도 적용
+        assertEquals(Verdict.GRAB, v(call("세종특별자치시 조치원읍 신안리", 30000), cfg().apply { here = "" }))
+        // 끄면 대표지역 외에서는 안 쓰고 일반 판단 (세종은 콜 선택 지역이 아니라 제외)
+        assertEquals(Verdict.SKIP, v(call("세종특별자치시 조치원읍 신안리", 30000), cfg().apply { here = ""; fixedOutside = false }))
+        // 꺼도 대표지역 안이면 적용
+        assertEquals(Verdict.GRAB, v(call("세종특별자치시 조치원읍 신안리", 30000), cfg().apply { fixedOutside = false }))
     }
 
     @Test fun disabled_normal() =

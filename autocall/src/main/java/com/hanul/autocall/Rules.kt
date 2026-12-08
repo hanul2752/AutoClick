@@ -74,7 +74,7 @@ class UpTier(
     }
 }
 
-/** 고정 금액 지역: 이 지역으로 가는 콜은 동·읍·면·리와 상관없이 [price]원 이상이면 수락 (대표지역 안에 있을 때만). */
+/** 고정 금액 지역: 이 지역으로 가는 콜은 동·읍·면·리와 상관없이 [price]원 이상이면 수락 (대표지역 외에서는 [Config.fixedOutside]를 켰을 때만). */
 class FixedArea(
     val id: String = UUID.randomUUID().toString(),
     var name: String = "새 지역",
@@ -218,6 +218,8 @@ class Config(
     var fixedAffVia: Boolean = false
     /** 고정 금액 지역에서 경유 콜도 수락 (끄면 일반 계산으로 판단). */
     var fixedVia: Boolean = false
+    /** 대표지역 외에서도 고정 금액 지역 적용 (끄면 대표지역 외에서는 거리·운행 시간·콜 선택 지역으로만 판단). */
+    var fixedOutside: Boolean = true
 
     /** 예전(안 잡음 규칙) 자료: 지역 자료로 [invert]해서 콜 선택 지역으로 바꿔야 함. */
     var legacy: Boolean = false
@@ -240,7 +242,7 @@ class Config(
             .put("exclude", exclude)
             .put("rules", arr)
             .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
-            .put("fixedAffVia", fixedAffVia).put("fixedVia", fixedVia)
+            .put("fixedAffVia", fixedAffVia).put("fixedVia", fixedVia).put("fixedOutside", fixedOutside)
             .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate).put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("upOn", upOn).put("upTiers", JSONArray().apply { upTiers.forEach { put(it.toJson()) } })
             .put("spots", Spots.toJson(spots)).put("here", here)
             .put("tiers", org.json.JSONArray().apply { tiers.forEach { put(it) } })
@@ -304,6 +306,7 @@ class Config(
             o.optJSONArray("fixed")?.let { f -> for (i in 0 until f.length()) c.fixedAreas += FixedArea.fromJson(f.getJSONObject(i)) }
             c.fixedAffVia = o.optBoolean("fixedAffVia", false)
             c.fixedVia = o.optBoolean("fixedVia", false)
+            c.fixedOutside = o.optBoolean("fixedOutside", true)
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
             c.excludeTmap = o.optBoolean("excludeTmap", false)
             c.excludeOpen = o.optBoolean("excludeOpen", false)

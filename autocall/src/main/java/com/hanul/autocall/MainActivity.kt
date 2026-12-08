@@ -389,11 +389,12 @@ class MainActivity : Activity() {
         content.addView(sectionTitle("고정 금액 지역", "+ 추가", 22f) { editFixed(null) }, lp(MATCH, WRAP).apply { topMargin = dp(18) })
         content.addView(label("여기 넣은 지역으로 가는 콜은 동·읍·면·리와 상관없이 정한 금액 이상이면 무조건 수락해요. " +
             "최대 출발지 거리만 지키고, 다른 조건(안 잡을 글자·단거리·제휴 추가 금액·열기만)은 보지 않아요. " +
-            "금액이 모자라면 일반 콜처럼 판단해요. 내 위치가 대표지역 외일 때는 쓰지 않아요.", 12f, Palette.TEXT2)
+            "금액이 모자라면 일반 콜처럼 판단해요.", 12f, Palette.TEXT2)
             .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), dp(6)) })
         content.addView(card(18, 14).apply {
             addView(switchRow("제휴+경유 콜도 수락", cfg.fixedAffVia, "끄면 고정 금액 지역이어도 지금처럼 열기만 해요") { v -> cfg.fixedAffVia = v; save() }, lp(MATCH, WRAP))
             addView(switchRow("경유 콜도 수락", cfg.fixedVia, "끄면 고정 금액 지역이어도 일반 콜처럼 계산해요") { v -> cfg.fixedVia = v; save() }, lp(MATCH, WRAP))
+            addView(switchRow("대표지역 외에서도 적용", cfg.fixedOutside, "끄면 내 위치가 대표지역 외일 때는 고정 금액 지역을 안 보고 거리·운행 시간·콜 선택 지역으로만 판단해요") { v -> cfg.fixedOutside = v; save() }, lp(MATCH, WRAP))
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(8) })
         cfg.fixedAreas.forEach { content.addView(fixedRow(it)) }
     }
