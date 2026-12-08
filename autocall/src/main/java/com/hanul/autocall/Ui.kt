@@ -77,6 +77,11 @@ class Prefs private constructor(private val p: SharedPreferences) {
         get() = p.getInt("ctrl_transp", 0).coerceIn(0, 100)
         set(v) = p.edit().putInt("ctrl_transp", v).apply()
 
+    /** 콜 앱(새로고침을 찾은 앱) 패키지. 시작할 때 다른 화면이면 이 앱을 연다. */
+    var callApp: String?
+        get() = p.getString("call_app", null)
+        set(v) = p.edit().putString("call_app", v).apply()
+
     companion object {
         const val MARKER_MIN = 28
         const val MARKER_MAX = 80

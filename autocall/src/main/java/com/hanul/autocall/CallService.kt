@@ -97,6 +97,7 @@ class CallService : AccessibilityService() {
     }
 
     private val tapMark by lazy { TapMark(this) }
+    private val prefs by lazy { Prefs.of(this) }
     private var refreshCount = 0
 
     /** 지금 새로고침만 누르는 중인지. */
@@ -125,6 +126,32 @@ class CallService : AccessibilityService() {
         stopWatch()
         closePanels()
         if (!refreshOnly) suggestSpot()
+        // 콜 목록 화면이 아니면 기억한 콜 앱을 열고, 엔진이 '콜 리스트'를 눌러 들어간다.
+        val words = Text.words(ConfigStore.get(this).refreshText)
+        val app = prefs.callApp
+        val now = runCatching { Snapshot.read(this) }.getOrNull()
+        // 목록 화면(새로고침 글자가 보임)이면 그대로 시작.
+        val onList = words.isEmpty() || now == null ||
+            now.nodes.any { n -> !n.desc && words.any { w -> Text.norm(n.text).contains(Text.norm(w)) } }
+        // 콜 앱이 이미 앞에 있으면(콜 대기 첫 화면 등) 열지 않고 '콜 리스트'만 눌러 들어간다.
+        val appInFront = !onList && app != null && now != null && app in now.packages
+        var nav = false
+        var startTarget = target
+        if (appInFront) {
+            nav = true
+            startTarget = app
+        } else if (!onList) {
+            val launch = app?.let { packageManager.getLaunchIntentForPackage(it) }
+            if (launch == null) {
+                Toast.makeText(this, "콜 리스트 화면에서 한 번 시작해 주세요 (그다음부터는 자동으로 콜 앱을 열어요)", Toast.LENGTH_LONG).show()
+            } else {
+                launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                runCatching { startActivity(launch) }.onSuccess {
+                    nav = true
+                    startTarget = app
+                }
+            }
+        }
         val e = Engine(
             this,
             onEvent = { verdict, msg ->
@@ -138,7 +165,9 @@ class CallService : AccessibilityService() {
             },
             onTap = { x, y -> tapMark.show(x, y) },
             refreshOnly = refreshOnly,
-            startTarget = target,
+            startTarget = startTarget,
+            navigate = nav,
+            onCallApp = { pkg -> if (prefs.callApp != pkg) prefs.callApp = pkg },
             onWatch = { pkg -> watchTrip(pkg) },
             onRefresh = { found -> if (found) refreshCount++; controller?.onRefresh(refreshCount, found) },
             covered = { x, y -> controller?.covers(x, y) == true },
