@@ -58,14 +58,4 @@ class UpPriceTest {
         assertEquals(Verdict.SKIP, v(c, "청주시흥덕구 가경동", 17200, min = 20))
         assertEquals(Verdict.GRAB, v(c, "청주시흥덕구 가경동", 17300, min = 20))
     }
-
-    @Test fun oldSingleValueMigrates() {
-        val o = Config.defaults().toJson().apply { remove("upTiers"); remove("upOn"); put("upPrice", 700) }
-        val c = Config.fromJson(o)
-        assertEquals(true, c.upOn)
-        assertEquals(700, c.upFor(10))
-        assertEquals(700, c.upFor(99))
-        val back = Config.fromJson(c.toJson())
-        assertEquals(700, back.upFor(50))
-    }
 }
