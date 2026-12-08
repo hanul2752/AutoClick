@@ -437,7 +437,7 @@ object Judge {
         val dest = if (found == null) c.dest else "${c.dest} $found"
         // 내 위치 금액표
         val spot = cfg.spot()
-        if (spot == null) out += "· 내 위치: 대표지역 외 (금액표 안 씀)"
+        if (spot == null) out += "· 내 위치: 미설정지역 (금액표 안 씀)"
         else {
             val pc = if (Splits.of(dest) != null) Splits.piece(context, c.dest, ROAD.find(c.dest)?.groupValues?.get(1), ROAD.find(c.dest)?.groupValues?.get(2)?.toIntOrNull()) else null
             Splits.of(dest)?.let { out += if (pc != null) "· 1동·2동: '$pc'" else "· 1동·2동을 몰라 두 금액 중 높은 금액" }
