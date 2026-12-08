@@ -346,6 +346,81 @@ object Judge {
         return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
     }
 
+    /**
+     * 판정 확인용: 조건마다 어떻게 봤는지 한 줄씩 (앞에서 걸려도 끝까지 다 본다).
+     * ✓ 통과, ✗ 걸림, · 해당 없음/참고.
+     */
+    fun details(context: android.content.Context?, c: Call, cfg: Config): List<String> {
+        val out = mutableListOf<String>()
+        fun won(v: Int) = "%,d원".format(v)
+        // 읽은 값
+        out += "읽음: 출발 ${c.startKm?.let { Text.km(it) + "km" } ?: "?"} · 운행 ${c.minutes?.let { "${it}분" } ?: "?"} · 금액 ${c.price?.let { won(it) } ?: "?"}"
+        out += "도착지 글자: ${c.dest.ifBlank { "(못 읽음)" }}"
+        // 안 잡을 글자
+        val never = Text.containsAny(c.full, Text.words(cfg.never))
+        out += if (never != null) "✗ 항상 안 잡을 글자 '$never' 있음" else "✓ 항상 안 잡을 글자 없음"
+        // 출발지 거리
+        if (cfg.maxStartKm > 0) out += when {
+            c.startKm == null -> "· 출발지 거리 못 읽음"
+            c.startKm > cfg.maxStartKm -> "✗ 출발지 ${Text.km(c.startKm)}km > 최대 ${Text.km(cfg.maxStartKm)}km"
+            else -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 최대 ${Text.km(cfg.maxStartKm)}km"
+        }
+        // 동 찾기 (도착지에 동이 없을 때 주소표)
+        var found: String? = null
+        if (c.dest.isNotBlank() && !hasDong(c.dest)) {
+            found = if (context == null) null else
+                ROAD.find(c.dest)?.let { m -> AddressBook.dong(context, c.dest, m.groupValues[1], m.groupValues[2].toInt()) }
+                    ?: AddressBook.dongByName(context, c.dest)
+            out += if (found != null) "· 동 이름 없음 → 주소표로 '$found'" else "· 동 이름 없음, 주소표에서도 못 찾음"
+        }
+        val dest = if (found == null) c.dest else "${c.dest} $found"
+        // 내 위치 금액표
+        val spot = cfg.spot()
+        if (spot == null) out += "· 내 위치: 대표지역 외 (금액표 안 씀)"
+        else {
+            val hitP = spot.find(dest)
+            out += when {
+                hitP == null -> "· ${spot.name} 금액표: 이 도착지 금액 없음"
+                c.price == null -> "· ${spot.name} 금액표: ${hitP.first} ${won(hitP.second)} (금액 못 읽음)"
+                c.price >= hitP.second -> "✓ ${spot.name} 금액표: ${hitP.first} ${won(hitP.second)} 이상"
+                else -> "✗ ${spot.name} 금액표: ${hitP.first} ${won(hitP.second)} 미만"
+            }
+        }
+        // 콜 선택 지역
+        val rules = cfg.rules.filter { it.enabled }
+        val ruleHit = rules.firstNotNullOfOrNull { r -> Text.containsAny(dest, Text.words(r.places))?.let { Triple(cfg.rules.indexOf(r) + 1, r.name, it) } }
+        out += if (ruleHit != null) "✓ 콜 선택 지역: ${ruleHit.first}번 ${ruleHit.second} ('${ruleHit.third}')"
+        else if (Text.containsAny(dest, HOME) == null && OTHER_AREA.containsMatchIn(c.dest.trim())) "✗ 콜 선택 지역 밖 (다른 시·군)"
+        else "✗ 콜 선택 지역에 없음"
+        // 운행 시간 금액
+        val need = cfg.needPrice(c.minutes)
+        out += when {
+            need == null -> "· 운행 시간 못 읽음 → 시간별 금액 못 봄"
+            c.price == null -> "· 운행 ${c.minutes}분 → ${won(need)} 이상 필요 (금액 못 읽음)"
+            c.price >= need -> "✓ 운행 ${c.minutes}분 → ${won(need)} 이상"
+            else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
+        }
+        // 청주 동 지역
+        if (cfg.cityDongPrice > 0) {
+            val isDong = ruleHit != null && CITY_DONG.matches(ruleHit.third.trim())
+            out += when {
+                !isDong -> "· 청주 동 지역 금액(${won(cfg.cityDongPrice)}): 해당 안 됨"
+                c.price != null && c.price >= cfg.cityDongPrice -> "✓ 청주 동 지역 ${won(cfg.cityDongPrice)} 이상 (시간 상관없이)"
+                else -> "✗ 청주 동 지역 ${won(cfg.cityDongPrice)} 미만"
+            }
+        }
+        // 단거리
+        if (cfg.baseMaxKm > 0) out += when {
+            c.minutes == null || c.minutes > cfg.baseMinutes -> "· 단거리(${Text.km(cfg.baseMinutes)}분 이하) 아님"
+            c.startKm == null -> "· 단거리지만 출발지 거리 못 읽음"
+            c.startKm > cfg.baseMaxKm -> "✗ 단거리: 출발지 ${Text.km(c.startKm)}km > ${Text.km(cfg.baseMaxKm)}km"
+            else -> "✓ 단거리: 출발지 ${Text.km(c.startKm)}km ≤ ${Text.km(cfg.baseMaxKm)}km"
+        }
+        // 열기만
+        Text.containsAny(c.full, Text.words(cfg.openOnly))?.let { out += "· '$it' 있음 → 잡아도 열기만" }
+        return out
+    }
+
     /** 단거리 콜인데 출발지가 [Config.baseMaxKm]보다 먼지. */
     private fun short(c: Call, cfg: Config) =
         cfg.baseMaxKm > 0 && c.minutes != null && c.minutes <= cfg.baseMinutes && c.startKm != null && c.startKm > cfg.baseMaxKm

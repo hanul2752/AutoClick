@@ -88,6 +88,11 @@ class JudgePanel(private val service: CallService) {
             }, lp(MATCH, WRAP))
             box.addView(c.label(call.describe(), 14f, Palette.TEXT, BOLD).apply { setLineSpacing(0f, 1.2f) })
             box.addView(c.label(j.reason, 12f, color))
+            // 확인용: 조건마다 어떻게 봤는지.
+            box.addView(c.label(Judge.details(service, call, cfg).joinToString("\n"), 12f, Palette.TEXT2).apply {
+                setLineSpacing(0f, 1.25f)
+                setPadding(0, c.dp(4), 0, 0)
+            })
             list.addView(box, lp(MATCH, WRAP))
             list.addView(View(c).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
         }
