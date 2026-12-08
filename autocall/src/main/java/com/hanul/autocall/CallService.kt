@@ -55,8 +55,9 @@ class CallService : AccessibilityService() {
                 val pkg = event.packageName?.toString() ?: return
                 if (pkg == packageName) return
                 val e = engine
+                // 멈춰 있으면 배정 완료 화면이 떴는지 본다 (화면 안 내용만 바뀌는 경우도 있어 두 알림 모두).
                 if (e != null) { if (e.watches(pkg)) e.poke() }
-                else if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) noticeAssigned(pkg)
+                else noticeAssigned(pkg)
             }
         }
     }
@@ -220,7 +221,7 @@ class CallService : AccessibilityService() {
             startTarget = startTarget,
             navigate = nav,
             onCallApp = { pkg -> if (prefs.callApp != pkg) prefs.callApp = pkg },
-            onWatch = { pkg -> watchTrip(pkg) },
+            onWatch = { pkg, assigned -> watchTrip(pkg, assigned) },
             onRefresh = { found -> if (found) refreshCount++; controller?.onRefresh(refreshCount, found) },
             covered = { x, y -> controller?.covers(x, y) == true },
         )
@@ -245,12 +246,17 @@ class CallService : AccessibilityService() {
     private var watchAssigned = false
     private var watchUntil = 0L
     private val watchTick = Runnable { checkTrip() }
+    private val WATCH_MS = 3 * 60 * 60_000L
 
-    private fun watchTrip(pkg: String?) {
+    /**
+     * 운행을 지켜본다. [assigned]면 배정 완료 화면을 이미 본 것.
+     * 수락을 누르자마자 내비로 넘어가면 배정 화면을 못 볼 수 있어, 시간 제한은 길게 둔다 (운행이 길어도 끝나면 묻게).
+     */
+    private fun watchTrip(pkg: String?, assigned: Boolean) {
         if (pkg == null || !ConfigStore.get(this).autoReturn) return
         watchPkg = pkg
-        watchAssigned = false
-        watchUntil = android.os.SystemClock.uptimeMillis() + 10 * 60_000
+        watchAssigned = assigned
+        watchUntil = android.os.SystemClock.uptimeMillis() + WATCH_MS
         main.removeCallbacks(watchTick)
         main.postDelayed(watchTick, 3000)
     }
@@ -269,7 +275,7 @@ class CallService : AccessibilityService() {
         val s = runCatching { Snapshot.read(this, pkg) }.getOrNull() ?: return
         if (Engine.assigned(s)) {
             CallLog.add(this, "배정", "배정 완료 화면 봄 → 운행이 끝나면 다시 시작할지 물음", "", "화면", "")
-            watchTrip(pkg)
+            watchTrip(pkg, assigned = true)
         }
     }
 
@@ -298,7 +304,11 @@ class CallService : AccessibilityService() {
                 return
             }
         }
-        if (!watchAssigned && now > watchUntil) { stopWatch(); return }
+        if (now > watchUntil) {
+            CallLog.add(this, "운행", "${WATCH_MS / 3_600_000}시간 동안 콜 대기 화면으로 안 돌아와 지켜보기 끝", "", "화면", "")
+            stopWatch()
+            return
+        }
         main.postDelayed(watchTick, 3000)
     }
     // endregion
