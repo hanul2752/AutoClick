@@ -65,7 +65,7 @@ class CallService : AccessibilityService() {
 
     /** 콜 앱에서 '운행 완료'를 누르면: 콜 찾기를 다시 시작할지 묻는다. */
     private fun onClicked(e: AccessibilityEvent) {
-        if (running) return
+        if (running || !ConfigStore.get(this).autoReturn) return
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) return
         val words = (e.text.orEmpty().map { it.toString() } + listOfNotNull(e.contentDescription?.toString(), runCatching { e.source?.text?.toString() }.getOrNull()))
@@ -247,7 +247,7 @@ class CallService : AccessibilityService() {
     private val watchTick = Runnable { checkTrip() }
 
     private fun watchTrip(pkg: String?) {
-        if (pkg == null) return
+        if (pkg == null || !ConfigStore.get(this).autoReturn) return
         watchPkg = pkg
         watchAssigned = false
         watchUntil = android.os.SystemClock.uptimeMillis() + 10 * 60_000
@@ -262,7 +262,7 @@ class CallService : AccessibilityService() {
      * 그래야 운행이 끝났을 때 다시 시작할지 물을 수 있다.
      */
     private fun noticeAssigned(pkg: String) {
-        if (watchPkg != null || pkg != prefs.callApp) return
+        if (watchPkg != null || pkg != prefs.callApp || !ConfigStore.get(this).autoReturn) return
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastAssignedCheck < 2000) return
         lastAssignedCheck = now
