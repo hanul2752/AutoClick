@@ -183,7 +183,7 @@ class Controller(private val service: CallService) {
 
     private fun showWhere() {
         val c = ConfigStore.get(service)
-        where.text = c.spot()?.name ?: "외"
+        where.text = c.spot()?.name ?: "미설정"
         where.contentDescription = "내 위치 ${c.hereLabel()}, 누르면 바꿈"
     }
 

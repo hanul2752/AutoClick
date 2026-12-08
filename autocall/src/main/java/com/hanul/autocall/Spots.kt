@@ -60,7 +60,7 @@ class Spot(var name: String, var home: String = "", val prices: LinkedHashMap<St
 
 object Spots {
     /** 대표지역 밖에 있을 때 (운행 시간 요금). */
-    const val OUTSIDE = "대표지역 외"
+    const val OUTSIDE = "미설정지역"
 
     /**
      * 금액 지도의 이름을 도착지 글자로: '청주시 흥덕구 가경동' → '흥덕구 가경동',
