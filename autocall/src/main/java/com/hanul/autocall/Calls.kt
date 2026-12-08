@@ -281,7 +281,7 @@ object Judge {
 
     fun judge(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
         Text.containsAny(c.full, Text.words(cfg.never))?.let { return Judgement(Verdict.SKIP, "'$it' 콜") }
-        if (cfg.maxStartKm > 0 && c.startKm != null && c.startKm > cfg.maxStartKm) {
+        if (c.startKm != null && c.startKm > cfg.maxStartKm) {
             return Judgement(Verdict.SKIP, "출발지 ${Text.km(c.startKm)}km (${Text.km(cfg.maxStartKm)}km 초과)")
         }
         if (c.dest.isBlank()) {
@@ -366,7 +366,7 @@ object Judge {
         val never = Text.containsAny(c.full, Text.words(cfg.never))
         out += if (never != null) "✗ 항상 안 잡을 글자 '$never' 있음" else "✓ 항상 안 잡을 글자 없음"
         // 출발지 거리
-        if (cfg.maxStartKm > 0) out += when {
+        out += when {
             c.startKm == null -> "· 출발지 거리 못 읽음"
             c.startKm > cfg.maxStartKm -> "✗ 출발지 ${Text.km(c.startKm)}km > 최대 ${Text.km(cfg.maxStartKm)}km"
             else -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 최대 ${Text.km(cfg.maxStartKm)}km"

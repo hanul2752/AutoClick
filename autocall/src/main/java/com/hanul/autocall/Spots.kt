@@ -105,7 +105,7 @@ object Spots {
             c.stepMinutes = f.optDouble("stepMin", c.stepMinutes).takeIf { !it.isNaN() && it >= 0 } ?: c.stepMinutes
             c.stepPrice = f.optInt("stepPrice", c.stepPrice)
             if (f.has("baseKm")) c.baseMaxKm = f.optDouble("baseKm", c.baseMaxKm).takeIf { !it.isNaN() && it >= 0 } ?: c.baseMaxKm
-            if (f.has("maxKm")) c.maxStartKm = f.optDouble("maxKm", c.maxStartKm).takeIf { !it.isNaN() && it >= 0 } ?: c.maxStartKm
+            if (f.has("maxKm")) c.maxStartKm = f.optDouble("maxKm", c.maxStartKm).takeIf { !it.isNaN() && it > 0 } ?: c.maxStartKm
         }
         o.optJSONArray("tiers")?.let { t ->
             c.tiers.clear()

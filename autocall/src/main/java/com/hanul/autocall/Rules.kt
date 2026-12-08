@@ -63,7 +63,7 @@ class Rule(
 
 /** 공통 설정 + 콜 선택 지역 목록. */
 class Config(
-    /** 출발지까지 최대 거리(km). 넘으면 무조건 안 잡음. 0이면 보지 않음. */
+    /** 출발지까지 최대 거리(km). 넘으면 무조건 안 잡음 (늘 적용, 0 이하는 기본값 3km). */
     var maxStartKm: Double = 3.0,
     /** 이 글자가 있는 콜은 조건이 맞아도 수락하지 않고 상세 화면에서 멈춤. */
     var openOnly: String = "제휴, 경유",
@@ -159,7 +159,7 @@ class Config(
 
         fun fromJson(o: JSONObject): Config {
             val c = Config(
-                o.optDouble("maxStartKm", 3.0).takeIf { !it.isNaN() } ?: 3.0,
+                o.optDouble("maxStartKm", 3.0).takeIf { !it.isNaN() && it > 0 } ?: 3.0,
                 o.optString("openOnly", "제휴, 경유").let { if (it == "제휴, 경유, 주소확인필요") "제휴, 경유" else it },
                 o.optString("never", ""),
                 o.optString("refreshText", "새로고침"),

@@ -307,7 +307,7 @@ class MainActivity : Activity() {
             addView(label("편집", 14f, Palette.ACCENT, BOLD))
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
-            "최대 출발지 거리" to (if (c.maxStartKm > 0) Text.km(c.maxStartKm) + "km" else "제한 없음"),
+            "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
             "단거리 수락 조건" to "${Text.km(c.baseMinutes)}분 이내 %,d원".format(c.basePrice) + if (c.baseMaxKm > 0) "\n출발지 ${Text.km(c.baseMaxKm)}km 안" else "",
             "설정 외 지역 계산" to "${Text.km(c.stepMinutes)}분마다 +%,d원".format(c.stepPrice),
             "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
@@ -743,7 +743,7 @@ class MainActivity : Activity() {
             addView(label("켜 두면 잡을 콜을 찾아 상세 화면까지 열고 멈춰요. 기록으로 판정이 맞는지 본 뒤 끄세요.", 12f, Palette.TEXT2))
             addView(section("1. 최대 출발지 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
-            addView(label("모든 콜에 적용돼요 (금액 지도 금액으로 잡는 콜 포함). 0이면 제한 없음.", 12f, Palette.TEXT2))
+            addView(label("모든 콜에 적용돼요 (금액 지도 금액으로 잡는 콜 포함).", 12f, Palette.TEXT2))
             addView(section("2. 단거리 수락 조건"))
             addView(unitRow(baseMin, "분 이내 운행은"), lp(MATCH, WRAP))
             addView(unitRow(basePrice, "원 이상이고"), lp(MATCH, WRAP))
@@ -753,7 +753,6 @@ class MainActivity : Activity() {
             addView(label("금액 지도에 칠하지 않은 도착지와 '대표지역 외'일 때: 단거리 금액에서", 12f, Palette.TEXT2))
             addView(unitRow(stepMin, "분 늘 때마다"), lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
-            addView(label("청주시의 동(읍·면·리 제외)으로 가는 콜은 운행 시간과 상관없이 이 금액 이상이면 잡아요. 콜 선택 지역에서 뺀 동은 적용 안 해요. 0이면 안 써요.", 12f, Palette.TEXT2))
             addView(section("4. 그 밖의 조건"))
             addView(fieldLabel("열기만 할 글자 · 쉼표로 여러 개"))
             addView(openOnly, lp(MATCH, WRAP))
@@ -779,7 +778,7 @@ class MainActivity : Activity() {
             .setTitle("공통 조건")
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("저장") { _, _ ->
-                c.maxStartKm = km.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
+                c.maxStartKm = km.text.toString().trim().toDoubleOrNull()?.takeIf { it > 0 }?.coerceAtMost(1000.0) ?: c.maxStartKm
                 c.openOnly = openOnly.text.toString().trim()
                 c.never = never.text.toString().trim()
                 c.refreshText = refresh.text.toString().trim()

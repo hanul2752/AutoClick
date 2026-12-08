@@ -138,7 +138,7 @@ class Engine(
             if (call.startKm == null && src?.startKm != null) call = call.withStartKm(src.startKm)
             var j = Judge.judge(ctx, call, cfg, final = true)
             // 상세 지도 위 거리 글자는 못 읽을 때가 많다. 목록·팝업에서 거리를 못 가져왔으면 수락하지 않고 멈춘다.
-            if (j.verdict == Verdict.GRAB && call.startKm == null && cfg.maxStartKm > 0) {
+            if (j.verdict == Verdict.GRAB && call.startKm == null) {
                 j = Judgement(Verdict.OPEN, j.reason + " · 출발지 거리를 몰라 직접 판단")
             }
             val again = call.key == lastDetailKey && now - lastDetailAt < 15_000
