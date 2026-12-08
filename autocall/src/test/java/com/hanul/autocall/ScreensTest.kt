@@ -112,8 +112,8 @@ class ScreensTest {
         assertEquals("강서제1동", c.start)
         assertEquals(7, c.minutes)
         assertEquals(16000, c.price)
-        // 제휴: 대표지역 외(금액지도 없음)면 안 잡음
-        assertEquals(Verdict.SKIP, judge(c, false))
+        // 제휴는 일반 콜과 같게 + 2,000: 대표지역 외면 운행 7분 13,600 + 2,000 = 15,600 ≤ 16,000 → 잡음
+        assertEquals(Verdict.GRAB, judge(c, false))
         // 가경동 금액지도: 가경동 12,000 + 제휴 2,000 = 14,000 ≤ 16,000 → 잡음
         val here = Config.defaults().apply { this.here = "가경동" }
         assertEquals(Verdict.GRAB, Judge.judge(null, c, here, false).verdict)
@@ -128,11 +128,12 @@ class ScreensTest {
         assertEquals("청주시흥덕구 신성동 신성교회", c.dest)
         assertEquals(20000, c.price)
         assertEquals(16, c.minutes)
-        // 신성동은 기본 콜 선택 지역 밖 → 제휴여도 안 잡음
-        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { here = "가경동" }, false).verdict)
-        // 콜 선택 지역에 넣으면 가경동 금액지도 신성동 16,000 + 2,000 = 18,000 ≤ 20,000 → 잡음
-        val custom = Config.defaults().apply { here = "가경동"; rules += Rule(name = "신성동", places = "흥덕구 신성동") }
-        assertEquals(Verdict.GRAB, Judge.judge(null, c, custom, false).verdict)
+        // 대표지역 외: 신성동은 기본 콜 선택 지역 밖 → 안 잡음
+        assertEquals(Verdict.SKIP, judge(c, false))
+        // 가경동 금액지도에 신성동 16,000 → 일반 콜처럼 금액지도 우선: 16,000 + 2,000 = 18,000 ≤ 20,000 → 잡음
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults().apply { here = "가경동" }, false).verdict)
+        // 추가 금액 5,000이면 21,000 > 20,000 → 안 잡음
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { here = "가경동"; affiliateExtra = 5000 }, false).verdict)
     }
 
     @Test fun detail_readsInfoSection_notBackgroundList() {

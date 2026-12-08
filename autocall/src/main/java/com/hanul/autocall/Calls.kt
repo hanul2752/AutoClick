@@ -288,8 +288,11 @@ object Judge {
             return if (final) Judgement(Verdict.OPEN, "도착지를 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "도착지를 못 읽음")
         }
         val cut = !final && (c.dest.endsWith("…") || c.dest.endsWith("..."))
-        // 제휴·경유 콜은 따로 판단 (콜 선택 지역 안에서만).
-        if (affiliate(c) || via(c)) return special(context, c, cfg, final, cut)
+        // 경유 콜은 따로 판단 (콜 선택 지역 안에서만, 운행 시간별 금액).
+        if (via(c)) return special(context, c, cfg, final, cut)
+        // 제휴 콜은 일반 콜과 같게 보되, 추가 금액을 켜면 필요한 금액에 더한다.
+        val extra = if (affiliate(c) && cfg.affiliateOn) cfg.affiliateExtra else 0
+        val plus = if (extra > 0) " + 제휴 %,d원".format(extra) else ""
         // 내 위치 금액표: 금액을 정한 도착지면 그 금액으로만 판단 (콜 선택 지역과 상관없이).
         val spot = cfg.spot()
         fun priced(found: String?): Judgement? {
@@ -298,8 +301,8 @@ object Judge {
             if (c.price == null) {
                 return if (final) Judgement(Verdict.OPEN, "금액을 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "금액을 못 읽음")
             }
-            if (c.price < p) return Judgement(Verdict.SKIP, "${s.name}에서 $key → %,d원 미만".format(p))
-            val label = "${s.name}에서 $key %,d원 이상".format(p)
+            if (c.price < p + extra) return Judgement(Verdict.SKIP, "${s.name}에서 $key %,d원$plus → %,d원 미만".format(p, p + extra))
+            val label = "${s.name}에서 $key %,d원$plus 이상".format(p)
             val open = Text.containsAny(c.full, Text.words(cfg.openOnly))
             return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
         }
@@ -343,12 +346,12 @@ object Judge {
         if (c.price == null) {
             return if (final) Judgement(Verdict.OPEN, "금액을 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "금액을 못 읽음")
         }
-        val need = cfg.needPrice(c.minutes)
+        val need = cfg.needPrice(c.minutes)?.plus(extra)
         val label = when {
             need == null -> return if (final) Judgement(Verdict.OPEN, "운행 시간을 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "운행 시간을 못 읽음")
-            c.price < need -> return Judgement(Verdict.SKIP, "운행 ${c.minutes}분 → %,d원 미만".format(need))
+            c.price < need -> return Judgement(Verdict.SKIP, "운행 ${c.minutes}분$plus → %,d원 미만".format(need))
             short(c, cfg) -> return Judgement(Verdict.SKIP, "단거리(운행 ${c.minutes}분) 출발지 ${Text.km(c.startKm!!)}km (${Text.km(cfg.baseMaxKm)}km 초과)")
-            else -> "운행 ${c.minutes}분 %,d원 이상".format(need)
+            else -> "운행 ${c.minutes}분$plus %,d원 이상".format(need)
         }
         val open = Text.containsAny(c.full, Text.words(cfg.openOnly))
         return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
@@ -373,6 +376,8 @@ object Judge {
             c.startKm > cfg.maxStartKm -> "✗ 출발지 ${Text.km(c.startKm)}km > 최대 ${Text.km(cfg.maxStartKm)}km"
             else -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 최대 ${Text.km(cfg.maxStartKm)}km"
         }
+        // 제휴(경유 아님)이고 추가 금액을 켰으면 필요한 금액에 더해서 보여 준다.
+        val ex = if (affiliate(c) && !via(c) && cfg.affiliateOn) cfg.affiliateExtra else 0
         // 동 찾기 (도착지에 동이 없을 때 주소표)
         var found: String? = null
         if (c.dest.isNotBlank() && !hasDong(c.dest)) {
@@ -386,7 +391,7 @@ object Judge {
         val spot = cfg.spot()
         if (spot == null) out += "· 내 위치: 대표지역 외 (금액표 안 씀)"
         else {
-            val hitP = spot.find(dest)
+            val hitP = spot.find(dest)?.let { it.first to it.second + ex }
             out += when {
                 hitP == null -> "· ${spot.name} 금액표: 이 도착지 금액 없음"
                 c.price == null -> "· ${spot.name} 금액표: ${hitP.first} ${won(hitP.second)} (금액 못 읽음)"
@@ -401,7 +406,7 @@ object Judge {
         else if (Text.containsAny(dest, HOME) == null && OTHER_AREA.containsMatchIn(c.dest.trim())) "✗ 콜 선택 지역 밖 (다른 시·군)"
         else "✗ 콜 선택 지역에 없음"
         // 운행 시간 금액
-        val need = cfg.needPrice(c.minutes)
+        val need = cfg.needPrice(c.minutes)?.plus(ex)
         out += when {
             need == null -> "· 운행 시간 못 읽음 → 시간별 금액 못 봄"
             c.price == null -> "· 운행 ${c.minutes}분 → ${won(need)} 이상 필요 (금액 못 읽음)"
@@ -419,7 +424,7 @@ object Judge {
         val aff = affiliate(c)
         val v = via(c)
         if (aff && v) out += "· 제휴·경유 콜: 콜 선택 지역 안 + 운행 시간별 금액 이상이면 5초 열어 두기 (금액지도 안 씀)"
-        else if (aff) out += "· 제휴 콜: 콜 선택 지역 안 + 금액지도 금액" + (if (cfg.affiliateOn) " + ${won(cfg.affiliateExtra)}" else "") + " 이상이면 수락"
+        else if (aff) out += "· 제휴 콜: 일반 콜과 같게" + (if (cfg.affiliateOn) ", 필요한 금액에 ${won(cfg.affiliateExtra)} 더함" else " (추가 금액 꺼짐)")
         else if (v) out += "· 경유 콜: 콜 선택 지역 안 + 운행 시간별 금액 이상이면 수락 (금액지도 안 씀)"
         // 열기만
         Text.containsAny(c.full, Text.words(cfg.openOnly))?.let { out += "· '$it' 있음 → 잡아도 열기만" }
@@ -430,10 +435,8 @@ object Judge {
     fun via(c: Call) = Text.norm(c.full).contains("경유")
 
     /**
-     * 제휴·경유 콜: 콜 선택 지역 안에서만.
-     * - 제휴: 금액지도 금액(+추가 금액, 켰을 때) 이상이면 수락. 금액지도에 없는 도착지는 안 잡음.
-     * - 경유: 운행 시간별 금액 이상이면 수락.
-     * - 제휴+경유: 운행 시간별 금액 이상이면 상세를 열어 두기만 (5초 뒤 닫음).
+     * 경유 콜: 콜 선택 지역 안에서만, 운행 시간별 금액 이상이면 수락.
+     * 제휴+경유는 운행 시간별 금액 이상이면 상세를 열어 두기만 (5초 뒤 닫음).
      */
     private fun special(context: android.content.Context?, c: Call, cfg: Config, final: Boolean, cut: Boolean): Judgement {
         val aff = affiliate(c)
@@ -456,16 +459,6 @@ object Judge {
         }
         if (hit == null) return Judgement(Verdict.SKIP, "$kind: 콜 선택 지역 밖")
         if (c.price == null) return unsure("금액을 못 읽음")
-        if (aff && !v) {
-            val spot = cfg.spot() ?: return Judgement(Verdict.SKIP, "제휴: 대표지역 외라 금액지도 없음")
-            val (key, p) = spot.find(if (found == null) c.dest else "${c.dest} $found")
-                ?: return Judgement(Verdict.SKIP, "제휴: 금액지도에 없는 도착지")
-            val extra = if (cfg.affiliateOn) cfg.affiliateExtra else 0
-            val need = p + extra
-            val how = if (extra > 0) "${spot.name}에서 $key %,d원 + 제휴 %,d원".format(p, extra) else "${spot.name}에서 $key %,d원".format(p)
-            return if (c.price < need) Judgement(Verdict.SKIP, "제휴: $how → %,d원 미만".format(need))
-            else Judgement(Verdict.GRAB, "제휴: $how → %,d원 이상".format(need))
-        }
         val need = cfg.needPrice(c.minutes) ?: return unsure("운행 시간을 못 읽음")
         if (c.price < need) return Judgement(Verdict.SKIP, "$kind: 운행 ${c.minutes}분 → %,d원 미만".format(need))
         if (short(c, cfg)) return Judgement(Verdict.SKIP, "$kind: 단거리(운행 ${c.minutes}분) 출발지 ${Text.km(c.startKm!!)}km (${Text.km(cfg.baseMaxKm)}km 초과)")
