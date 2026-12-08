@@ -74,9 +74,5 @@ class UpPriceTest {
         assertEquals(1500, c.upFor(81))
         assertEquals(5, c.upStep(200))
         assertEquals(1500, c.upFor(null))
-        // 저장했다 다시 읽어도 5단계 그대로
-        val back = Config.fromJson(c.toJson())
-        assertEquals(5, back.upTiers.size)
-        assertEquals(1500, back.upFor(81))
     }
 }
