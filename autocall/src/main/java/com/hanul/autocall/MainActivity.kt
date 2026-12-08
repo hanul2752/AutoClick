@@ -213,7 +213,7 @@ class MainActivity : Activity() {
         })
         addView(label("콜 대기 화면에서 메뉴의 ▶를 누르세요", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
         // 바로콜 끄기: 콜 판단 없이 새로고침만 (오토클릭처럼)
-        addView(switchRow("바로콜 끄기 (새로고침만 2초마다)", cfg.refreshOnly) { on ->
+        addView(switchRow("바로콜 끄기", cfg.refreshOnly, "새로고침만 2초마다 눌러요") { on ->
             val svc = CallService.instance
             if (svc != null) svc.setRefreshOnly(on) else { cfg.refreshOnly = on; save() }
             render()
@@ -276,9 +276,18 @@ class MainActivity : Activity() {
         addView(label(unit, 15f, Palette.TEXT2, MEDIUM), lp(0, WRAP, 1f))
     }
 
-    private fun switchRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) = Switch(this).apply {
+    /** 스위치 한 줄: 제목, 아래 줄에 작은 회색 설명 ([sub]). */
+    private fun switchRow(text: String, checked: Boolean, sub: String? = null, onChange: (Boolean) -> Unit) = Switch(this).apply {
         isChecked = checked
-        this.text = text
+        this.text = if (sub == null) text else android.text.SpannableStringBuilder(text).apply {
+            append("\n")
+            val start = length
+            append(sub)
+            setSpan(android.text.style.AbsoluteSizeSpan(13, true), start, length, 0)
+            setSpan(android.text.style.ForegroundColorSpan(Palette.TEXT2), start, length, 0)
+            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, length, 0)
+        }
+        setLineSpacing(0f, 1.2f)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         setTextColor(Palette.TEXT)
         typeface = BOLD
@@ -299,12 +308,12 @@ class MainActivity : Activity() {
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
             "최대 출발지 거리" to (if (c.maxStartKm > 0) Text.km(c.maxStartKm) + "km" else "제한 없음"),
-            "단거리 수락 조건" to "${Text.km(c.baseMinutes)}분 이내 %,d원".format(c.basePrice) + if (c.baseMaxKm > 0) ", 출발지 ${Text.km(c.baseMaxKm)}km 안" else "",
+            "단거리 수락 조건" to "${Text.km(c.baseMinutes)}분 이내 %,d원".format(c.basePrice) + if (c.baseMaxKm > 0) "\n출발지 ${Text.km(c.baseMaxKm)}km 안" else "",
             "설정 외 지역 계산" to "${Text.km(c.stepMinutes)}분마다 +%,d원".format(c.stepPrice),
             "청주 동 지역 수락 금액" to (if (c.cityDongPrice > 0) "%,d원 이상".format(c.cityDongPrice) else "안 씀"),
             "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
-            "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초" + if (c.jitter) " ±0.2" else ""),
+            "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초마다" + if (c.jitter) " (±0.2초)" else ""),
             "우선 선택 선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
             "잡는 순서" to Ranking.label(c),
             "팝업" to "확인 눌러 상세에서 판정",
@@ -724,7 +733,7 @@ class MainActivity : Activity() {
         drawOrder()
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
-            addView(switchRow("연습 모드 (수락은 누르지 않음)", practice) { practice = it }, lp(MATCH, WRAP))
+            addView(switchRow("연습 모드", practice, "수락은 누르지 않아요") { practice = it }, lp(MATCH, WRAP))
             addView(label("켜 두면 잡을 콜을 찾아 상세 화면까지 열고 멈춰요. 기록으로 판정이 맞는지 본 뒤 끄세요.", 12f, Palette.TEXT2))
             addView(section("1. 최대 출발지 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
@@ -742,7 +751,7 @@ class MainActivity : Activity() {
             addView(unitRow(cityDong, "원 이상이면 잡음"), lp(MATCH, WRAP))
             addView(label("청주시의 동(읍·면·리 제외)으로 가는 콜은 운행 시간과 상관없이 이 금액 이상이면 잡아요. 콜 선택 지역에서 뺀 동은 적용 안 해요. 0이면 안 써요.", 12f, Palette.TEXT2))
             addView(section("5. 그 밖의 조건"))
-            addView(fieldLabel("열기만 할 글자 (쉼표로 여러 개)"))
+            addView(fieldLabel("열기만 할 글자 · 쉼표로 여러 개"))
             addView(openOnly, lp(MATCH, WRAP))
             addView(label("이 글자가 있는 콜은 조건이 맞아도 상세 화면만 열고 멈춰요. 수락은 직접 하세요.", 12f, Palette.TEXT2))
             addView(fieldLabel("항상 안 잡을 글자"))
@@ -751,11 +760,11 @@ class MainActivity : Activity() {
             addView(refresh, lp(MATCH, WRAP))
             addView(fieldLabel("새로고침 간격"))
             addView(interval.view, lp(MATCH, WRAP))
-            addView(switchRow("탐지 방지 (간격 ±0.2초, 위치 ±15%)", jitter) { jitter = it }, lp(MATCH, WRAP))
+            addView(switchRow("탐지 방지", jitter, "간격 ±0.2초, 누르는 위치 ±15%") { jitter = it }, lp(MATCH, WRAP))
             addView(fieldLabel("우선 선택 선호도착지"))
             addView(preferred, lp(MATCH, WRAP))
             addView(pickLink("선호도착지 고르기 ›") { pick("우선 선택 선호도착지", preferred) })
-            addView(fieldLabel("잡는 순서 (맞는 콜이 여럿일 때, 위가 먼저)"))
+            addView(fieldLabel("잡는 순서\n맞는 콜이 여럿일 때 위가 먼저"))
             addView(orderBox, lp(MATCH, WRAP))
             addView(label("화살표로 순서를 바꿔요. 팝업은 늘 확인을 눌러 상세 화면에서 판정해요.", 12f, Palette.TEXT2))
         }
@@ -838,7 +847,7 @@ class MainActivity : Activity() {
             }, lp(MATCH, WRAP))
             addView(fieldLabel("이름"))
             addView(name, lp(MATCH, WRAP))
-            addView(fieldLabel("잡을 도착지 (쉼표로 여러 개)"))
+            addView(fieldLabel("잡을 도착지 · 쉼표로 여러 개"))
             addView(places, lp(MATCH, WRAP))
             addView(pickLink("지역에서 고르기 ›") { pick(area?.fullName ?: "잡을 지역", places, scope = area) })
             addView(label("동·읍·면·리 이름을 넣으세요. 띄어쓰기와 '시·군' 글자는 무시해요 (청주시흥덕구 = 청주 흥덕구).", 12f, Palette.TEXT2))
