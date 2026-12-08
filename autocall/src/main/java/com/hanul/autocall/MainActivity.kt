@@ -314,7 +314,7 @@ class MainActivity : Activity() {
             "제휴콜" to (if (c.affiliateOn) "일반 콜 + %,d원".format(c.affiliateExtra) else "일반 콜과 같게"),
             "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
-            "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초마다" + if (c.jitter) " (±0.2초)" else ""),
+            "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else (if (c.jitter) "${Text.km(c.refreshMs / 1000.0)}~${Text.km((c.refreshMs + 1000) / 1000.0)}초 무작위" else "${Text.km(c.refreshMs / 1000.0)}초마다")),
             "잡는 순서" to Ranking.label(c),
             "우선 선택 선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
             "선호도착지 범위" to "%,d원 싸도 · ${Text.km(c.prefKmMargin)}km 멀어도".format(c.prefPriceMargin),
@@ -849,7 +849,7 @@ class MainActivity : Activity() {
             addView(refresh, lp(MATCH, WRAP))
             addView(fieldLabel("새로고침 간격"))
             addView(interval.view, lp(MATCH, WRAP))
-            addView(switchRow("탐지 방지", jitter, "간격 ±0.2초, 누르는 위치 ±15%") { jitter = it }, lp(MATCH, WRAP))
+            addView(switchRow("탐지 방지", jitter, "간격~간격+1초 무작위 (2초면 2~3초), 누르는 위치 ±15%") { jitter = it }, lp(MATCH, WRAP))
             addView(fieldLabel("잡는 순서\n맞는 콜이 여럿일 때 위가 먼저"))
             addView(orderBox, lp(MATCH, WRAP))
             addView(label("화살표로 순서를 바꿔요. 팝업은 늘 확인을 눌러 상세 화면에서 판정해요.", 12f, Palette.TEXT2))

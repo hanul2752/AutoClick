@@ -95,7 +95,8 @@ class Engine(
     private fun refreshDelay(): Long {
         val cfg = ConfigStore.get(ctx)
         var d = if (refreshOnly) REFRESH_ONLY_MS else cfg.refreshMs
-        if (cfg.jitter) d += Random.nextLong(-200, 201)
+        // 탐지 방지: 정한 간격 ~ 간격+1초 사이에서 무작위 (2초면 2~3초).
+        if (cfg.jitter) d += Random.nextLong(0, 1001)
         return d.coerceAtLeast(500)
     }
 

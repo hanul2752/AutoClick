@@ -95,7 +95,7 @@ class Config(
     /** 맞는 콜이 없을 때 누를 버튼 글자와 간격. */
     var refreshText: String = "새로고침",
     var refreshMs: Long = 2000,
-    /** 새로고침 간격을 ±0.2초 흔든다. */
+    /** 탐지 방지: 새로고침 간격을 간격~간격+1초 사이 무작위로, 누르는 위치도 흔든다. */
     var jitter: Boolean = true,
     /** (안 씀) 예전 팝업 설정. 이제 팝업은 늘 확인을 눌러 상세에서 판정한다. */
     var popupSkip: Boolean = false,
