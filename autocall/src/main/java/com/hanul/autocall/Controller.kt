@@ -163,13 +163,14 @@ class Controller(private val service: CallService) {
 
     fun onRefresh(n: Int, found: Boolean) {
         if (!shown) return
-        val t = if (found) "↻$n" else "↻못찾음"
-        bubbleText.text = t
-        bubbleText.textSize = (if (t.length > 4) 11f else 14f) * sc
+        // 횟수는 안 보이고, 새로고침을 못 찾았을 때만 '못찾음'.
+        bubbleText.text = if (found) "콜" else "못찾음"
+        bubbleText.textSize = (if (found) 18f else 12f) * sc
+        bubbleText.maxLines = 1
         bubbleText.setTextColor(if (found) Palette.ON_DARK else 0xFFFF6B6B.toInt())
-        count.text = t
-        count.setTextColor(if (found) Palette.ON_DARK else 0xFFFF6B6B.toInt())
-        count.visibility = View.VISIBLE
+        count.text = if (found) "" else "못찾음"
+        count.setTextColor(0xFFFF6B6B.toInt())
+        count.visibility = if (found) View.GONE else View.VISIBLE
     }
 
     /** 바로콜 메인 화면 열기. */
@@ -243,11 +244,69 @@ class Controller(private val service: CallService) {
 
     private fun setCollapsed(value: Boolean) {
         if (collapsed == value) return
-        savePos()
-        collapsed = value
-        prefs.controllerCollapsed = value
-        prefs.controllerPos(key())?.let { params.x = it.x; params.y = it.y }
-        apply()
+        if (!value) {
+            // 펼치기 (오토클릭과 같게): 원 자리를 기억하고, 원이 붙어 있던 쪽에서 반대 방향으로 그 자리에서 펼친다.
+            val bw = bubble.width.takeIf { it > 0 } ?: sdp(54)
+            val bh = bubble.height.takeIf { it > 0 } ?: sdp(54)
+            val ax = params.x
+            val ay = params.y
+            anchor = android.graphics.Point(ax, ay)
+            collapsed = false
+            prefs.controllerCollapsed = false
+            show(collapsed)
+            afterLayout {
+                val screen = Screen.size(service)
+                params.x = if (ax + bw / 2 > screen.x / 2) ax + bw - root.width else ax
+                params.y = if (ay + bh / 2 > screen.y / 2) ay + bh - root.height else ay
+                clamp()
+            }
+        } else {
+            // 접기: 펼친 뒤 옮기지 않았으면 원래 원 자리로, 옮겼으면 메뉴의 가까운 모서리로.
+            val mw = root.width
+            val mh = root.height
+            val mx = params.x
+            val my = params.y
+            val back = anchor
+            anchor = null
+            collapsed = true
+            prefs.controllerCollapsed = true
+            show(collapsed)
+            if (back != null) {
+                params.x = back.x
+                params.y = back.y
+                update()
+                afterLayout { clamp() }
+            } else {
+                afterLayout {
+                    val screen = Screen.size(service)
+                    params.x = if (mx + mw / 2 > screen.x / 2) mx + mw - root.width else mx
+                    params.y = if (my + mh / 2 > screen.y / 2) my + mh - root.height else my
+                    clamp()
+                    savePos()
+                }
+            }
+        }
+    }
+
+    /** 접은 원에서 펼쳤을 때 그 원의 자리. 다시 접으면 여기로 돌아간다. 펼친 메뉴를 옮기면 지운다. */
+    private var anchor: android.graphics.Point? = null
+
+    private fun show(collapsed: Boolean) {
+        pill.visibility = if (collapsed) View.GONE else View.VISIBLE
+        bubble.visibility = if (collapsed) View.VISIBLE else View.GONE
+        update()
+    }
+
+    /** 실제 크기를 잰 뒤에 [block]을 한 번 실행한다. */
+    private fun afterLayout(block: () -> Unit) {
+        root.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, oldL: Int, oldT: Int, oldR: Int, oldB: Int) {
+                if (v.width == 0) return
+                v.removeOnLayoutChangeListener(this)
+                block()
+            }
+        })
+        root.requestLayout()
     }
 
     private fun apply() {
@@ -308,6 +367,7 @@ class Controller(private val service: CallService) {
                     dragging = false
                     clamp()
                     savePos()
+                    if (!collapsed) anchor = null
                 }
             }
             return true

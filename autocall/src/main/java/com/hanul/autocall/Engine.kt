@@ -250,9 +250,9 @@ class Engine(
         locked = true
     }
 
-    /** 새로고침 글자 노드 (글자 칸 자체, 아이콘·버튼 테두리 말고). 없으면 그 글자를 가진 버튼. */
+    /** 화면에 보이는 '새로고침' 글자 노드 (아이콘의 숨은 이름표·버튼 테두리는 빼고). */
     private fun findRefresh(app: Snapshot, words: List<String>): Node? = words.firstNotNullOfOrNull { w ->
-        app.nodes.filter { Text.norm(it.text).contains(Text.norm(w)) }.maxByOrNull { it.bounds.top } ?: app.buttonContaining(w)
+        app.nodes.filter { !it.desc && Text.norm(it.text).contains(Text.norm(w)) }.maxByOrNull { it.bounds.top }
     }
 
     private fun record(j: Judgement, call: Call, s: Snapshot, where: String, notify: Boolean = true) {

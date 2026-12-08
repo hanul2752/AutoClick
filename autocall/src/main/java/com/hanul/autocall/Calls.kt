@@ -26,6 +26,8 @@ class Node(
     val clickable: Boolean,
     /** 몇 번째 창인지 (대화상자·팝업은 따로 창으로 뜨는 경우가 많다). */
     val window: Int = 0,
+    /** 글자가 화면에 보이는 글자가 아니라 숨은 이름표(아이콘 설명)인지. */
+    val desc: Boolean = false,
 )
 
 /** 지금 화면 한 장: 앱 창들의 노드. */
@@ -77,7 +79,8 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
 
         private fun walk(pkg: String, node: AccessibilityNodeInfo, out: MutableList<Node>, w: Int): String {
             if (!node.isVisibleToUser) return ""
-            val own = node.text?.toString()?.trim().orEmpty().ifEmpty { node.contentDescription?.toString()?.trim().orEmpty() }
+            val shown = node.text?.toString()?.trim().orEmpty()
+            val own = shown.ifEmpty { node.contentDescription?.toString()?.trim().orEmpty() }
                 .replace('\n', ' ').replace(ICON_CHARS, "").trim()
             val sb = StringBuilder(own)
             for (i in 0 until node.childCount) {
@@ -90,7 +93,7 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
                 val r = Rect()
                 node.getBoundsInScreen(r)
                 val b = Box(r.left, r.top, r.right, r.bottom)
-                if (!b.isEmpty) out += Node(pkg, node, own, all, b, node.isClickable, w)
+                if (!b.isEmpty) out += Node(pkg, node, own, all, b, node.isClickable, w, desc = shown.isEmpty())
             }
             return all
         }
