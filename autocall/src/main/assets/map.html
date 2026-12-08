@@ -128,7 +128,7 @@ if(S.fare.stepMin===15)S.fare.stepMin=1.5;
 // 칠해 둔 금액이 금액 목록에 없으면 다시 넣음 (색이 회색으로 안 보이게).
 function fixTiers(){const u=new Set(S.tiers);for(const r in S.prices)for(const v of Object.values(S.prices[r]))u.add(v);S.tiers=[...u].sort((a,b)=>a-b)}fixTiers();
 if(!APP)try{localStorage.setItem('barocall-map3',JSON.stringify(S))}catch(e){}
-const OUT='대표지역 외';
+const OUT='미설정지역';
 S.fare.maxKm??=3;
 const F=[['fBm','baseMin'],['fBp','basePrice'],['fSm','stepMin'],['fSp','stepPrice'],['fKm','maxKm'],['fBk','baseKm']];
 function fareNeed(m){const f=S.fare;if(m<=f.baseMin||f.stepMin<=0)return f.basePrice;return f.basePrice+Math.ceil((m-f.baseMin)/f.stepMin)*f.stepPrice}
@@ -156,7 +156,7 @@ function draw(){
  const items=Object.entries(pr).sort((a,b)=>b[1]-a[1]);
  document.getElementById('sumT').textContent=`${rep}에 있을 때 (${items.length}곳)${dirty?' · 저장 안 됨':''}`;
  document.getElementById('saveRep').classList.toggle('need',dirty);document.getElementById('dirty').textContent=dirty?'저장 안 됨':'';
- document.getElementById('sum').innerHTML=rep===OUT?'<p class="mute">대표지역 밖에 있을 때는 지도를 칠하지 않고, 모든 도착지를 위 운행 시간 요금으로 판단해요.</p>':items.length?items.map(([id,v])=>{const f=MAP.f.find(x=>x.id===id);return `<div class="li"><i style="background:${col(v)}"></i><div><b>${won(v)}원</b> ${esc(short(id))}</div></div>`}).join(''):'<p class="mute">아직 칠한 곳이 없어요. 이 위치에서는 모든 도착지를 운행 시간 표로 판단해요.</p>';
+ document.getElementById('sum').innerHTML=rep===OUT?'<p class="mute">미설정지역일 때는 지도를 칠하지 않고, 모든 도착지를 위 운행 시간 요금으로 판단해요.</p>':items.length?items.map(([id,v])=>{const f=MAP.f.find(x=>x.id===id);return `<div class="li"><i style="background:${col(v)}"></i><div><b>${won(v)}원</b> ${esc(short(id))}</div></div>`}).join(''):'<p class="mute">아직 칠한 곳이 없어요. 이 위치에서는 모든 도착지를 운행 시간 표로 판단해요.</p>';
  save();
 }
 // 확대·이동
@@ -188,7 +188,7 @@ svg.addEventListener('pointermove',e=>{
 svg.addEventListener('pointerleave',()=>tip.style.display='none');
 svg.addEventListener('pointerup',e=>{PT.delete(e.pointerId);if(pinch){if(PT.size<2)pinch=null;drag=null;return}const was=drag;drag=null;if(moved)return;const el=document.elementFromPoint(e.clientX,e.clientY);const id=el?.dataset?.id;if(!id||!was)return;
  if(pick){const f=MAP.f.find(x=>x.id===id);const nm=f.name;if(!S.reps.some(r=>r.name===nm))S.reps.push({name:nm,home:id});setPick(false);go(nm,()=>msg(`대표지역 '${nm}'을 넣었어요.`));return}
- if(!rep)return;if(rep===OUT){msg('대표지역 외에서는 운행 시간 요금만 써요. 칠하려면 대표지역을 고르세요.');return}const pr=W;if(!tier||pr[id]===tier)delete pr[id];else pr[id]=tier;dirty=true;draw()});
+ if(!rep)return;if(rep===OUT){msg('미설정지역에서는 운행 시간 요금만 써요. 칠하려면 대표지역을 고르세요.');return}const pr=W;if(!tier||pr[id]===tier)delete pr[id];else pr[id]=tier;dirty=true;draw()});
 document.getElementById('zCity').onclick=()=>fit(isCity);
 document.getElementById('zAll').onclick=()=>fit();
 document.getElementById('zIn').onclick=()=>zoom(1/1.4);
@@ -201,7 +201,7 @@ function go(r,after){if(r===rep){draw();after&&after();return}
 function ask3(t,m,yes,no){document.getElementById('d3T').textContent=t;document.getElementById('d3M').textContent=m;const d=document.getElementById('dlg3');d.classList.add('open');
  document.getElementById('d3Yes').onclick=()=>{d.classList.remove('open');yes()};document.getElementById('d3No').onclick=()=>{d.classList.remove('open');no()};document.getElementById('d3X').onclick=()=>d.classList.remove('open')}
 document.getElementById('reps').onclick=e=>{const b=e.target.closest('[data-r]');if(b)go(b.dataset.r)};
-document.getElementById('saveRep').onclick=()=>{if(rep===OUT){msg('대표지역 외는 저장할 금액이 없어요.');return}S.prices[rep]=cp(W);if(!Object.keys(W).length)delete S.prices[rep];dirty=false;draw();msg(`${rep} 설정을 저장했어요.`)};
+document.getElementById('saveRep').onclick=()=>{if(rep===OUT){msg('미설정지역은 저장할 금액이 없어요.');return}S.prices[rep]=cp(W);if(!Object.keys(W).length)delete S.prices[rep];dirty=false;draw();msg(`${rep} 설정을 저장했어요.`)};
 document.getElementById('loadRep').onclick=()=>{if(rep===OUT){msg('대표지역을 먼저 고르세요.');return}
  const list=S.reps.filter(r=>saved(r.name));const d=document.getElementById('dlgL');
  document.getElementById('dLT').textContent=`${rep}에 불러오기`;
