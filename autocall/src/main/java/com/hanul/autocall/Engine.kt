@@ -323,7 +323,8 @@ class Engine(
     }
 
     private fun record(j: Judgement, call: Call, s: Snapshot, where: String, notify: Boolean = true) {
-        CallLog.add(ctx, j.verdict.label, j.reason, call.describe(), where, s.dump())
+        val details = runCatching { Judge.details(ctx, call, ConfigStore.get(ctx)).joinToString("\n") }.getOrDefault("")
+        CallLog.add(ctx, j.verdict.label, j.reason, call.describe(), where, s.dump(), details)
         if (notify) onEvent(j.verdict, "${j.verdict.label}: ${j.reason}")
     }
 

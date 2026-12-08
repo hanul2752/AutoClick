@@ -19,6 +19,8 @@ object CallLog {
         val where: String = "",
         /** 그때 화면 글자와 위치 (Snapshot.dump). */
         var screen: String = "",
+        /** 조건마다 어떻게 봤는지 (✓/✗ 줄들). */
+        val details: String = "",
     )
 
     private const val MAX = 200
@@ -38,16 +40,16 @@ object CallLog {
             val arr = JSONArray(file(context).readText())
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                list += Entry(o.optLong("t"), o.optString("v"), o.optString("r"), o.optString("c"), o.optString("w"), o.optString("s"))
+                list += Entry(o.optLong("t"), o.optString("v"), o.optString("r"), o.optString("c"), o.optString("w"), o.optString("s"), o.optString("d"))
             }
         }
         cache = list
         return list
     }
 
-    fun add(context: Context, verdict: String, reason: String, call: String, where: String = "", screen: String = "") {
+    fun add(context: Context, verdict: String, reason: String, call: String, where: String = "", screen: String = "", details: String = "") {
         val list = all(context) as MutableList<Entry>
-        list.add(0, Entry(System.currentTimeMillis(), verdict, reason, call, where, screen))
+        list.add(0, Entry(System.currentTimeMillis(), verdict, reason, call, where, screen, details))
         while (list.size > MAX) list.removeAt(list.size - 1)
         list.drop(MAX_SCREENS).forEach { it.screen = "" }
         save(context)
@@ -60,7 +62,7 @@ object CallLog {
 
     private fun save(context: Context) {
         val arr = JSONArray()
-        all(context).forEach { arr.put(JSONObject().put("t", it.time).put("v", it.verdict).put("r", it.reason).put("c", it.call).put("w", it.where).put("s", it.screen)) }
+        all(context).forEach { arr.put(JSONObject().put("t", it.time).put("v", it.verdict).put("r", it.reason).put("c", it.call).put("w", it.where).put("s", it.screen).put("d", it.details)) }
         runCatching { file(context).writeText(arr.toString()) }
         listeners.toList().forEach { it() }
     }
@@ -76,6 +78,7 @@ object CallLog {
             sb.append("=== ").append(time(e.time)).append(" · ").append(e.where.ifEmpty { "?" })
                 .append(" · ").append(e.verdict).append(" · ").append(e.reason).append('\n')
             sb.append(e.call).append('\n')
+            if (e.details.isNotEmpty()) sb.append(e.details).append('\n')
             if (e.screen.isNotEmpty()) sb.append("[화면 글자]\n").append(e.screen).append('\n')
             sb.append('\n')
         }

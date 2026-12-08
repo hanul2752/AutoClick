@@ -541,6 +541,11 @@ class MainActivity : Activity() {
                 if (e.where.isNotEmpty()) addView(label(e.where, 12f, Palette.TEXT2))
                 addView(label(e.call, 13f, Palette.TEXT))
                 addView(label(e.reason, 12f, color))
+                // 조건마다 맞았는지(✓)·안 맞았는지(✗).
+                if (e.details.isNotEmpty()) addView(label(e.details, 12f, Palette.TEXT2).apply {
+                    setLineSpacing(0f, 1.25f)
+                    setPadding(0, dp(2), 0, 0)
+                })
             }, lp(MATCH, WRAP))
         }
     }
