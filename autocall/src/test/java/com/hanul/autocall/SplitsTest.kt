@@ -10,7 +10,7 @@ class SplitsTest {
 
     @Test fun road() = assertEquals("흥덕구 복대1동", Splits.piece(table, "청주시흥덕구 복대동 복대로 200", "복대로", 200))
     @Test fun road2() = assertEquals("흥덕구 복대2동", Splits.piece(table, "청주시흥덕구 복대동 복대로 120", "복대로", 120))
-    @Test fun literal() = assertEquals("청원구 내덕2동", Splits.piece(null, "청주시청원구 내덕2동", null, null))
+    @Test fun literal() = assertEquals("청원구 내덕2동", Splits.piece(null as Splits.Table?, "청주시청원구 내덕2동", null, null))
     @Test fun unknown() = assertEquals(null, Splits.piece(table, "청주시흥덕구 복대동", null, null))
     @Test fun notSplit() = assertEquals(null, Splits.piece(table, "청주시흥덕구 가경동", null, null))
 
