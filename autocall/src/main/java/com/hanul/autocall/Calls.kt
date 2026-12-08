@@ -301,7 +301,7 @@ object Judge {
             }
             if (c.price < p + extra) return Judgement(Verdict.SKIP, "${s.name}에서 $key %,d원$plus → %,d원 미만".format(p, p + extra))
             val label = "${s.name}에서 $key %,d원$plus 이상".format(p)
-            val open = Text.containsAny(c.full, Text.words(cfg.openOnly))
+            val open = openWord(c, cfg)
             return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
         }
         priced(null)?.let { return it }
@@ -351,7 +351,7 @@ object Judge {
             short(c, cfg) -> return Judgement(Verdict.SKIP, "단거리(운행 ${c.minutes}분) 출발지 ${Text.km(c.startKm!!)}km (${Text.km(cfg.baseMaxKm)}km 초과)")
             else -> "운행 ${c.minutes}분$plus %,d원 이상".format(need)
         }
-        val open = Text.containsAny(c.full, Text.words(cfg.openOnly))
+        val open = openWord(c, cfg)
         return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
     }
 
@@ -374,7 +374,7 @@ object Judge {
             c.startKm > cfg.maxStartKm -> "✗ 출발지 ${Text.km(c.startKm)}km > 최대 ${Text.km(cfg.maxStartKm)}km"
             else -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 최대 ${Text.km(cfg.maxStartKm)}km"
         }
-        // 제휴(경유 아님)이고 추가 금액을 켰으면 필요한 금액에 더해서 보여 준다.
+        // 제휴 콜이고 추가 금액을 켰으면 필요한 금액에 더해서 보여 준다.
         val ex = if (affiliate(c) && cfg.affiliateOn) cfg.affiliateExtra else 0
         // 동 찾기 (도착지에 동이 없을 때 주소표)
         var found: String? = null
@@ -421,11 +421,16 @@ object Judge {
         // 제휴
         if (affiliate(c)) out += "· 제휴 콜: 일반 콜과 같게" + (if (cfg.affiliateOn) ", 필요한 금액에 ${won(cfg.affiliateExtra)} 더함" else " (추가 금액 꺼짐)")
         // 열기만
-        Text.containsAny(c.full, Text.words(cfg.openOnly))?.let { out += "· '$it' 있음 → 잡아도 열기만" }
+        openWord(c, cfg)?.let { out += "· '$it' → 조건이 맞아도 열기만 (5초 뒤 닫음)" }
         return out
     }
 
     fun affiliate(c: Call) = Text.norm(c.full).contains("제휴")
+    fun via(c: Call) = Text.norm(c.full).contains("경유")
+
+    /** 조건이 맞아도 수락하지 않고 열기만 할 이유: 제휴+경유 콜, 또는 '열기만 할 글자'. */
+    fun openWord(c: Call, cfg: Config): String? =
+        if (affiliate(c) && via(c)) "제휴+경유" else Text.containsAny(c.full, Text.words(cfg.openOnly))
 
     /** 단거리 콜인데 출발지가 [Config.baseMaxKm]보다 먼지. */
     private fun short(c: Call, cfg: Config) =

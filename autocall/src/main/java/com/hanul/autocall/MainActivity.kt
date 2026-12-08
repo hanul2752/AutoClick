@@ -104,7 +104,7 @@ class MainActivity : Activity() {
             1 -> {
                 content.addView(sectionTitle("콜 선택 지역", "+ 추가", 28f) { editRule(null) })
                 content.addView(label("여기 체크한 지역으로 가는 콜만 잡아요 (공통 조건도 맞아야 해요). 체크하지 않은 곳은 안 잡아요. " +
-                    "제휴·경유 콜은 열기만 해요. 줄을 누르면 고치고, 고치는 창의 '더 보기'에서 순서를 바꿔요.", 12f, Palette.TEXT2)
+                    "제휴와 경유가 둘 다 있는 콜은 조건이 맞아도 열기만 해요. 줄을 누르면 고치고, 고치는 창의 '더 보기'에서 순서를 바꿔요.", 12f, Palette.TEXT2)
                     .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
                 cfg.rules.forEachIndexed { i, r -> content.addView(ruleRow(i, r)) }
             }
@@ -699,7 +699,7 @@ class MainActivity : Activity() {
     private fun editCommon() {
         val c = cfg
         val km = decimalField(c.maxStartKm)
-        val openOnly = textField(c.openOnly, "예: 제휴, 경유")
+        val openOnly = textField(c.openOnly, "예: 주소확인필요")
         val never = textField(c.never, "예: 예약")
         val refresh = textField(c.refreshText, "예: 새로고침")
         val interval = TimeField(this, c.refreshMs, listOf(TimeUnitChoice.SEC, TimeUnitChoice.MS))
@@ -759,7 +759,7 @@ class MainActivity : Activity() {
             addView(section("4. 제휴 콜"))
             addView(switchRow("제휴콜 추가 금액", affOn, "켜면 필요한 금액에 아래 금액을 더해서 판단") { affOn = it }, lp(MATCH, WRAP))
             addView(unitRow(affExtra, "원 더해서 그 이상이면 수락"), lp(MATCH, WRAP))
-            addView(label("제휴콜도 일반 콜과 같게 판단해요 (금액지도 → 콜 선택 지역 + 운행 시간별 금액). 켜면 그 금액에 추가 금액을 더해요. 경유콜은 일반 콜과 똑같아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(label("제휴콜도 일반 콜과 같게 판단해요 (금액지도 → 콜 선택 지역 + 운행 시간별 금액). 켜면 그 금액에 추가 금액을 더해요. 경유콜도 일반 콜과 똑같아요. 단, 제휴와 경유가 둘 다 있는 콜은 조건이 맞아도 수락하지 않고 5초 열어 두었다가 닫아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("5. 그 밖의 조건"))
             addView(fieldLabel("열기만 할 글자 · 쉼표로 여러 개"))
             addView(openOnly, lp(MATCH, WRAP))

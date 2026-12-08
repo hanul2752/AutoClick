@@ -233,6 +233,9 @@ class ScreensTest {
         // 경유: 운행 시간별 금액. 20분 → 20,000원 이상이면 잡음, 50분 → 36,000원 필요.
         assertEquals(Verdict.GRAB, judge(call("청주시서원구 산남동", price = 24000, extra = "경유"), true))
         assertEquals(Verdict.SKIP, judge(call("청주시서원구 산남동", min = 50, price = 24000, extra = "경유 | 50분"), true))
+        // 제휴+경유: 운행 20분 + 제휴 2,000 이상이면 열기만, 못 미치면 제외.
+        assertEquals(Verdict.OPEN, judge(call("청주시서원구 산남동", price = 30000, extra = "경유 | 제휴"), true))
+        assertEquals(Verdict.SKIP, judge(call("청주시서원구 산남동", min = 50, price = 24000, extra = "경유 | 제휴 | 50분"), true))
     }
 
     @Test fun neverWord_skip() {

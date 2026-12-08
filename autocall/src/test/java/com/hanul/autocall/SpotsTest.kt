@@ -97,9 +97,9 @@ class SpotsTest {
         assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 복대동", 14000, extra = "제휴"), cfg("가경동"), true).verdict)
         // 경유는 일반 콜과 같음: 금액지도 복대동 12,800 이상이면 잡음
         assertEquals(Verdict.GRAB, Judge.judge(null, call("청주시흥덕구 복대동", 19000, extra = "경유"), cfg("가경동"), true).verdict)
-        // 제휴+경유: 제휴 추가 금액만 더함 (12,800 + 2,000 = 14,800)
+        // 제휴+경유: 제휴 추가 금액 더함 (12,800 + 2,000 = 14,800). 못 미치면 제외, 맞으면 열기만.
         assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 복대동", 14000, extra = "제휴 경유"), cfg("가경동"), true).verdict)
-        assertEquals(Verdict.GRAB, Judge.judge(null, call("청주시흥덕구 복대동", 15000, extra = "제휴 경유"), cfg("가경동"), true).verdict)
+        assertEquals(Verdict.OPEN, Judge.judge(null, call("청주시흥덕구 복대동", 15000, extra = "제휴 경유"), cfg("가경동"), true).verdict)
     }
 
     @Test fun here_unknownName_outside() {
