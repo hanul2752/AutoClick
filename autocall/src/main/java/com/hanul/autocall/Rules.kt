@@ -61,7 +61,6 @@ class Rule(
     }
 }
 
-/** 고정 금액 지역: 이 지역으로 가는 콜은 동·읍·면·리와 상관없이 [price]원 이상이면 수락. */
 /** 업단가 한 단계: 운행 [maxMinutes]분까지(마지막 단계는 나머지 전부) [price]원을 더한다. */
 class UpTier(
     var enabled: Boolean = true,
@@ -75,6 +74,7 @@ class UpTier(
     }
 }
 
+/** 고정 금액 지역: 이 지역으로 가는 콜은 동·읍·면·리와 상관없이 [price]원 이상이면 수락 (대표지역 안에 있을 때만). */
 class FixedArea(
     val id: String = UUID.randomUUID().toString(),
     var name: String = "새 지역",

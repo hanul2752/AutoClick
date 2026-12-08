@@ -417,7 +417,8 @@ object Judge {
             c.startKm > cfg.maxStartKm -> "✗ 출발지 ${Text.km(c.startKm)}km > 최대 ${Text.km(cfg.maxStartKm)}km"
             else -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 최대 ${Text.km(cfg.maxStartKm)}km"
         }
-        // 고정 금액 지역
+        // 고정 금액 지역 (대표지역 외에서는 안 봄)
+        if (cfg.spot() == null && cfg.fixedAreas.any { it.enabled }) out += "· 고정 금액 지역: 대표지역 외라 안 봄"
         fixed(c, cfg)?.let { (a, ok) ->
             out += if (ok) "✓ 고정 금액 지역 '${a.name}': ${won(c.price!!)} ≥ ${won(a.price)} → 무조건 수락"
             else "✗ 고정 금액 지역 '${a.name}': 금액 ${c.price?.let { won(it) } ?: "?"} < ${won(a.price)} → 일반 판단"
@@ -479,10 +480,12 @@ object Judge {
 
     /**
      * 고정 금액 지역에 드는 콜이면 (그 지역, 금액 이상이라 수락하는지). 안 들면 null.
-     * 제휴+경유·경유 콜은 설정에서 켰을 때만 고정 금액 지역으로 본다. 금액이 모자라면 일반 판단으로 넘어간다.
+     * 대표지역 외에 있으면 늘 null. 제휴+경유·경유 콜은 설정에서 켰을 때만 고정 금액 지역으로 본다. 금액이 모자라면 일반 판단으로 넘어간다.
      */
     fun fixed(c: Call, cfg: Config): Pair<FixedArea, Boolean>? {
         if (c.dest.isBlank()) return null
+        // 대표지역 외에서는 고정 금액 지역을 안 쓰고 거리·운행 시간·콜 선택 지역으로만 판단한다.
+        if (cfg.spot() == null) return null
         val a = cfg.fixedAreas.firstOrNull { it.enabled && it.price > 0 && place(c.dest, Text.words(it.places)) != null } ?: return null
         if (via(c) && !(if (affiliate(c)) cfg.fixedAffVia else cfg.fixedVia)) return null
         return a to (c.price != null && c.price >= a.price)

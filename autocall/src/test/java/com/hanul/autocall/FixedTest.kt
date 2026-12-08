@@ -11,6 +11,7 @@ class FixedTest {
     private fun cfg() = Config.defaults().apply {
         fixedAreas += FixedArea(name = "세종", places = "세종시", price = 30000)
         never = "대리"
+        here = spots.first().name
     }
 
     private fun v(c: Call, cfg: Config = cfg()) = Judge.judge(null, c, cfg, true).verdict
@@ -39,6 +40,11 @@ class FixedTest {
     }
 
     @Test fun affiliateOnly_noExtra() = assertEquals(Verdict.GRAB, v(call("세종 조치원읍", 30000, extra = "제휴")))
+
+    @Test fun outside_notUsed() {
+        // 대표지역 외에서는 고정 금액 지역을 안 쓰고 일반 판단 (세종은 콜 선택 지역이 아니라 제외)
+        assertEquals(Verdict.SKIP, v(call("세종특별자치시 조치원읍 신안리", 30000), cfg().apply { here = "" }))
+    }
 
     @Test fun disabled_normal() =
         assertEquals(Verdict.SKIP, v(call("세종 조치원읍", 30000), cfg().apply { fixedAreas[0].enabled = false }))
