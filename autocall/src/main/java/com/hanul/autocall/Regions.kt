@@ -63,7 +63,11 @@ object Regions {
             r.children.forEach { sort(it) }
         }
         top.values.forEach { sort(it) }
-        val order = listOf("청주시", "진천군", "음성군", "증평군")
+        // 청주권 먼저, 그다음 충북·세종·충남.
+        val order = listOf("청주시", "진천군", "음성군", "증평군",
+            "충주시", "제천시", "보은군", "옥천군", "영동군", "괴산군", "단양군", "세종시",
+            "천안시", "공주시", "보령시", "아산시", "서산시", "논산시", "계룡시", "당진시",
+            "금산군", "부여군", "서천군", "청양군", "홍성군", "예산군", "태안군")
         return top.values.sortedBy { order.indexOf(it.name).let { i -> if (i < 0) 99 else i } }
     }
 

@@ -276,14 +276,20 @@ object Judge {
     private val DONG = Regex("""[가-힣0-9.]+(동|읍|면|리|가)(?![가-힣])""")
     private val ROAD = Regex("""([가-힣0-9]+(?:로|길))\s*(\d+)""")
     private val RI = Regex("""[가-힣0-9]+리(?![가-힣])""")
-    private val HOME = listOf("청주", "상당구", "서원구", "흥덕구", "청원구", "진천", "음성", "증평")
+    /** 앱에 지역 자료가 있는 시·군·구 (충북·충남·세종). 이것 말고 다른 시·군·구가 보이면 콜 선택 지역 밖. */
+    private val HOME = listOf("청주시", "상당구", "서원구", "흥덕구", "청원구", "진천군", "음성군", "증평군",
+        "충주시", "제천시", "보은군", "옥천군", "영동군", "괴산군", "단양군", "세종시",
+        "천안시", "동남구", "서북구", "공주시", "보령시", "아산시", "서산시", "논산시", "계룡시", "당진시",
+        "금산군", "부여군", "서천군", "청양군", "홍성군", "예산군", "태안군")
     private val OTHER_AREA = Regex("""[가-힣]{1,4}(시|군|구)(?![가-힣])|^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충남|전북|전남|경북|경남|제주)""")
 
     fun judge(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
-        Text.containsAny(c.full, Text.words(cfg.never))?.let { return Judgement(Verdict.SKIP, "'$it' 콜") }
         if (c.startKm != null && c.startKm > cfg.maxStartKm) {
             return Judgement(Verdict.SKIP, "출발지 ${Text.km(c.startKm)}km (${Text.km(cfg.maxStartKm)}km 초과)")
         }
+        // 고정 금액 지역: 최대 출발지 거리만 보고, 금액 이상이면 무조건 수락.
+        fixed(c, cfg)?.let { (a, ok) -> if (ok) return Judgement(Verdict.GRAB, "고정 금액 지역 '${a.name}' %,d원 이상".format(a.price)) }
+        Text.containsAny(c.full, Text.words(cfg.never))?.let { return Judgement(Verdict.SKIP, "'$it' 콜") }
         if (c.dest.isBlank()) {
             return if (final) Judgement(Verdict.OPEN, "도착지를 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "도착지를 못 읽음")
         }
@@ -374,6 +380,11 @@ object Judge {
             c.startKm > cfg.maxStartKm -> "✗ 출발지 ${Text.km(c.startKm)}km > 최대 ${Text.km(cfg.maxStartKm)}km"
             else -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 최대 ${Text.km(cfg.maxStartKm)}km"
         }
+        // 고정 금액 지역
+        fixed(c, cfg)?.let { (a, ok) ->
+            out += if (ok) "✓ 고정 금액 지역 '${a.name}': ${won(c.price!!)} ≥ ${won(a.price)} → 무조건 수락"
+            else "✗ 고정 금액 지역 '${a.name}': 금액 ${c.price?.let { won(it) } ?: "?"} < ${won(a.price)} → 일반 판단"
+        }
         // 제휴 콜이고 추가 금액을 켰으면 필요한 금액에 더해서 보여 준다.
         val ex = if (affiliate(c) && cfg.affiliateOn) cfg.affiliateExtra else 0
         // 동 찾기 (도착지에 동이 없을 때 주소표)
@@ -423,6 +434,17 @@ object Judge {
         // 열기만
         openWord(c, cfg)?.let { out += "· '$it' → 조건이 맞아도 열기만 (5초 뒤 닫음)" }
         return out
+    }
+
+    /**
+     * 고정 금액 지역에 드는 콜이면 (그 지역, 금액 이상이라 수락하는지). 안 들면 null.
+     * 제휴+경유·경유 콜은 설정에서 켰을 때만 고정 금액 지역으로 본다. 금액이 모자라면 일반 판단으로 넘어간다.
+     */
+    fun fixed(c: Call, cfg: Config): Pair<FixedArea, Boolean>? {
+        if (c.dest.isBlank()) return null
+        val a = cfg.fixedAreas.firstOrNull { it.enabled && it.price > 0 && Text.containsAny(c.dest, Text.words(it.places)) != null } ?: return null
+        if (via(c) && !(if (affiliate(c)) cfg.fixedAffVia else cfg.fixedVia)) return null
+        return a to (c.price != null && c.price >= a.price)
     }
 
     fun affiliate(c: Call) = Text.norm(c.full).contains("제휴")

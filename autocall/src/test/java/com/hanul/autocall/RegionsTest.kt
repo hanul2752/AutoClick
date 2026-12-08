@@ -22,7 +22,11 @@ class RegionsTest {
     }
 
     @Test fun tree() {
-        assertEquals(listOf("청주시", "진천군", "음성군", "증평군"), roots.map { it.name })
+        assertEquals(listOf("청주시", "진천군", "음성군", "증평군"), roots.take(4).map { it.name })
+        assertEquals(27, roots.size)
+        assertEquals(listOf("동남구", "서북구"), find("천안시").children.map { it.name })
+        assertEquals("세종시 조치원읍", find("세종시", "조치원읍").token)
+        assertEquals("공주시 계룡면 유평리", find("공주시", "계룡면", "유평리").token)
         assertEquals(listOf("상당구", "서원구", "청원구", "흥덕구"), find("청주시").children.map { it.name })
         assertEquals("청원구 내수읍 내수리", find("청주시", "청원구", "내수읍", "내수리").token)
         assertEquals("흥덕구 신성동", find("청주시", "흥덕구", "신성동").token)
@@ -96,5 +100,18 @@ class RegionsTest {
         assertEquals("진천군", Regions.commonArea(roots, listOf("진천군 진천읍 읍내리", "진천군 덕산읍"))?.fullName)
         assertNull(Regions.commonArea(roots, listOf("상당구 금천동", "흥덕구 복대동")))
         assertNull(Regions.commonArea(roots, emptyList()))
+    }
+
+    /** 충남·세종: 화면 글자 모양이 달라도 맞고, 다른 지역 읍·면·동·리 이름 속 시·군 이름은 안 맞음. */
+    @Test fun chungnam_sejong() {
+        assertNotNull(hit("세종특별자치시 조치원읍 신안리", "세종시"))
+        assertNotNull(hit("세종 조치원읍", "세종시 조치원읍"))
+        assertNotNull(hit("충남 천안시동남구 신부동", "동남구 신부동"))
+        assertNotNull(hit("충청남도 계룡시 엄사면", "계룡시"))
+        assertNull(hit("충남 공주시 계룡면 유평리", "계룡시"))
+        assertNull(hit("충남 아산시 도고면 금산리", "금산군"))
+        assertNull(hit("청주시상당구 영동", "영동군"))
+        assertNotNull(hit("충북 영동군 영동읍 계산리", "영동군"))
+        assertNull(hit("천안시동남구 문화동", "상당구 문화동"))
     }
 }

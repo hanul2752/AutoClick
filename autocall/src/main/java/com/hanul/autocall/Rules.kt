@@ -61,6 +61,29 @@ class Rule(
     }
 }
 
+/** 고정 금액 지역: 이 지역으로 가는 콜은 동·읍·면·리와 상관없이 [price]원 이상이면 수락. */
+class FixedArea(
+    val id: String = UUID.randomUUID().toString(),
+    var name: String = "새 지역",
+    var enabled: Boolean = true,
+    /** 지역 글자 (쉼표로 여러 개). */
+    var places: String = "",
+    var price: Int = 0,
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id).put("name", name).put("enabled", enabled).put("places", places).put("price", price)
+
+    companion object {
+        fun fromJson(o: JSONObject) = FixedArea(
+            o.optString("id").ifEmpty { UUID.randomUUID().toString() },
+            o.optString("name", "지역"),
+            o.optBoolean("enabled", true),
+            o.optString("places", ""),
+            o.optInt("price", 0).coerceAtLeast(0),
+        )
+    }
+}
+
 /** 공통 설정 + 콜 선택 지역 목록. */
 class Config(
     /** 출발지까지 최대 거리(km). 넘으면 무조건 안 잡음 (늘 적용, 0 이하는 기본값 3km). */
@@ -136,6 +159,13 @@ class Config(
     /** 제휴콜 추가 금액(원). */
     var affiliateExtra: Int = 2000
 
+    /** 고정 금액 지역 목록. */
+    val fixedAreas: MutableList<FixedArea> = mutableListOf()
+    /** 고정 금액 지역에서 제휴+경유 콜도 수락 (끄면 지금처럼 열기만). */
+    var fixedAffVia: Boolean = false
+    /** 고정 금액 지역에서 경유 콜도 수락 (끄면 일반 계산으로 판단). */
+    var fixedVia: Boolean = false
+
     /** 예전(안 잡음 규칙) 자료: 지역 자료로 [invert]해서 콜 선택 지역으로 바꿔야 함. */
     var legacy: Boolean = false
 
@@ -156,6 +186,8 @@ class Config(
             .put("baseMaxKm", baseMaxKm).put("refreshOnly", refreshOnly)
             .put("exclude", exclude)
             .put("rules", arr)
+            .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
+            .put("fixedAffVia", fixedAffVia).put("fixedVia", fixedVia)
             .put("spots", Spots.toJson(spots)).put("here", here)
             .put("tiers", org.json.JSONArray().apply { tiers.forEach { put(it) } })
     }
@@ -215,6 +247,9 @@ class Config(
             c.affiliateExtra = o.optInt("affiliateExtra", 2000).coerceAtLeast(0)
             // 8: 제휴·경유는 따로 판단하므로 '열기만 할 글자'에서 뺀다.
             if (v < 8) c.openOnly = Text.words(c.openOnly).filter { Text.norm(it) != "제휴" && Text.norm(it) != "경유" && Text.norm(it) != "주소확인필요" }.joinToString(", ")
+            o.optJSONArray("fixed")?.let { f -> for (i in 0 until f.length()) c.fixedAreas += FixedArea.fromJson(f.getJSONObject(i)) }
+            c.fixedAffVia = o.optBoolean("fixedAffVia", false)
+            c.fixedVia = o.optBoolean("fixedVia", false)
             c.prefKmMargin = o.optDouble("prefKmMargin", 1.0).takeIf { !it.isNaN() && it >= 0 } ?: 1.0
             o.optJSONArray("tiers")?.let { t -> for (i in 0 until t.length()) t.optInt(i, 0).takeIf { it > 0 }?.let { c.tiers += it } }
             return c
@@ -281,8 +316,8 @@ class Config(
             val groups = LinkedHashMap<Region, MutableList<Region>>()
             for (t in Regions.top(roots, sel)) {
                 val chain = generateSequence(t) { it.parent }.toList().reversed()
-                // 청주시는 구 단위로, 군은 군 단위로 묶는다.
-                val g = if (chain[0].name == "청주시" && chain.size >= 2) chain[1] else chain[0]
+                // 구가 있는 시(청주·천안)는 구 단위로, 나머지는 시·군 단위로 묶는다.
+                val g = if (chain.size >= 2 && chain[1].name.endsWith("구")) chain[1] else chain[0]
                 groups.getOrPut(g) { mutableListOf() } += t
             }
             c.rules.clear()
@@ -350,7 +385,8 @@ object Text {
      */
     fun norm(s: String): String {
         var t = s.replace(Regex("""[\s·.]"""), "")
-        t = t.replace("충청북도", "").replace("충북", "")
+        t = t.replace("충청북도", "").replace("충북", "").replace("충청남도", "").replace("충남", "")
+        t = t.replace("세종특별자치시", "세종시")
         t = t.replace(Regex("""([가-힣]{2})(시|군)(?=[가-힣]{1,4}(구|읍|면|동))"""), "$1")
         return t
     }
@@ -361,7 +397,31 @@ object Text {
     fun containsAny(text: String, words: List<String>): String? {
         val n = norm(text)
         return words.firstOrNull { w ->
-            norm(w).replace(SI_GUN, "$1").let { it.isNotEmpty() && n.contains(it) }
+            val k = norm(w)
+            val bare = k.replace(SI_GUN, "$1")
+            when {
+                bare.isEmpty() -> false
+                bare == k -> n.contains(k)
+                else -> hasSiGun(n, bare)
+            }
         }
     }
+
+    /**
+     * 시·군 이름만('계룡', '영동') 찾을 때: '공주 계룡면', '아산 금산리', '상당구 영동'처럼
+     * 다른 지역의 읍·면·동·리 이름 안에 든 것은 빼고, 시·군 이름으로 쓰인 것만 찾는다.
+     */
+    private fun hasSiGun(n: String, bare: String): Boolean {
+        var i = n.indexOf(bare)
+        while (i >= 0) {
+            val before = n.getOrNull(i - 1)
+            val after = n.getOrNull(i + bare.length)
+            if (before != '구' && after != '면' && after != '리' && after != '동') return true
+            i = n.indexOf(bare, i + 1)
+        }
+        return false
+    }
+
+    /** 시·군·구 이름 비교용 (공백·'시·군' 글자 없이). */
+    fun key(w: String) = norm(w).replace(SI_GUN, "$1")
 }

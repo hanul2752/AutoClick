@@ -107,6 +107,7 @@ class MainActivity : Activity() {
                     "제휴와 경유가 둘 다 있는 콜은 조건이 맞아도 열기만 해요. 줄을 누르면 고치고, 고치는 창의 '더 보기'에서 순서를 바꿔요.", 12f, Palette.TEXT2)
                     .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
                 cfg.rules.forEachIndexed { i, r -> content.addView(ruleRow(i, r)) }
+                fixedSection()
             }
             else -> mapTab()
         }
@@ -319,6 +320,7 @@ class MainActivity : Activity() {
             "선호도착지 범위" to "%,d원 싸도 · ${Text.km(c.prefKmMargin)}km 멀어도".format(c.prefPriceMargin),
             "팝업" to "확인 눌러 상세에서 판정",
             "콜 선택 지역" to "${c.rules.count { it.enabled }}개 켜짐",
+            "고정 금액 지역" to "${c.fixedAreas.count { it.enabled }}개 켜짐",
             "연습 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
         )
         rows.forEachIndexed { i, (k, v) ->
@@ -366,6 +368,83 @@ class MainActivity : Activity() {
         })
         setOnClickListener { editRule(r) }
         layoutParams = lp(MATCH, WRAP)
+    }
+
+    /** 고정 금액 지역: 콜 선택 지역 아래 따로 둔 목록. */
+    private fun fixedSection() {
+        content.addView(sectionTitle("고정 금액 지역", "+ 추가", 22f) { editFixed(null) }, lp(MATCH, WRAP).apply { topMargin = dp(18) })
+        content.addView(label("여기 넣은 지역으로 가는 콜은 동·읍·면·리와 상관없이 정한 금액 이상이면 무조건 수락해요. " +
+            "최대 출발지 거리만 지키고, 다른 조건(안 잡을 글자·단거리·제휴 추가 금액·열기만)은 보지 않아요. " +
+            "금액이 모자라면 일반 콜처럼 판단해요.", 12f, Palette.TEXT2)
+            .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), dp(6)) })
+        content.addView(card(18, 14).apply {
+            addView(switchRow("제휴+경유 콜도 수락", cfg.fixedAffVia, "끄면 고정 금액 지역이어도 지금처럼 열기만 해요") { v -> cfg.fixedAffVia = v; save() }, lp(MATCH, WRAP))
+            addView(switchRow("경유 콜도 수락", cfg.fixedVia, "끄면 고정 금액 지역이어도 일반 콜처럼 계산해요") { v -> cfg.fixedVia = v; save() }, lp(MATCH, WRAP))
+        }, lp(MATCH, WRAP).apply { bottomMargin = dp(8) })
+        cfg.fixedAreas.forEach { content.addView(fixedRow(it)) }
+    }
+
+    private fun fixedRow(f: FixedArea) = hbox(10).apply {
+        background = pressable(roundRect(Palette.CARD, dp(18).toFloat()))
+        setPadding(dp(14), dp(12), dp(8), dp(12))
+        gravity = Gravity.CENTER_VERTICAL
+        isClickable = true
+        alpha = if (f.enabled) 1f else 0.5f
+        val texts = vbox(2)
+        texts.addView(hbox(6).apply {
+            addView(label(f.name, 15f, Palette.TEXT, BOLD).apply { maxLines = 2 }, lp(0, WRAP, 1f))
+            addView(label("%,d원 이상".format(f.price), 12f, Palette.ACCENT, HEAVY))
+        }, lp(MATCH, WRAP))
+        val w = Text.words(f.places)
+        texts.addView(label(if (w.isEmpty()) "지역 없음" else "${w.size}곳 · " + w.joinToString(", "), 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+        addView(texts, lp(0, WRAP, 1f))
+        addView(Switch(context).apply {
+            isChecked = f.enabled
+            thumbTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Palette.ACCENT, Palette.CARD))
+            trackTintList = android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(0x66C8461F, Palette.LINE))
+            setOnCheckedChangeListener { _, v -> f.enabled = v; save(); render() }
+        })
+        setOnClickListener { editFixed(f) }
+        layoutParams = lp(MATCH, WRAP).apply { bottomMargin = dp(8) }
+    }
+
+    private fun editFixed(f: FixedArea?) {
+        val item = f ?: FixedArea()
+        val name = textField(item.name, "이름 (예: 세종)")
+        val places = textField(item.places, "예: 세종시, 천안시 동남구", multi = true)
+        val price = numberField(item.price.toLong(), "0")
+        val box = vbox(2).apply {
+            setPadding(dp(22), dp(4), dp(22), 0)
+            addView(fieldLabel("이름"))
+            addView(name, lp(MATCH, WRAP))
+            addView(fieldLabel("지역 · 쉼표로 여러 개"))
+            addView(places, lp(MATCH, WRAP))
+            addView(pickLink("지역에서 고르기 ›") { pick("고정 금액 지역", places) })
+            addView(fieldLabel("금액"))
+            addView(unitRow(price, "원 이상이면 수락"), lp(MATCH, WRAP))
+        }
+        val b = AlertDialog.Builder(this)
+            .setTitle(if (f == null) "새 고정 금액 지역" else "고정 금액 지역")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("저장") { _, _ ->
+                item.places = places.text.toString().trim()
+                item.name = name.text.toString().trim().ifEmpty { Text.words(item.places).firstOrNull() ?: "지역" }
+                item.price = price.longValue(0, 0, 10_000_000).toInt()
+                if (f == null) cfg.fixedAreas += item
+                save()
+                render()
+            }
+            .setNegativeButton("취소", null)
+        if (f != null) b.setNeutralButton("삭제") { _, _ ->
+            AlertDialog.Builder(this)
+                .setTitle("'${f.name}'을(를) 삭제할까요?")
+                .setPositiveButton("삭제") { _, _ -> cfg.fixedAreas.remove(f); save(); render() }
+                .setNegativeButton("취소", null)
+                .showTinted()
+        }
+        b.showTinted()
     }
 
     /** 내 위치: 고르면 그 위치의 도착지 금액표로 판단. 대표지역 외면 운행 시간 요금. */

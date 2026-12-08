@@ -23,7 +23,7 @@ object AddressBook {
         val hits = list.filter { number in it.from..it.to }
         if (hits.isEmpty()) return null
         // 같은 도로 이름이 여러 시군구에 있으면 도착지 글자의 시군구로 고른다.
-        val inArea = hits.filter { d.contains(it.sigungu) || d.contains(it.sigungu.takeLast(3)) }
+        val inArea = hits.filter { inArea(d, it.sigungu) }
         val pick = (inArea.ifEmpty { hits }).map { it.dong }.distinct()
         return if (pick.size == 1) pick[0] else null
     }
@@ -41,6 +41,10 @@ object AddressBook {
         return map
     }
 
+    /** 도착지 글자(norm)에 그 시군구가 보이는지: '청주시상당구' → 청주상당구·상당구, '영동군' → 영동. */
+    private fun inArea(d: String, sigungu: String): Boolean =
+        d.contains(sigungu) || d.contains(Text.key(sigungu)) || (sigungu.endsWith("구") && d.contains(sigungu.takeLast(3)))
+
     class Named(val sigungu: String, val name: String, val dong: String)
 
     @Volatile private var names: List<Named>? = null
@@ -52,7 +56,7 @@ object AddressBook {
         val d = Text.norm(dest)
         val hits = list.filter { d.contains(it.name) }
         if (hits.isEmpty()) return null
-        val inArea = hits.filter { d.contains(it.sigungu) || d.contains(it.sigungu.takeLast(3)) }.ifEmpty { hits }
+        val inArea = hits.filter { inArea(d, it.sigungu) }.ifEmpty { hits }
         val longest = inArea.maxOf { it.name.length }
         val pick = inArea.filter { it.name.length == longest }.map { it.dong }.distinct()
         return if (pick.size == 1) pick[0] else null
