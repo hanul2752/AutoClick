@@ -129,7 +129,8 @@ class Call(
 
 /** 콜 화면 읽기. 목록·상세·팝업 화면 모양에 맞춰 읽는다. */
 object CallReader {
-    private val KM = Regex("""(\d+(?:\.\d+)?)\s*km""", RegexOption.IGNORE_CASE)
+    /** 거리: '1.2km' 또는 '850m'·'1,200m' (m는 km로 바꿔 쓴다). */
+    private val KM = Regex("""(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(km|m)(?![a-z])""", RegexOption.IGNORE_CASE)
     private val PRICE = Regex("""(?<![\d.])(\d{1,3}(?:,\d{3})+)(?![\d,])""")
     private val RIDE_MIN = Regex("""(\d+)\s*분\s*운행""")
     private val PIPE_MIN = Regex("""\|\s*(?:약\s*)?(\d+)\s*분""")
@@ -150,7 +151,11 @@ object CallReader {
 
     fun isAddress(t: String) = !isInfo(t) && ADDRESS.containsMatchIn(t)
 
-    fun km(t: String) = KM.find(t)?.groupValues?.get(1)?.toDoubleOrNull()
+    fun km(t: String): Double? {
+        val m = KM.find(t) ?: return null
+        val v = m.groupValues[1].replace(",", "").toDoubleOrNull() ?: return null
+        return if (m.groupValues[2].equals("m", ignoreCase = true)) v / 1000.0 else v
+    }
 
     fun price(texts: List<String>): Int? =
         texts.flatMap { t -> PRICE.findAll(t).mapNotNull { it.groupValues[1].replace(",", "").toIntOrNull() }.toList() }.maxOrNull()
