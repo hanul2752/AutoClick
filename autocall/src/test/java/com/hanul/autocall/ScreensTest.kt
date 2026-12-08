@@ -228,8 +228,11 @@ class ScreensTest {
     @Test fun addressCheckNeeded_grab() =
         assertEquals(Verdict.GRAB, judge(call("청주시서원구 산남동 주소확인필요", price = 24000), true))
 
-    @Test fun waypoint_open() =
-        assertEquals(Verdict.OPEN, judge(call("청주시서원구 산남동", price = 24000, extra = "경유 | 50분"), true))
+    @Test fun waypoint_timeFare() {
+        // 경유: 운행 시간별 금액. 20분 → 20,000원 이상이면 잡음, 50분 → 36,000원 필요.
+        assertEquals(Verdict.GRAB, judge(call("청주시서원구 산남동", price = 24000, extra = "경유"), true))
+        assertEquals(Verdict.SKIP, judge(call("청주시서원구 산남동", min = 50, price = 24000, extra = "경유 | 50분"), true))
+    }
 
     @Test fun neverWord_skip() {
         val custom = Config.defaults().apply { never = "예약" }
