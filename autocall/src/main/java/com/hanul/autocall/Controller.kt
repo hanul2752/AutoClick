@@ -3,7 +3,6 @@ package com.hanul.autocall
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.ContextThemeWrapper
 import android.view.Gravity
@@ -44,7 +43,8 @@ class Controller(private val service: CallService) {
     private val pill = ctx.vbox(2)
     private val bubble = FrameLayout(ctx)
     private lateinit var play: ImageView
-    private lateinit var ring: GradientDrawable
+    private lateinit var playSpin: Spinner
+    private lateinit var bubbleSpin: Spinner
     private var shown = false
     private lateinit var where: android.widget.TextView
     private lateinit var refreshOnly: android.widget.TextView
@@ -90,7 +90,8 @@ class Controller(private val service: CallService) {
         if (!shown) return
         play.setImageResource(if (value) R.drawable.ic_stop else R.drawable.ic_play)
         play.contentDescription = if (value) "정지" else "시작"
-        ring.setStroke(sdp(3), if (value) Palette.ACCENT else 0)
+        playSpin.spin(value)
+        bubbleSpin.spin(value)
         val only = value && service.refreshOnly
         refreshOnly.background = pressable(roundRect(if (only) Palette.ACCENT else 0x22FFFFFF, sdp(16).toFloat()), onDark = true)
         refreshOnly.setTextColor(if (only) Palette.CARD else Palette.ON_DARK)
@@ -117,7 +118,12 @@ class Controller(private val service: CallService) {
             contentDescription = "시작"
             setOnClickListener { service.toggleRun() }
         }
-        pill.addView(play, lp(sdp(52), sdp(52)))
+        // 작동 중이면 버튼 둘레에 도는 테두리.
+        val playBox = FrameLayout(ctx)
+        playBox.addView(play, FrameLayout.LayoutParams(sdp(52), sdp(52), Gravity.CENTER))
+        playSpin = Spinner(ctx, sdp(3).toFloat(), Palette.ACCENT)
+        playBox.addView(playSpin, FrameLayout.LayoutParams(sdp(62), sdp(62), Gravity.CENTER))
+        pill.addView(playBox, lp(sdp(62), sdp(62)))
         count = ctx.label("", 11f * sc, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         pill.addView(count, lp(sdp(52), WRAP).apply { topMargin = sdp(4) })
         // 내 위치: 누를 때마다 다음 대표지역으로 (마지막 다음은 대표지역 외).
@@ -135,8 +141,8 @@ class Controller(private val service: CallService) {
 
         bubble.background = oval(dark)
         bubble.elevation = sdp(10).toFloat()
-        ring = oval(0, sdp(3), 0)
-        bubble.addView(View(ctx).apply { background = ring }, FrameLayout.LayoutParams(MATCH, MATCH))
+        bubbleSpin = Spinner(ctx, sdp(3).toFloat(), Palette.ACCENT)
+        bubble.addView(bubbleSpin, FrameLayout.LayoutParams(MATCH, MATCH))
         bubbleText = ctx.label("콜", 18f * sc, Palette.ON_DARK, HEAVY).apply { gravity = Gravity.CENTER }
         bubble.addView(bubbleText, FrameLayout.LayoutParams(MATCH, MATCH))
         bubble.contentDescription = "메뉴 펼치기"
@@ -146,7 +152,7 @@ class Controller(private val service: CallService) {
         root.addView(bubble, FrameLayout.LayoutParams(sdp(54), sdp(54)))
     }
 
-    /** 새로고침을 누를 때마다: 횟수를 보이고 살짝 튀게 해서 돌고 있는 걸 알게 한다. 버튼을 못 찾으면 그렇게 표시. */
+    /** 새로고침을 누를 때마다 횟수를 보인다. 버튼을 못 찾으면 그렇게 표시. */
     /** 화면 좌표 (x, y)를 이 메뉴가 덮고 있는지 (덮으면 터치가 메뉴에 먹힌다). */
     fun covers(x: Float, y: Float): Boolean {
         if (!shown || !root.isShown) return false
@@ -164,11 +170,6 @@ class Controller(private val service: CallService) {
         count.text = t
         count.setTextColor(if (found) Palette.ON_DARK else 0xFFFF6B6B.toInt())
         count.visibility = View.VISIBLE
-        listOf(bubble, play).forEach { v ->
-            v.animate().cancel()
-            v.scaleX = 0.82f; v.scaleY = 0.82f
-            v.animate().scaleX(1f).scaleY(1f).setDuration(220).start()
-        }
     }
 
     /** 바로콜 메인 화면 열기. */
