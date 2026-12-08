@@ -7,7 +7,7 @@ import org.junit.Test
 class UpPriceTest {
     private fun cfg(up: Int) = Config.defaults().apply {
         spots.clear(); spots += Spot("율량동").apply { prices["흥덕구 가경동"] = 16800 }; here = "율량동"
-        upPrice = up
+        upOn = up > 0; upTiers.forEach { it.price = up }
     }
     private fun v(c: Config, dest: String, price: Int, min: Int = 20, extra: String = "") =
         Judge.judge(null, Call(1.0, min, price, "출발", dest, "$dest $extra"), c, true).verdict
@@ -35,5 +35,37 @@ class UpPriceTest {
     @Test fun fixedAreaNotAdded() {
         val c = cfg(800).apply { fixedAreas += FixedArea(name = "세종", places = "세종시", price = 30000) }
         assertEquals(Verdict.GRAB, v(c, "세종 조치원읍", 30000))
+    }
+
+    @Test fun tiersByMinutes() {
+        val c = cfg(0).apply {
+            upOn = true
+            upTiers[0].apply { maxMinutes = 20; price = 500 }
+            upTiers[1].apply { maxMinutes = 40; price = 800 }
+            upTiers[2].apply { price = 1000 }
+        }
+        assertEquals(500, c.upFor(20))
+        assertEquals(800, c.upFor(21))
+        assertEquals(800, c.upFor(40))
+        assertEquals(1000, c.upFor(41))
+        assertEquals(1000, c.upFor(null))
+        c.upTiers[1].enabled = false
+        assertEquals(0, c.upFor(30))
+        c.upOn = false
+        assertEquals(0, c.upFor(10))
+        // 판정: 20분 콜은 1단계(+500)
+        c.upOn = true
+        assertEquals(Verdict.SKIP, v(c, "청주시흥덕구 가경동", 17200, min = 20))
+        assertEquals(Verdict.GRAB, v(c, "청주시흥덕구 가경동", 17300, min = 20))
+    }
+
+    @Test fun oldSingleValueMigrates() {
+        val o = Config.defaults().toJson().apply { remove("upTiers"); remove("upOn"); put("upPrice", 700) }
+        val c = Config.fromJson(o)
+        assertEquals(true, c.upOn)
+        assertEquals(700, c.upFor(10))
+        assertEquals(700, c.upFor(99))
+        val back = Config.fromJson(c.toJson())
+        assertEquals(700, back.upFor(50))
     }
 }

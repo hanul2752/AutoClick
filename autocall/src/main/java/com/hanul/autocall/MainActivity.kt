@@ -10,6 +10,7 @@ import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -271,6 +272,14 @@ class MainActivity : Activity() {
         setTextColor(Palette.TEXT)
     }
 
+    /** 업단가 요약: '꺼짐' 또는 '~20분 +500 · ~40분 +800 · 그 이상 꺼짐'. */
+    private fun upSummary(c: Config): String {
+        if (!c.upOn) return "꺼짐"
+        val t = c.upTiers
+        val names = listOf("~${t[0].maxMinutes}분", "~${t[1].maxMinutes}분", "그 이상")
+        return t.indices.joinToString(" · ") { i -> names[i] + " " + if (t[i].enabled) "+%,d원".format(t[i].price) else "꺼짐" }
+    }
+
     private fun unitRow(field: View, unit: String) = hbox(10).apply {
         gravity = Gravity.CENTER_VERTICAL
         addView(field, lp(0, WRAP, 1f))
@@ -309,7 +318,7 @@ class MainActivity : Activity() {
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
-            "업단가" to (if (c.upPrice > 0) "+%,d원".format(c.upPrice) else "없음"),
+            "업단가" to upSummary(c),
             "단거리 수락 조건" to "${Text.km(c.baseMinutes)}분 이내 %,d원".format(c.basePrice) + if (c.baseMaxKm > 0) "\n출발지 ${Text.km(c.baseMaxKm)}km 안" else "",
             "설정 외 지역 계산" to "${Text.km(c.stepMinutes)}분마다 +%,d원".format(c.stepPrice),
             "제휴콜" to (if (c.excludeAffiliate) "제외" else if (c.affiliateOn) "일반 콜 + %,d원".format(c.affiliateExtra) else "일반 콜과 같게"),
@@ -789,7 +798,16 @@ class MainActivity : Activity() {
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         val prefPrice = numberField(c.prefPriceMargin.toLong(), "0")
         var affOn = c.affiliateOn
-        val upPrice = numberField(c.upPrice.toLong(), "0")
+        var upOn = c.upOn
+        val upChecks = c.upTiers.mapIndexed { i, t -> CheckBox(this).apply {
+            isChecked = t.enabled
+            text = "${i + 1}단계"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(Palette.TEXT)
+            typeface = BOLD
+        } }
+        val upMins = c.upTiers.take(2).map { numberField(it.maxMinutes.toLong(), "0") }
+        val upPrices = c.upTiers.map { numberField(it.price.toLong(), "0") }
         val affExtra = numberField(c.affiliateExtra.toLong(), "0")
         val prefKm = decimalField(c.prefKmMargin)
         var practice = c.practice
@@ -851,9 +869,15 @@ class MainActivity : Activity() {
             addView(section("1. 최대 출발지 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
             addView(label("모든 콜에 적용돼요 (금액 지도 금액으로 잡는 콜 포함).", 12f, Palette.TEXT2))
-            addView(section("2. 업단가"))
-            addView(unitRow(upPrice, "원 더해서 판단"), lp(MATCH, WRAP))
-            addView(label("금액 지도 금액과 운행 시간별 금액에 이 금액을 더해서, 그 이상이면 수락해요. 고정 금액 지역은 더하지 않아요. 0이면 안 더해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(section("2. 업단가 (운행 시간별 3단계)"))
+            addView(switchRow("업단가 사용", upOn, "끄면 모든 단계를 안 더해요") { upOn = it }, lp(MATCH, WRAP))
+            for (i in 0 until 3) {
+                addView(upChecks[i], lp(MATCH, WRAP))
+                if (i < 2) addView(unitRow(upMins[i], if (i == 0) "분까지" else "분까지 (1단계 다음부터)"), lp(MATCH, WRAP))
+                else addView(label("2단계보다 긴 운행 전부", 13f, Palette.TEXT2), lp(MATCH, WRAP))
+                addView(unitRow(upPrices[i], "원 더함"), lp(MATCH, WRAP))
+            }
+            addView(label("콜의 운행 시간이 든 단계 하나의 금액을 금액 지도 금액과 운행 시간별 금액에 더해서, 그 이상이면 수락해요. 체크를 끈 단계는 안 더해요. 운행 시간을 못 읽으면 켠 단계 중 가장 큰 금액을 더해요. 고정 금액 지역은 더하지 않아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("3. 단거리 수락 조건"))
             addView(unitRow(baseMin, "분 이내 운행은"), lp(MATCH, WRAP))
             addView(unitRow(basePrice, "원 이상이고"), lp(MATCH, WRAP))
@@ -912,7 +936,13 @@ class MainActivity : Activity() {
                 c.order = order.joinToString(",")
                 c.prefPriceMargin = prefPrice.longValue(0, 0, 1_000_000).toInt()
                 c.affiliateOn = affOn
-                c.upPrice = upPrice.longValue(0, 0, 1_000_000).toInt()
+                c.upOn = upOn
+                for (i in 0 until 3) {
+                    c.upTiers[i].enabled = upChecks[i].isChecked
+                    c.upTiers[i].price = upPrices[i].longValue(0, 0, 1_000_000).toInt()
+                }
+                c.upTiers[0].maxMinutes = upMins[0].longValue(0, 0, 1000).toInt()
+                c.upTiers[1].maxMinutes = upMins[1].longValue(0, 0, 1000).toInt().coerceAtLeast(c.upTiers[0].maxMinutes)
                 c.affiliateExtra = affExtra.longValue(0, 0, 1_000_000).toInt()
                 c.prefKmMargin = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
                 c.practice = practice

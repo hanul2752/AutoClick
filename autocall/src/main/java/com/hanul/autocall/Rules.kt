@@ -62,6 +62,19 @@ class Rule(
 }
 
 /** 고정 금액 지역: 이 지역으로 가는 콜은 동·읍·면·리와 상관없이 [price]원 이상이면 수락. */
+/** 업단가 한 단계: 운행 [maxMinutes]분까지(마지막 단계는 나머지 전부) [price]원을 더한다. */
+class UpTier(
+    var enabled: Boolean = true,
+    var maxMinutes: Int = 0,
+    var price: Int = 0,
+) {
+    fun toJson(): JSONObject = JSONObject().put("on", enabled).put("max", maxMinutes).put("price", price)
+
+    companion object {
+        fun fromJson(o: JSONObject) = UpTier(o.optBoolean("on", true), o.optInt("max", 0).coerceAtLeast(0), o.optInt("price", 0).coerceAtLeast(0))
+    }
+}
+
 class FixedArea(
     val id: String = UUID.randomUUID().toString(),
     var name: String = "새 지역",
@@ -168,8 +181,32 @@ class Config(
     /** 티맵 연습 모드: 티맵 콜은 잡을 콜이어도 콜수락을 누르지 않는다 (티맵 화면 읽기를 맞출 때까지). */
     var tmapPractice: Boolean = true
 
-    /** 업단가: 금액 지도·운행 시간 금액에 더하는 금액 (고정 금액 지역은 빼고). 0이면 안 더함. */
-    var upPrice: Int = 0
+    /** 업단가 전체 켜기 (끄면 단계와 상관없이 안 더함). */
+    var upOn: Boolean = false
+    /** 업단가 3단계 (운행 시간별). 1·2단계는 '몇 분까지', 3단계는 나머지. */
+    val upTiers: MutableList<UpTier> = mutableListOf(UpTier(true, 20, 0), UpTier(true, 40, 0), UpTier(true, 0, 0))
+
+    /**
+     * 업단가: 금액 지도·운행 시간 금액에 더하는 금액 (고정 금액 지역은 빼고).
+     * 운행 시간이 든 단계 하나의 금액 (그 단계를 끄면 0). 운행 시간을 모르면 켠 단계 중 가장 큰 금액.
+     */
+    fun upFor(minutes: Int?): Int {
+        if (!upOn || upTiers.size < 3) return 0
+        if (minutes == null) return upTiers.filter { it.enabled }.maxOfOrNull { it.price } ?: 0
+        val t = when {
+            minutes <= upTiers[0].maxMinutes -> upTiers[0]
+            minutes <= upTiers[1].maxMinutes -> upTiers[1]
+            else -> upTiers[2]
+        }
+        return if (t.enabled) t.price.coerceAtLeast(0) else 0
+    }
+
+    /** 운행 [minutes]분이 몇 단계인지 (1~3). */
+    fun upStep(minutes: Int): Int = when {
+        minutes <= upTiers[0].maxMinutes -> 1
+        minutes <= upTiers[1].maxMinutes -> 2
+        else -> 3
+    }
 
     /** 고정 금액 지역 목록. */
     val fixedAreas: MutableList<FixedArea> = mutableListOf()
@@ -200,7 +237,7 @@ class Config(
             .put("rules", arr)
             .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
             .put("fixedAffVia", fixedAffVia).put("fixedVia", fixedVia)
-            .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate).put("tmapPractice", tmapPractice).put("upPrice", upPrice)
+            .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate).put("tmapPractice", tmapPractice).put("upOn", upOn).put("upTiers", JSONArray().apply { upTiers.forEach { put(it.toJson()) } })
             .put("spots", Spots.toJson(spots)).put("here", here)
             .put("tiers", org.json.JSONArray().apply { tiers.forEach { put(it) } })
     }
@@ -268,7 +305,16 @@ class Config(
             c.excludeOpen = o.optBoolean("excludeOpen", false)
             c.excludeAffiliate = o.optBoolean("excludeAffiliate", false)
             c.tmapPractice = o.optBoolean("tmapPractice", true)
-            c.upPrice = o.optInt("upPrice", 0).coerceAtLeast(0)
+            val tiers = o.optJSONArray("upTiers")
+            if (tiers != null && tiers.length() == 3) {
+                c.upOn = o.optBoolean("upOn", false)
+                c.upTiers.clear()
+                for (i in 0 until 3) c.upTiers += UpTier.fromJson(tiers.getJSONObject(i))
+            } else {
+                // 예전 업단가(한 금액)는 세 단계 모두 같은 금액으로.
+                val old = o.optInt("upPrice", 0).coerceAtLeast(0)
+                if (old > 0) { c.upOn = true; c.upTiers.forEach { it.price = old } }
+            }
             c.prefKmMargin = o.optDouble("prefKmMargin", 1.0).takeIf { !it.isNaN() && it >= 0 } ?: 1.0
             o.optJSONArray("tiers")?.let { t -> for (i in 0 until t.length()) t.optInt(i, 0).takeIf { it > 0 }?.let { c.tiers += it } }
             return c
