@@ -254,7 +254,7 @@ class Config(
                 o.optDouble("maxStartKm", 3.0).takeIf { !it.isNaN() && it > 0 } ?: 3.0,
                 o.optString("openOnly", ""),
                 o.optString("never", ""),
-                o.optString("refreshText", "새로고침"),
+                o.optString("refreshText", "새로고침").ifBlank { "새로고침" },
                 o.optLong("refreshMs", 2000).coerceAtLeast(500),
                 o.optBoolean("jitter", true),
                 o.optBoolean("popupSkip", false),

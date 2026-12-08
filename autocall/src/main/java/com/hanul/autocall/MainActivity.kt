@@ -320,7 +320,7 @@ class MainActivity : Activity() {
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
             "업단가" to upSummary(c),
             "단거리 수락 조건" to "${Text.km(c.baseMinutes)}분 이내 %,d원".format(c.basePrice) + if (c.baseMaxKm > 0) "\n출발지 ${Text.km(c.baseMaxKm)}km 안" else "",
-            "미설정 지역 계산" to "${Text.km(c.stepMinutes)}분마다 +%,d원".format(c.stepPrice),
+            "내 위치 미설정 시 요금계산" to "${Text.km(c.stepMinutes)}분마다 +%,d원".format(c.stepPrice),
             "제휴콜" to (if (c.excludeAffiliate) "제외" else if (c.affiliateOn) "일반 콜 + %,d원".format(c.affiliateExtra) else "일반 콜과 같게"),
             "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
             "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
@@ -794,7 +794,6 @@ class MainActivity : Activity() {
         val km = decimalField(c.maxStartKm)
         val openOnly = textField(c.openOnly, "예: 주소확인필요")
         val never = textField(c.never, "예: 예약")
-        val refresh = textField(c.refreshText, "예: 새로고침")
         val interval = TimeField(this, c.refreshMs, listOf(TimeUnitChoice.SEC, TimeUnitChoice.MS))
         var jitter = c.jitter
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
@@ -887,7 +886,7 @@ class MainActivity : Activity() {
             addView(unitRow(basePrice, "원 이상이고"), lp(MATCH, WRAP))
             addView(unitRow(baseKm, "km 안 출발지만 잡음"), lp(MATCH, WRAP))
             addView(label("출발지 거리를 0으로 두면 최대 출발지 거리만 따라요.", 12f, Palette.TEXT2))
-            addView(section("4. 미설정 지역 계산"))
+            addView(section("4. 내 위치 미설정 시 요금계산"))
             addView(label("금액 지도에 칠하지 않은 도착지와 '미설정지역'일 때: 단거리 금액에서", 12f, Palette.TEXT2))
             addView(unitRow(stepMin, "분 늘 때마다"), lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
@@ -913,8 +912,6 @@ class MainActivity : Activity() {
             addView(label("이 글자가 있는 콜은 조건이 맞아도 상세 화면만 열고 멈춰요. 수락은 직접 하세요.", 12f, Palette.TEXT2))
             addView(fieldLabel("항상 안 잡을 글자"))
             addView(never, lp(MATCH, WRAP))
-            addView(fieldLabel("맞는 콜이 없을 때 누를 버튼"))
-            addView(refresh, lp(MATCH, WRAP))
             addView(fieldLabel("새로고침 간격"))
             addView(interval.view, lp(MATCH, WRAP))
             addView(switchRow("탐지 방지", jitter, "간격~간격+1초 무작위 (2초면 2~3초), 누르는 위치 ±30%") { jitter = it }, lp(MATCH, WRAP))
@@ -935,7 +932,6 @@ class MainActivity : Activity() {
                 c.maxStartKm = km.text.toString().trim().toDoubleOrNull()?.takeIf { it > 0 }?.coerceAtMost(1000.0) ?: c.maxStartKm
                 c.openOnly = openOnly.text.toString().trim()
                 c.never = never.text.toString().trim()
-                c.refreshText = refresh.text.toString().trim()
                 c.refreshMs = interval.valueMs(2000, 500, 600_000)
                 c.jitter = jitter
                 c.preferred = preferred.text.toString().trim()
