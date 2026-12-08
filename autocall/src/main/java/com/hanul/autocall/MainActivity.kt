@@ -786,17 +786,61 @@ class MainActivity : Activity() {
     }
 
     /** 규칙 편집. r이 null이면 새 규칙. */
+    /** 기준 지역 고르기: 청주시 구들과 군들, 그리고 여러 지역. null을 넘기면 여러 지역. */
+    private fun chooseArea(title: String, onPick: (Region?) -> Unit) {
+        val areas = Regions.areas(Regions.roots(this))
+        if (areas.isEmpty()) { onPick(null); return }
+        val names = areas.map { it.fullName } + "여러 지역 (전체에서 고르기)"
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setItems(names.toTypedArray()) { _, which -> onPick(areas.getOrNull(which)) }
+            .setNegativeButton("취소", null)
+            .showTinted()
+    }
+
     private fun editRule(r: Rule?) {
-        val rule = r ?: Rule()
+        if (r == null) {
+            chooseArea("어느 지역을 추가할까요?") { area ->
+                editRule(Rule(name = area?.fullName ?: "새 지역", area = area?.token.orEmpty()), isNew = true)
+            }
+            return
+        }
+        editRule(r, isNew = false)
+    }
+
+    private fun editRule(rule: Rule, isNew: Boolean) {
+        val r = if (isNew) null else rule
+        val roots = Regions.roots(this)
+        val areas = Regions.areas(roots)
+        // 기준 지역: 저장된 것, 없으면 들어 있는 동으로 정한다 (여러 구에 걸치면 여러 지역).
+        var area: Region? = areas.firstOrNull { Text.norm(it.token) == Text.norm(rule.area) }
+            ?: if (rule.area.isEmpty()) Regions.commonArea(roots, Text.words(rule.places)) else null
         val name = textField(rule.name, "이름 (예: 청주 흥덕구)")
         val places = textField(rule.places, "예: 흥덕구 복대동, 청원구 오창읍 양청리", multi = true)
+        val areaLabel = label("", 14f, Palette.TEXT, BOLD)
+        fun showArea() { areaLabel.text = area?.fullName ?: "여러 지역" }
+        showArea()
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
+            addView(fieldLabel("기준 지역"))
+            addView(hbox(8).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(areaLabel, lp(0, WRAP, 1f))
+                addView(pickLink("바꾸기 ›") {
+                    chooseArea("기준 지역") { a ->
+                        // 이름이 기준 지역 이름 그대로면 같이 바꾼다.
+                        val n = name.text.toString().trim()
+                        if (n.isEmpty() || n == "새 지역" || n == area?.fullName) name.setText(a?.fullName ?: "새 지역")
+                        area = a
+                        showArea()
+                    }
+                })
+            }, lp(MATCH, WRAP))
             addView(fieldLabel("이름"))
             addView(name, lp(MATCH, WRAP))
             addView(fieldLabel("잡을 도착지 (쉼표로 여러 개)"))
             addView(places, lp(MATCH, WRAP))
-            addView(pickLink("지역에서 고르기 ›") { pick("잡을 지역", places) })
+            addView(pickLink("지역에서 고르기 ›") { pick(area?.fullName ?: "잡을 지역", places, scope = area) })
             addView(label("동·읍·면·리 이름을 넣으세요. 띄어쓰기와 '시·군' 글자는 무시해요 (청주시흥덕구 = 청주 흥덕구).", 12f, Palette.TEXT2))
             addView(label("체크한 곳으로 가는 콜만 잡아요. 금액·거리는 공통 조건을 따라요.", 12f, Palette.TEXT2).apply { setPadding(0, dp(8), 0, 0) })
         }
@@ -812,6 +856,7 @@ class MainActivity : Activity() {
                 rule.maxStartKm = 0.0
                 rule.maxMinutes = 0
                 rule.minPrice = 0
+                rule.area = area?.token.orEmpty()
                 if (r == null) cfgNow.rules += rule
                 save()
                 render()
@@ -829,10 +874,10 @@ class MainActivity : Activity() {
     }
 
     /** 지역 고르기 창을 열고, 고른 결과를 칸에 넣는다. */
-    private fun pick(title: String, field: EditText, locked: List<String> = emptyList()) {
+    private fun pick(title: String, field: EditText, locked: List<String> = emptyList(), scope: Region? = null) {
         RegionPicker(this, title, Text.words(field.text.toString()), { words ->
             field.setText(words.joinToString(", "))
-        }, locked).show()
+        }, locked, scope).show()
     }
 
     private fun ruleMenu(rule: Rule) {

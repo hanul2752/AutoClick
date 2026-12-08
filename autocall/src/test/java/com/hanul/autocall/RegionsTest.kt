@@ -3,6 +3,7 @@ package com.hanul.autocall
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -85,5 +86,15 @@ class RegionsTest {
         Config.invert(c, roots)
         val all = c.rules.flatMap { Text.words(it.places) }
         assertEquals(true, all.any { it.contains("양청리") })
+    }
+
+    @Test
+    fun areas_and_commonArea() {
+        val names = Regions.areas(roots).map { it.fullName }
+        assertTrue(names.containsAll(listOf("청주시 상당구", "청주시 서원구", "청주시 흥덕구", "청주시 청원구", "진천군", "음성군", "증평군")))
+        assertEquals("청주시 상당구", Regions.commonArea(roots, listOf("상당구 금천동", "상당구 용암동"))?.fullName)
+        assertEquals("진천군", Regions.commonArea(roots, listOf("진천군 진천읍 읍내리", "진천군 덕산읍"))?.fullName)
+        assertNull(Regions.commonArea(roots, listOf("상당구 금천동", "흥덕구 복대동")))
+        assertNull(Regions.commonArea(roots, emptyList()))
     }
 }

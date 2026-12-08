@@ -31,10 +31,12 @@ class Rule(
     /** 금액이 이보다 적으면 안 잡음. 0이면 보지 않음. */
     var minPrice: Int = 0,
     var action: Action = Action.SKIP,
+    /** 기준 지역 (구·군 칸 글자, 예: 상당구·진천군). 비우면 여러 지역. */
+    var area: String = "",
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("enabled", enabled).put("places", places).put("except", except)
-        .put("maxStartKm", maxStartKm).put("maxMinutes", maxMinutes).put("minPrice", minPrice).put("action", action.name)
+        .put("maxStartKm", maxStartKm).put("maxMinutes", maxMinutes).put("minPrice", minPrice).put("action", action.name).put("area", area)
 
     fun copy() = fromJson(toJson().put("id", UUID.randomUUID().toString()))
 
@@ -54,6 +56,7 @@ class Rule(
             o.optInt("maxMinutes", 0),
             o.optInt("minPrice", 0),
             runCatching { Action.valueOf(o.getString("action")) }.getOrDefault(Action.SKIP),
+            o.optString("area", ""),
         )
     }
 }

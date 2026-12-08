@@ -130,6 +130,19 @@ object Regions {
         return out
     }
 
+    /** 기준 지역으로 고를 수 있는 곳: 청주시의 구들과 군들. */
+    fun areas(roots: List<Region>): List<Region> = roots.flatMap { r -> if (r.children.any { it.name.endsWith("구") }) r.children else listOf(r) }
+
+    /** 지역 하나가 속한 기준 지역. */
+    fun areaOf(areas: List<Region>, r: Region): Region? = generateSequence(r) { it.parent }.firstOrNull { it in areas }
+
+    /** 글자들이 모두 한 기준 지역 안이면 그 지역. 없거나 여러 곳에 걸치면 null. */
+    fun commonArea(roots: List<Region>, words: List<String>): Region? {
+        val areas = areas(roots)
+        val found = words.mapNotNull { find(roots, it) }.map { areaOf(areas, it) }.distinct()
+        return found.singleOrNull()
+    }
+
     fun all(context: Context): List<Region> {
         val out = mutableListOf<Region>()
         fun walk(r: Region) { out += r; r.children.forEach { walk(it) } }
@@ -150,13 +163,15 @@ class RegionPicker(
     current: List<String>,
     private val onDone: (List<String>) -> Unit,
     lockedWords: List<String> = emptyList(),
+    /** 기준 지역: 주면 그 안만 보이고 그 위로는 못 올라간다. */
+    private val scope: Region? = null,
 ) {
     private val roots = Regions.roots(context)
     private val byToken = Regions.all(context).associateBy { Text.norm(it.token) }
     private val selected = LinkedHashSet<Region>()
     private val locked = HashSet<Region>()
     private val others = mutableListOf<String>()
-    private var at: Region? = null
+    private var at: Region? = scope
 
     private val dialog = Dialog(context, android.R.style.Theme_Material_Light_NoActionBar)
     private val crumb = context.label("", 13f, Palette.TEXT2, MEDIUM)
@@ -208,7 +223,7 @@ class RegionPicker(
         }
         dialog.setContentView(root)
         dialog.setOnKeyListener { _, keyCode, e ->
-            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && e.action == android.view.KeyEvent.ACTION_UP && at != null) {
+            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && e.action == android.view.KeyEvent.ACTION_UP && at != null && at != scope) {
                 up(); true
             } else false
         }
@@ -233,6 +248,7 @@ class RegionPicker(
     }
 
     private fun up() {
+        if (at == scope) return
         at = at?.parent
         render()
         listScroll.scrollTo(0, 0)
@@ -282,7 +298,7 @@ class RegionPicker(
     private fun render() {
         val c = context
         val here = at
-        back.visibility = if (here == null) View.INVISIBLE else View.VISIBLE
+        back.visibility = if (here == null || here == scope) View.INVISIBLE else View.VISIBLE
         crumb.text = here?.fullName ?: "충북 청주시·진천군·음성군·증평군"
         // 칩
         chips.removeAllViews()
