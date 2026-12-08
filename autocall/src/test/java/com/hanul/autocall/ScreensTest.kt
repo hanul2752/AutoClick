@@ -166,7 +166,7 @@ class ScreensTest {
         assertEquals(17600, c.price)
         assertEquals("충북 청주 흥덕구 복대동", c.start)
         assertEquals("충북 청주 청원구 내덕동 우성아파트", c.dest)
-        // 운행 24분 → 20,000원 필요, 청주 동 지역 18,400원에도 못 미침 → 안 잡음
+        // 운행 24분 → 20,000원 필요 → 안 잡음
         assertEquals(Verdict.SKIP, judge(c, false))
     }
 
@@ -180,8 +180,6 @@ class ScreensTest {
     @Test fun shortTrip_tooLong_skip() = assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", 1.2, 6, 12000), true))
 
     @Test fun cheongju_under16000_skip() = assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", price = 15000), true))
-
-    @Test fun cheongju_cityDong18400_grab() = assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 복대동", min = 40, price = 18400), true))
 
     @Test fun ladder_bokdae8min_12800skip_13600grab() {
         assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 가경동", min = 8, price = 12800), true))

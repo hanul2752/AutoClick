@@ -102,8 +102,6 @@ class Config(
     /** 분 단위, 소수 가능 (1.5 = 1분 30초). */
     var stepMinutes: Double = 1.5,
     var stepPrice: Int = 800,
-    /** 청주시 동 지역(콜 선택 지역 안)은 이 금액 이상이면 운행 시간과 상관없이 잡음. 0이면 안 씀. */
-    var cityDongPrice: Int = 18_400,
     /** 단거리(운행 [baseMinutes]분 이내) 콜은 출발지가 이 km 안일 때만 잡음. 0이면 최대 출발지 거리만. */
     var baseMaxKm: Double = 0.0,
     /** 바로콜 끄기: ▶를 누르면 콜 판단 없이 새로고침만 누른다. */
@@ -148,7 +146,7 @@ class Config(
             .put("areas", areas).put("minPrice", minPrice)
             .put("shortKm", shortKm).put("shortMinutes", shortMinutes).put("shortPrice", shortPrice)
             .put("basePrice", basePrice).put("baseMinutes", baseMinutes).put("stepMinutes", stepMinutes)
-            .put("stepPrice", stepPrice).put("cityDongPrice", cityDongPrice)
+            .put("stepPrice", stepPrice)
             .put("baseMaxKm", baseMaxKm).put("refreshOnly", refreshOnly)
             .put("exclude", exclude)
             .put("rules", arr)
@@ -180,7 +178,6 @@ class Config(
                 baseMinutes = o.optDouble("baseMinutes", 5.0).takeIf { !it.isNaN() } ?: 5.0,
                 stepMinutes = o.optDouble("stepMinutes", 1.5).takeIf { !it.isNaN() } ?: 1.5,
                 stepPrice = o.optInt("stepPrice", 800),
-                cityDongPrice = o.optInt("cityDongPrice", 18_400),
                 exclude = o.optString("exclude", ""),
             )
             val arr = o.optJSONArray("rules") ?: JSONArray()

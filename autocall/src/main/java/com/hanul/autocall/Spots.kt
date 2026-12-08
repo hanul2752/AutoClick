@@ -104,7 +104,6 @@ object Spots {
             c.basePrice = f.optInt("basePrice", c.basePrice)
             c.stepMinutes = f.optDouble("stepMin", c.stepMinutes).takeIf { !it.isNaN() && it >= 0 } ?: c.stepMinutes
             c.stepPrice = f.optInt("stepPrice", c.stepPrice)
-            c.cityDongPrice = f.optInt("cityCap", c.cityDongPrice)
             if (f.has("baseKm")) c.baseMaxKm = f.optDouble("baseKm", c.baseMaxKm).takeIf { !it.isNaN() && it >= 0 } ?: c.baseMaxKm
             if (f.has("maxKm")) c.maxStartKm = f.optDouble("maxKm", c.maxStartKm).takeIf { !it.isNaN() && it >= 0 } ?: c.maxStartKm
         }
@@ -129,7 +128,7 @@ object Spots {
             })
             .put("prices", prices)
             .put("fare", JSONObject().put("baseMin", c.baseMinutes).put("basePrice", c.basePrice)
-                .put("stepMin", c.stepMinutes).put("stepPrice", c.stepPrice).put("cityCap", c.cityDongPrice).put("maxKm", c.maxStartKm).put("baseKm", c.baseMaxKm))
+                .put("stepMin", c.stepMinutes).put("stepPrice", c.stepPrice).put("maxKm", c.maxStartKm).put("baseKm", c.baseMaxKm))
             .put("app", "barocall").put("v", 1)
             .toString()
     }

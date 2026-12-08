@@ -275,8 +275,6 @@ class Judgement(val verdict: Verdict, val reason: String)
 object Judge {
     private val DONG = Regex("""[가-힣0-9.]+(동|읍|면|리|가)(?![가-힣])""")
     private val ROAD = Regex("""([가-힣0-9]+(?:로|길))\s*(\d+)""")
-    /** 청주시 동 지역 칸 글자 (예: 흥덕구 복대동, 상당구 북문로1가). 읍·면·리는 아님. */
-    private val CITY_DONG = Regex("""^(상당구|서원구|흥덕구|청원구)\s+[가-힣0-9]+(동|가)$""")
     private val RI = Regex("""[가-힣0-9]+리(?![가-힣])""")
     private val HOME = listOf("청주", "상당구", "서원구", "흥덕구", "청원구", "진천", "음성", "증평")
     private val OTHER_AREA = Regex("""[가-힣]{1,4}(시|군|구)(?![가-힣])|^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충남|전북|전남|경북|경남|제주)""")
@@ -339,14 +337,12 @@ object Judge {
             }
         }
         if (hit == null) return Judgement(Verdict.SKIP, "콜 선택 지역 밖")
-        // 금액: 운행 시간별 최소 금액. 청주시 동 지역은 [Config.cityDongPrice] 이상이면 시간과 상관없이 잡음.
+        // 금액: 운행 시간별 최소 금액.
         if (c.price == null) {
             return if (final) Judgement(Verdict.OPEN, "금액을 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "금액을 못 읽음")
         }
-        val cityDong = cfg.cityDongPrice > 0 && CITY_DONG.matches((hit ?: "").trim())
         val need = cfg.needPrice(c.minutes)
         val label = when {
-            cityDong && c.price >= cfg.cityDongPrice -> "청주 동 지역 %,d원 이상".format(cfg.cityDongPrice)
             need == null -> return if (final) Judgement(Verdict.OPEN, "운행 시간을 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "운행 시간을 못 읽음")
             c.price < need -> return Judgement(Verdict.SKIP, "운행 ${c.minutes}분 → %,d원 미만".format(need))
             short(c, cfg) -> return Judgement(Verdict.SKIP, "단거리(운행 ${c.minutes}분) 출발지 ${Text.km(c.startKm!!)}km (${Text.km(cfg.baseMaxKm)}km 초과)")
@@ -409,15 +405,6 @@ object Judge {
             c.price == null -> "· 운행 ${c.minutes}분 → ${won(need)} 이상 필요 (금액 못 읽음)"
             c.price >= need -> "✓ 운행 ${c.minutes}분 → ${won(need)} 이상"
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
-        }
-        // 청주 동 지역
-        if (cfg.cityDongPrice > 0) {
-            val isDong = ruleHit != null && CITY_DONG.matches(ruleHit.third.trim())
-            out += when {
-                !isDong -> "· 청주 동 지역 금액(${won(cfg.cityDongPrice)}): 해당 안 됨"
-                c.price != null && c.price >= cfg.cityDongPrice -> "✓ 청주 동 지역 ${won(cfg.cityDongPrice)} 이상 (시간 상관없이)"
-                else -> "✗ 청주 동 지역 ${won(cfg.cityDongPrice)} 미만"
-            }
         }
         // 단거리
         if (cfg.baseMaxKm > 0) out += when {

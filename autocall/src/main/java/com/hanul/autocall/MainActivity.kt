@@ -310,7 +310,6 @@ class MainActivity : Activity() {
             "최대 출발지 거리" to (if (c.maxStartKm > 0) Text.km(c.maxStartKm) + "km" else "제한 없음"),
             "단거리 수락 조건" to "${Text.km(c.baseMinutes)}분 이내 %,d원".format(c.basePrice) + if (c.baseMaxKm > 0) "\n출발지 ${Text.km(c.baseMaxKm)}km 안" else "",
             "설정 외 지역 계산" to "${Text.km(c.stepMinutes)}분마다 +%,d원".format(c.stepPrice),
-            "청주 동 지역 수락 금액" to (if (c.cityDongPrice > 0) "%,d원 이상".format(c.cityDongPrice) else "안 씀"),
             "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초마다" + if (c.jitter) " (±0.2초)" else ""),
@@ -712,7 +711,6 @@ class MainActivity : Activity() {
         val baseMin = decimalField(c.baseMinutes)
         val stepMin = decimalField(c.stepMinutes)
         val stepPrice = numberField(c.stepPrice.toLong(), "0")
-        val cityDong = numberField(c.cityDongPrice.toLong(), "0")
         val baseKm = decimalField(c.baseMaxKm)
         val order = Ranking.order(c).toMutableList()
         val orderBox = vbox(4)
@@ -755,10 +753,8 @@ class MainActivity : Activity() {
             addView(label("금액 지도에 칠하지 않은 도착지와 '대표지역 외'일 때: 단거리 금액에서", 12f, Palette.TEXT2))
             addView(unitRow(stepMin, "분 늘 때마다"), lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
-            addView(section("4. 청주 동 지역 수락 금액"))
-            addView(unitRow(cityDong, "원 이상이면 잡음"), lp(MATCH, WRAP))
             addView(label("청주시의 동(읍·면·리 제외)으로 가는 콜은 운행 시간과 상관없이 이 금액 이상이면 잡아요. 콜 선택 지역에서 뺀 동은 적용 안 해요. 0이면 안 써요.", 12f, Palette.TEXT2))
-            addView(section("5. 그 밖의 조건"))
+            addView(section("4. 그 밖의 조건"))
             addView(fieldLabel("열기만 할 글자 · 쉼표로 여러 개"))
             addView(openOnly, lp(MATCH, WRAP))
             addView(label("이 글자가 있는 콜은 조건이 맞아도 상세 화면만 열고 멈춰요. 수락은 직접 하세요.", 12f, Palette.TEXT2))
@@ -798,7 +794,6 @@ class MainActivity : Activity() {
                 c.baseMinutes = baseMin.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 10_000.0) ?: 0.0
                 c.stepMinutes = stepMin.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 10_000.0) ?: 0.0
                 c.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
-                c.cityDongPrice = cityDong.longValue(0, 0, 100_000_000).toInt()
                 c.baseMaxKm = baseKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
                 save()
                 render()
