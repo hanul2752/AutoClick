@@ -200,7 +200,13 @@ class Engine(
         val app = s.only(target)
         val calls = CallReader.list(app, refreshWords)
         val cands = mutableListOf<Pair<Call, Judgement>>()
+        val reservedTop = CallReader.reservedTop(app)
         for (c in calls) {
+            // 예약콜은 검토하지 않는다 (기록에만 한 번).
+            if (CallReader.reserved(c, reservedTop)) {
+                if (seen.add(c.key)) CallLog.add(ctx, Verdict.SKIP.label, "예약콜 제외", c.describe(), "목록")
+                continue
+            }
             val j = Judge.judge(ctx, c, cfg, final = false)
             // 목록에서 처음 본 콜은 한 번씩 기록한다 (안 잡은 이유 확인용).
             if (j.verdict == Verdict.SKIP && seen.add(c.key)) record(j, c, s, "목록", notify = false)

@@ -66,7 +66,12 @@ class JudgePanel(private val service: CallService) {
         when {
             s.button("수락") != null -> rows += "상세 화면 (최종 결정)" to CallReader.detail(s)
             s.button("확인") != null && s.button("넘기기") != null -> rows += "팝업" to CallReader.popup(s)
-            else -> CallReader.list(s, Text.words(cfg.refreshText)).forEachIndexed { i, call -> rows += "목록 ${i + 1}" to call }
+            else -> {
+                val top = CallReader.reservedTop(s)
+                CallReader.list(s, Text.words(cfg.refreshText)).forEachIndexed { i, call ->
+                    rows += (if (CallReader.reserved(call, top)) "예약콜 ${i + 1}" else "목록 ${i + 1}") to call
+                }
+            }
         }
         title.text = "판정 보기 · ${rows.size}건"
         if (rows.isEmpty()) {
@@ -75,7 +80,7 @@ class JudgePanel(private val service: CallService) {
         }
         rows.forEach { (where, call) ->
             val final = where.startsWith("상세")
-            val j = Judge.judge(service, call, cfg, final)
+            val j = if (where.startsWith("예약콜")) Judgement(Verdict.SKIP, "예약콜 제외 (검토 안 함)") else Judge.judge(service, call, cfg, final)
             val color = when (j.verdict) {
                 Verdict.GRAB -> 0xFF1E9E5A.toInt()
                 Verdict.OPEN, Verdict.MAYBE -> 0xFF2F6FED.toInt()

@@ -226,6 +226,16 @@ object CallReader {
         return Call(walkKm(all) ?: all.firstNotNullOfOrNull { km(it) }, minutes(all), price(all), start, dest, all.joinToString(" "))
     }
 
+    /** '예약콜 리스트' 제목 아래쪽 경계 (없으면 null). 이 아래 줄은 예약콜. */
+    fun reservedTop(s: Snapshot): Int? =
+        s.nodes.filter { !it.desc && Text.norm(it.text).startsWith(Text.norm("예약콜")) }.minByOrNull { it.bounds.top }?.bounds?.bottom
+
+    private val RESERVED_BADGE = Regex("""\d+\s*(시간|분)\s*후""")
+
+    /** 예약콜인지: '예약콜 리스트' 제목 아래 줄이거나 'N시간 후' 표시가 있는 콜. */
+    fun reserved(c: Call, top: Int?): Boolean =
+        (top != null && (c.row?.bounds?.top ?: -1) >= top) || RESERVED_BADGE.containsMatchIn(c.full)
+
     /** 목록: 누를 수 있는 줄마다 콜 하나. 거리와 금액이 함께 있는 줄만. */
     fun list(s: Snapshot, refreshWords: List<String>): List<Call> {
         val texts = s.nodes.filter { it.text.isNotEmpty() }
