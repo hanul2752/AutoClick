@@ -14,8 +14,20 @@ class Spot(var name: String, var home: String = "", val prices: LinkedHashMap<St
     var lon: Double? = null
 
     /** 도착지 글자에 들어 있는 금액 정한 곳. 긴 글자부터 맞춰 본다 (리가 동·읍보다 먼저). */
-    fun find(dest: String): Pair<String, Int>? =
-        Text.containsAny(dest, prices.keys.sortedByDescending { Text.norm(it).length })?.let { it to prices.getValue(it) }
+    fun find(dest: String, piece: String? = null): Pair<String, Int>? {
+        // 1동·2동으로 나눠 칠한 동: 어느 쪽인지 알면 그 금액, 모르면 두 금액 중 높은 것.
+        Splits.of(dest)?.let { (_, pieces) ->
+            val have = pieces.filter { it in prices }
+            if (have.isNotEmpty()) {
+                val k = piece?.takeIf { it in prices }
+                if (k != null) return k to prices.getValue(k)
+                val best = have.maxByOrNull { prices.getValue(it) }!!
+                val label = if (have.size > 1) "${have.joinToString("·") { it.substringAfterLast(' ') }} 중 높은 금액" else best
+                return label to prices.getValue(best)
+            }
+        }
+        return Text.containsAny(dest, prices.keys.sortedByDescending { Text.norm(it).length })?.let { it to prices.getValue(it) }
+    }
 
     fun toJson(): JSONObject {
         val p = JSONObject()

@@ -324,9 +324,12 @@ object Judge {
         val plus = if (extra > 0) " + 제휴 %,d원".format(extra) else ""
         // 내 위치 금액표: 금액을 정한 도착지면 그 금액으로만 판단 (콜 선택 지역과 상관없이).
         val spot = cfg.spot()
+        // 1동·2동으로 나눈 동이면 어느 쪽인지 (주소표로).
+        val piece by lazy { Splits.piece(context, c.dest, ROAD.find(c.dest)?.groupValues?.get(1), ROAD.find(c.dest)?.groupValues?.get(2)?.toIntOrNull()) }
         fun priced(found: String?): Judgement? {
             val s = spot ?: return null
-            val (key, p) = s.find(if (found == null) c.dest else "${c.dest} $found") ?: return null
+            val text = if (found == null) c.dest else "${c.dest} $found"
+            val (key, p) = s.find(text, if (Splits.of(text) != null) piece else null) ?: return null
             if (c.price == null) {
                 return if (final) Judgement(Verdict.OPEN, "금액을 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "금액을 못 읽음")
             }
@@ -427,7 +430,9 @@ object Judge {
         val spot = cfg.spot()
         if (spot == null) out += "· 내 위치: 대표지역 외 (금액표 안 씀)"
         else {
-            val hitP = spot.find(dest)?.let { it.first to it.second + ex }
+            val pc = if (Splits.of(dest) != null) Splits.piece(context, c.dest, ROAD.find(c.dest)?.groupValues?.get(1), ROAD.find(c.dest)?.groupValues?.get(2)?.toIntOrNull()) else null
+            Splits.of(dest)?.let { out += if (pc != null) "· 1동·2동: '$pc'" else "· 1동·2동을 몰라 두 금액 중 높은 금액" }
+            val hitP = spot.find(dest, pc)?.let { it.first to it.second + ex }
             out += when {
                 hitP == null -> "· ${spot.name} 금액표: 이 도착지 금액 없음"
                 c.price == null -> "· ${spot.name} 금액표: ${hitP.first} ${won(hitP.second)} (금액 못 읽음)"
