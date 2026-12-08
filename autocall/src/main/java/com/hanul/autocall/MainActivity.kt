@@ -320,7 +320,7 @@ class MainActivity : Activity() {
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
             "업단가" to upSummary(c),
             "단거리 수락 조건" to "${Text.km(c.baseMinutes)}분 이내 %,d원".format(c.basePrice) + if (c.baseMaxKm > 0) "\n출발지 ${Text.km(c.baseMaxKm)}km 안" else "",
-            "설정 외 지역 계산" to "${Text.km(c.stepMinutes)}분마다 +%,d원".format(c.stepPrice),
+            "내 위치 미설정 요금계산" to "${Text.km(c.stepMinutes)}분마다 +%,d원".format(c.stepPrice),
             "제휴콜" to (if (c.excludeAffiliate) "제외" else if (c.affiliateOn) "일반 콜 + %,d원".format(c.affiliateExtra) else "일반 콜과 같게"),
             "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
             "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
@@ -887,7 +887,7 @@ class MainActivity : Activity() {
             addView(unitRow(basePrice, "원 이상이고"), lp(MATCH, WRAP))
             addView(unitRow(baseKm, "km 안 출발지만 잡음"), lp(MATCH, WRAP))
             addView(label("출발지 거리를 0으로 두면 최대 출발지 거리만 따라요.", 12f, Palette.TEXT2))
-            addView(section("4. 설정 외 지역 계산"))
+            addView(section("4. 내 위치 미설정 요금계산"))
             addView(label("금액 지도에 칠하지 않은 도착지와 '대표지역 외'일 때: 단거리 금액에서", 12f, Palette.TEXT2))
             addView(unitRow(stepMin, "분 늘 때마다"), lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
