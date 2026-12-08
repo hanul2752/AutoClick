@@ -28,7 +28,7 @@ class QuickTest {
 
     @Test fun newViaOnAffiliateOpens() {
         // 목록엔 제휴만, 상세에서 경유가 보이면 제휴+경유 → 열기만
-        assertEquals(Verdict.OPEN, Judge.quick(null, call("제휴"), call("제휴 경유"), cfg())!!.verdict)
+        assertEquals(Verdict.OPEN, Judge.quick(null, call("제휴"), call("제휴 경유"), cfg().apply { affiliateOn = false })!!.verdict)
     }
 
     @Test fun newAffiliateRejudges() {
