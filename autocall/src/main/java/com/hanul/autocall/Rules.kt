@@ -182,6 +182,8 @@ class Config(
     var tmapPractice: Boolean = true
     /** 자동 복귀: 실행 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 운행이 끝나면 다시 시작할지 묻는다. */
     var autoReturn: Boolean = true
+    /** 귀가지원콜 수락: 켜면 일반 콜처럼 판단해 '자동 수락'을 누르고, 끄면 아무것도 누르지 않고 기다린다. */
+    var homeCall: Boolean = false
 
     /** 업단가 전체 켜기 (끄면 단계와 상관없이 안 더함). */
     var upOn: Boolean = false
@@ -239,7 +241,7 @@ class Config(
             .put("rules", arr)
             .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
             .put("fixedAffVia", fixedAffVia).put("fixedVia", fixedVia)
-            .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate).put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("upOn", upOn).put("upTiers", JSONArray().apply { upTiers.forEach { put(it.toJson()) } })
+            .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate).put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("upOn", upOn).put("upTiers", JSONArray().apply { upTiers.forEach { put(it.toJson()) } })
             .put("spots", Spots.toJson(spots)).put("here", here)
             .put("tiers", org.json.JSONArray().apply { tiers.forEach { put(it) } })
     }
@@ -308,6 +310,7 @@ class Config(
             c.excludeAffiliate = o.optBoolean("excludeAffiliate", false)
             c.tmapPractice = o.optBoolean("tmapPractice", true)
             c.autoReturn = o.optBoolean("autoReturn", true)
+            c.homeCall = o.optBoolean("homeCall", false)
             val tiers = o.optJSONArray("upTiers")
             if (tiers != null && tiers.length() == 3) {
                 c.upOn = o.optBoolean("upOn", false)

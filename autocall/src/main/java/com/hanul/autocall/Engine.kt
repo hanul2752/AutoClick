@@ -185,10 +185,21 @@ class Engine(
         val s = if (judgeTmap || tmapPkgs.isEmpty()) raw else Snapshot(raw.nodes.filter { it.pkg !in tmapPkgs }, raw.packages - tmapPkgs)
         fun isTmap(pkg: String?) = pkg != null && CallApps.kind(pkg, whole) == CallApps.Kind.TMAP
 
-        // 1) 상세 화면: 최종 결정 (카카오: 수락·닫기, 티맵: 콜수락·거절)
-        val accept = s.button("수락") ?: CallReader.tmapAccept(s)
+        // 0) 귀가지원콜 (버튼: 자동 수락·거절). 귀가지원콜 수락을 끄면 아무것도 누르지 않고 그 화면이 사라질 때까지 기다린다.
+        val homeBtn = homeCallAccept(s)
+        if (homeBtn != null && !cfg.homeCall) {
+            if (now - homeSeenAt > 3000) CallLog.add(ctx, "대기", "귀가지원콜 (자동 수락 보임) → 아무것도 안 누르고 기다림", "", appWhere(homeBtn.pkg, s, "귀가지원콜"), "")
+            homeSeenAt = now
+            later(300)
+            return
+        }
+
+        // 1) 상세 화면: 최종 결정 (카카오: 수락·닫기, 티맵: 콜수락·거절, 귀가지원콜: 자동 수락·거절)
+        val accept = s.button("수락") ?: homeBtn ?: CallReader.tmapAccept(s)
         val tmap = isTmap(accept?.pkg)
-        val close = if (tmap) s.only(accept?.pkg).button("거절") else s.button("닫기")
+        val home = homeBtn != null && accept === homeBtn
+        val close = if (tmap || home) s.only(accept?.pkg).button("거절") else s.button("닫기")
+        val dw = if (home) "귀가지원콜" else "상세"
         if (accept != null) {
             if (opened != null && detailSeenAt == 0L && now - openedAt < OPENED_MS) detailSeenAt = now
             var call = CallReader.detail(if (tmap) s.only(accept.pkg) else s)
@@ -205,7 +216,7 @@ class Engine(
                     } else {
                         click(accept)
                         val t = SystemClock.uptimeMillis()
-                        record(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · 도착지 같음) · " + timing(t)), call, s, "상세", pkg = accept.pkg)
+                        record(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · 도착지 같음) · " + timing(t)), call, s, dw, pkg = accept.pkg)
                         onWatch(target)
                         stop()
                     }
@@ -228,14 +239,14 @@ class Engine(
                 } else {
                     click(accept)
                     val t = SystemClock.uptimeMillis()
-                    record(Judgement(j.verdict, j.reason + " · " + timing(t)), call, s, "상세", pkg = accept.pkg)
+                    record(Judgement(j.verdict, j.reason + " · " + timing(t)), call, s, dw, pkg = accept.pkg)
                     onWatch(target)
                     stop()
                 }
                 // 열기만(제휴·경유)·직접 판단: 수락은 직접. 5초 안에 수락하지 않으면 닫고 콜 대기로 돌아간다.
                 Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now, accept.pkg)
                 Verdict.SKIP -> {
-                    if (!again) record(j, call, s, "상세", pkg = accept.pkg)
+                    if (!again) record(j, call, s, dw, pkg = accept.pkg)
                     closeDetail(call, close, now)
                 }
             }
@@ -382,6 +393,16 @@ class Engine(
         }
         later(300)
         return false
+    }
+
+    /** 귀가지원콜을 마지막으로 본 때 (기다림 기록을 한 번만 남기게). */
+    private var homeSeenAt = 0L
+
+    /** 귀가지원콜 화면의 '자동 수락' 버튼 ('거절'도 같이 보이고 '수락'만 있는 버튼은 없을 때). */
+    private fun homeCallAccept(s: Snapshot): Node? {
+        val b = s.button("자동 수락") ?: return null
+        if (s.button("수락") != null) return null
+        return b.takeIf { s.only(b.pkg).button("거절") != null }
     }
 
     /** 콜 대기 첫 화면의 '콜 리스트' 버튼: 글자 노드, 없으면 그 글자를 품은 버튼 (N 표시 등이 붙어 있어도). */
