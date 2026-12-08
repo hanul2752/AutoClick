@@ -15,7 +15,8 @@ class CarryTest {
     }
 
     @Test fun detailWithoutKm_usesListKm_thenJudged() {
-        val detail = Call(null, 25, 20000, "청주시흥덕구 강서동", "충북 청주 상당구 용담동", "충북 청주 상당구 용담동 25분 카드 | 확정 | 20,000")
+        // 운행 25분 → 운행 시간별 금액 23,200원 이상이면 잡음.
+        val detail = Call(null, 25, 24000, "청주시흥덕구 강서동", "충북 청주 상당구 용담동", "충북 청주 상당구 용담동 25분 카드 | 확정 | 24,000")
         val filled = detail.withStartKm(2.8)
         assertEquals(2.8, filled.startKm!!, 0.001)
         assertEquals(Verdict.GRAB, Judge.judge(null, filled, Config.defaults(), true).verdict)
