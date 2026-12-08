@@ -309,6 +309,7 @@ class MainActivity : Activity() {
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
+            "업단가" to (if (c.upPrice > 0) "+%,d원".format(c.upPrice) else "없음"),
             "단거리 수락 조건" to "${Text.km(c.baseMinutes)}분 이내 %,d원".format(c.basePrice) + if (c.baseMaxKm > 0) "\n출발지 ${Text.km(c.baseMaxKm)}km 안" else "",
             "설정 외 지역 계산" to "${Text.km(c.stepMinutes)}분마다 +%,d원".format(c.stepPrice),
             "제휴콜" to (if (c.excludeAffiliate) "제외" else if (c.affiliateOn) "일반 콜 + %,d원".format(c.affiliateExtra) else "일반 콜과 같게"),
@@ -788,6 +789,7 @@ class MainActivity : Activity() {
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         val prefPrice = numberField(c.prefPriceMargin.toLong(), "0")
         var affOn = c.affiliateOn
+        val upPrice = numberField(c.upPrice.toLong(), "0")
         val affExtra = numberField(c.affiliateExtra.toLong(), "0")
         val prefKm = decimalField(c.prefKmMargin)
         var practice = c.practice
@@ -849,20 +851,23 @@ class MainActivity : Activity() {
             addView(section("1. 최대 출발지 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
             addView(label("모든 콜에 적용돼요 (금액 지도 금액으로 잡는 콜 포함).", 12f, Palette.TEXT2))
-            addView(section("2. 단거리 수락 조건"))
+            addView(section("2. 업단가"))
+            addView(unitRow(upPrice, "원 더해서 판단"), lp(MATCH, WRAP))
+            addView(label("금액 지도 금액과 운행 시간별 금액에 이 금액을 더해서, 그 이상이면 수락해요. 고정 금액 지역은 더하지 않아요. 0이면 안 더해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(section("3. 단거리 수락 조건"))
             addView(unitRow(baseMin, "분 이내 운행은"), lp(MATCH, WRAP))
             addView(unitRow(basePrice, "원 이상이고"), lp(MATCH, WRAP))
             addView(unitRow(baseKm, "km 안 출발지만 잡음"), lp(MATCH, WRAP))
             addView(label("출발지 거리를 0으로 두면 최대 출발지 거리만 따라요.", 12f, Palette.TEXT2))
-            addView(section("3. 설정 외 지역 계산"))
+            addView(section("4. 설정 외 지역 계산"))
             addView(label("금액 지도에 칠하지 않은 도착지와 '대표지역 외'일 때: 단거리 금액에서", 12f, Palette.TEXT2))
             addView(unitRow(stepMin, "분 늘 때마다"), lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
-            addView(section("4. 제휴 콜"))
+            addView(section("5. 제휴 콜"))
             addView(switchRow("제휴콜 추가 금액", affOn, "켜면 필요한 금액에 아래 금액을 더해서 판단") { affOn = it }, lp(MATCH, WRAP))
             addView(unitRow(affExtra, "원 더해서 그 이상이면 수락"), lp(MATCH, WRAP))
             addView(label("제휴콜도 일반 콜과 같게 판단해요 (금액지도 → 콜 선택 지역 + 운행 시간별 금액). 켜면 그 금액에 추가 금액을 더해요. 경유콜도 일반 콜과 똑같아요. 단, 제휴와 경유가 둘 다 있는 콜은 조건이 맞아도 수락하지 않고 5초 열어 두었다가 닫아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(section("5. 콜 앱 (카카오·티맵)"))
+            addView(section("6. 콜 앱 (카카오·티맵)"))
             addView(fieldLabel("새로고침을 누를 앱"))
             addView(appGroup, lp(MATCH, WRAP))
             addView(label("폴드폰에 카카오와 티맵을 같이 띄웠을 때 어느 앱의 새로고침을 누를지 골라요. 둘 다면 왼쪽 것을 누르고 0.2초 뒤 오른쪽 것을 눌러요. 티맵만·둘 다를 고르면 티맵 콜도 판단해요 (콜수락·거절).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
@@ -872,7 +877,7 @@ class MainActivity : Activity() {
             addView(switchRow("오픈콜 제외", exOpen, "'오픈콜'이라고 써 있는 콜은 안 잡음") { exOpen = it }, lp(MATCH, WRAP))
             addView(switchRow("제휴콜 제외", exAff, "'제휴'라고 써 있는 콜은 안 잡음 (카카오)") { exAff = it }, lp(MATCH, WRAP))
             addView(label("끄면 일반 콜과 같게 계산해서 판단해요. 켜면 고정 금액 지역이어도 제외해요.", 12f, Palette.TEXT2))
-            addView(section("6. 그 밖의 조건"))
+            addView(section("7. 그 밖의 조건"))
             addView(fieldLabel("열기만 할 글자 · 쉼표로 여러 개"))
             addView(openOnly, lp(MATCH, WRAP))
             addView(label("이 글자가 있는 콜은 조건이 맞아도 상세 화면만 열고 멈춰요. 수락은 직접 하세요.", 12f, Palette.TEXT2))
@@ -907,6 +912,7 @@ class MainActivity : Activity() {
                 c.order = order.joinToString(",")
                 c.prefPriceMargin = prefPrice.longValue(0, 0, 1_000_000).toInt()
                 c.affiliateOn = affOn
+                c.upPrice = upPrice.longValue(0, 0, 1_000_000).toInt()
                 c.affiliateExtra = affExtra.longValue(0, 0, 1_000_000).toInt()
                 c.prefKmMargin = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
                 c.practice = practice

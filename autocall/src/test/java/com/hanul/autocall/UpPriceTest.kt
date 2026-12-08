@@ -1,0 +1,39 @@
+package com.hanul.autocall
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** 업단가: 금액 지도·운행 시간 금액에 더함. 고정 금액 지역은 빼고. */
+class UpPriceTest {
+    private fun cfg(up: Int) = Config.defaults().apply {
+        spots.clear(); spots += Spot("율량동").apply { prices["흥덕구 가경동"] = 16800 }; here = "율량동"
+        upPrice = up
+    }
+    private fun v(c: Config, dest: String, price: Int, min: Int = 20, extra: String = "") =
+        Judge.judge(null, Call(1.0, min, price, "출발", dest, "$dest $extra"), c, true).verdict
+
+    @Test fun priceMap() {
+        assertEquals(Verdict.GRAB, v(cfg(0), "청주시흥덕구 가경동", 16800))
+        assertEquals(Verdict.SKIP, v(cfg(800), "청주시흥덕구 가경동", 16800))
+        assertEquals(Verdict.GRAB, v(cfg(800), "청주시흥덕구 가경동", 17600))
+    }
+
+    @Test fun timeFare() {
+        // 대표지역 외: 운행 20분 → 시간별 금액 + 800
+        val c = cfg(800).apply { here = "" }
+        val need = c.needPrice(20)!!
+        assertEquals(Verdict.SKIP, v(c, "청주시흥덕구 복대동", need))
+        assertEquals(Verdict.GRAB, v(c, "청주시흥덕구 복대동", need + 800))
+    }
+
+    @Test fun stacksWithAffiliate() {
+        val c = cfg(800).apply { affiliateOn = true; affiliateExtra = 2000 }
+        assertEquals(Verdict.SKIP, v(c, "청주시흥덕구 가경동", 19500, extra = "제휴"))
+        assertEquals(Verdict.GRAB, v(c, "청주시흥덕구 가경동", 19600, extra = "제휴"))
+    }
+
+    @Test fun fixedAreaNotAdded() {
+        val c = cfg(800).apply { fixedAreas += FixedArea(name = "세종", places = "세종시", price = 30000) }
+        assertEquals(Verdict.GRAB, v(c, "세종 조치원읍", 30000))
+    }
+}

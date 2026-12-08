@@ -168,6 +168,9 @@ class Config(
     /** 티맵 연습 모드: 티맵 콜은 잡을 콜이어도 콜수락을 누르지 않는다 (티맵 화면 읽기를 맞출 때까지). */
     var tmapPractice: Boolean = true
 
+    /** 업단가: 금액 지도·운행 시간 금액에 더하는 금액 (고정 금액 지역은 빼고). 0이면 안 더함. */
+    var upPrice: Int = 0
+
     /** 고정 금액 지역 목록. */
     val fixedAreas: MutableList<FixedArea> = mutableListOf()
     /** 고정 금액 지역에서 제휴+경유 콜도 수락 (끄면 지금처럼 열기만). */
@@ -197,7 +200,7 @@ class Config(
             .put("rules", arr)
             .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
             .put("fixedAffVia", fixedAffVia).put("fixedVia", fixedVia)
-            .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate).put("tmapPractice", tmapPractice)
+            .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate).put("tmapPractice", tmapPractice).put("upPrice", upPrice)
             .put("spots", Spots.toJson(spots)).put("here", here)
             .put("tiers", org.json.JSONArray().apply { tiers.forEach { put(it) } })
     }
@@ -265,6 +268,7 @@ class Config(
             c.excludeOpen = o.optBoolean("excludeOpen", false)
             c.excludeAffiliate = o.optBoolean("excludeAffiliate", false)
             c.tmapPractice = o.optBoolean("tmapPractice", true)
+            c.upPrice = o.optInt("upPrice", 0).coerceAtLeast(0)
             c.prefKmMargin = o.optDouble("prefKmMargin", 1.0).takeIf { !it.isNaN() && it >= 0 } ?: 1.0
             o.optJSONArray("tiers")?.let { t -> for (i in 0 until t.length()) t.optInt(i, 0).takeIf { it > 0 }?.let { c.tiers += it } }
             return c

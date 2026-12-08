@@ -320,8 +320,11 @@ object Judge {
         }
         val cut = !final && (c.dest.endsWith("…") || c.dest.endsWith("..."))
         // 제휴 콜은 일반 콜과 같게 보되, 추가 금액을 켜면 필요한 금액에 더한다.
-        val extra = if (affiliate(c) && cfg.affiliateOn) cfg.affiliateExtra else 0
-        val plus = if (extra > 0) " + 제휴 %,d원".format(extra) else ""
+        // 업단가는 모든 콜(고정 금액 지역 빼고)에 더하고, 제휴 추가 금액은 제휴 콜에만 더한다.
+        val aff = if (affiliate(c) && cfg.affiliateOn) cfg.affiliateExtra else 0
+        val up = cfg.upPrice.coerceAtLeast(0)
+        val extra = aff + up
+        val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") + (if (aff > 0) " + 제휴 %,d원".format(aff) else "")
         // 내 위치 금액표: 금액을 정한 도착지면 그 금액으로만 판단 (콜 선택 지역과 상관없이).
         val spot = cfg.spot()
         // 1동·2동으로 나눈 동이면 어느 쪽인지 (주소표로).
@@ -415,8 +418,9 @@ object Judge {
             out += if (ok) "✓ 고정 금액 지역 '${a.name}': ${won(c.price!!)} ≥ ${won(a.price)} → 무조건 수락"
             else "✗ 고정 금액 지역 '${a.name}': 금액 ${c.price?.let { won(it) } ?: "?"} < ${won(a.price)} → 일반 판단"
         }
-        // 제휴 콜이고 추가 금액을 켰으면 필요한 금액에 더해서 보여 준다.
-        val ex = if (affiliate(c) && cfg.affiliateOn) cfg.affiliateExtra else 0
+        // 업단가, 그리고 제휴 콜이고 추가 금액을 켰으면 그 금액을 필요한 금액에 더해서 보여 준다.
+        val ex = (if (affiliate(c) && cfg.affiliateOn) cfg.affiliateExtra else 0) + cfg.upPrice.coerceAtLeast(0)
+        if (cfg.upPrice > 0) out += "· 업단가 ${won(cfg.upPrice)}: 필요한 금액에 더함"
         // 동 찾기 (도착지에 동이 없을 때 주소표)
         var found: String? = null
         if (c.dest.isNotBlank() && !hasDong(c.dest)) {
