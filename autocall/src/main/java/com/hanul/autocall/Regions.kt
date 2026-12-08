@@ -33,8 +33,62 @@ object Regions {
             val lines = runCatching {
                 context.assets.open("regions.tsv").bufferedReader().readLines()
             }.getOrDefault(emptyList())
-            return build(lines).also { roots = it }
+            return build(lines).also { roots = it; index = null }
         }
+    }
+
+    /** 테스트용: 지역 자료를 직접 넣는다. */
+    fun use(list: List<Region>) { roots = list; index = null }
+
+    /** 이미 읽어 둔 지역 자료 (없으면 null). */
+    fun loaded(): List<Region>? = roots
+
+    private val CHEONGJU = listOf("청주시", "진천군", "음성군", "증평군")
+    @Volatile private var index: Map<String, List<Region>>? = null
+
+    private fun index(all: List<Region>): Map<String, List<Region>> {
+        index?.let { return it }
+        val m = HashMap<String, MutableList<Region>>()
+        fun walk(r: Region) { m.getOrPut(Text.norm(r.name)) { mutableListOf() } += r; r.children.forEach { walk(it) } }
+        all.forEach { s -> s.children.forEach { walk(it) } }
+        return m.also { index = it }
+    }
+
+    /** 시·군·구 단위: 구가 있는 시는 구, 아니면 시·군. */
+    private fun unit(r: Region): Region {
+        val chain = generateSequence(r) { it.parent }.toList().reversed()
+        return if (chain.size >= 2 && chain[1].name.endsWith("구")) chain[1] else chain[0]
+    }
+
+    /** 도착지 글자에 그 시·군·구가 보이는지. 구는 '청주 문화동'처럼 시만 보이고 다른 구가 없어도 본다. */
+    private fun shown(dest: String, u: Region): Boolean {
+        if (Text.containsAny(dest, listOf(u.name)) != null) return true
+        val si = u.parent ?: return false
+        return Text.containsAny(dest, listOf(si.name)) != null && si.children.none { Text.containsAny(dest, listOf(it.name)) != null }
+    }
+
+    /**
+     * 이름이 같은 지역(문화동: 청주 상당구·천안 동남구·충주)이 여러 시·군·구에 있으면 시·군·구까지 맞아야 그 지역.
+     * 윗단계 이름이 붙은 글자(상당구 문화동)는 이미 구분되므로 그대로 둔다.
+     * 이름만 쓴 글자는 [area](규칙의 기준 지역), 없으면 청주권(청주·진천·음성·증평) 것을 뜻한 것으로 본다.
+     * 도착지에 시·군·구가 안 보이면 확인할 수 없어서 그대로 둔다.
+     */
+    fun sameArea(dest: String, word: String, area: String = ""): Boolean {
+        val all = roots ?: return true
+        val w = word.trim()
+        if (w.isEmpty() || w.any { it.isWhitespace() }) return true
+        val cands = index(all)[Text.norm(w)] ?: return true
+        val units = cands.map { unit(it) }.distinct()
+        if (units.size <= 1) return true
+        val a = Text.key(area)
+        var mine = if (a.isEmpty()) emptyList() else units.filter { u ->
+            generateSequence(u) { it.parent }.any { Text.key(it.token) == a || Text.key(it.name) == a }
+        }
+        if (mine.isEmpty()) mine = units.filter { generateSequence(it) { p -> p.parent }.last().name in CHEONGJU }
+        if (mine.isEmpty()) mine = units
+        if (mine.any { shown(dest, it) }) return true
+        val every = all.flatMap { s -> listOf(s) + s.children.filter { it.name.endsWith("구") } }
+        return every.none { Text.containsAny(dest, listOf(it.name)) != null }
     }
 
     /** 한 줄: 시군 \t 구 \t 읍면동 \t 리 (구·리는 비어 있을 수 있음). '#'로 시작하면 설명. */

@@ -114,4 +114,26 @@ class RegionsTest {
         assertNotNull(hit("충북 영동군 영동읍 계산리", "영동군"))
         assertNull(hit("천안시동남구 문화동", "상당구 문화동"))
     }
+
+    /** 이름이 같은 지역은 시·군·구까지 확인. */
+    @Test fun sameName_checksSigungu() {
+        Regions.use(roots)
+        fun p(dest: String, w: String, area: String = "") = Judge.place(dest, listOf(w), area)
+        // 이름만 쓴 문화동 → 청주(상당구) 것
+        assertNotNull(p("청주시상당구 문화동", "문화동"))
+        assertNotNull(p("청주 문화동", "문화동"))
+        assertNull(p("천안시동남구 문화동", "문화동"))
+        assertNull(p("충주시 문화동", "문화동"))
+        // 기준 지역이 천안 동남구면 천안 것
+        assertNotNull(p("천안시동남구 문화동", "문화동", "동남구"))
+        assertNull(p("청주시상당구 문화동", "문화동", "동남구"))
+        // 남일면: 청주 상당구·금산군
+        assertNotNull(p("청주시상당구 남일면 효촌리", "남일면"))
+        assertNull(p("충남 금산군 남일면 신동리", "남일면"))
+        // 윗단계 이름이 붙은 글자, 하나뿐인 이름은 그대로
+        assertNull(p("천안시동남구 문화동", "상당구 문화동"))
+        assertNotNull(p("청주시청원구 오창읍양청리", "오창읍"))
+        // 시·군·구가 안 보이면 확인할 수 없어 그대로
+        assertNotNull(p("문화동 123", "문화동"))
+    }
 }

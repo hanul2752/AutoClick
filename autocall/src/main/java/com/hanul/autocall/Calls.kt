@@ -283,7 +283,16 @@ object Judge {
         "금산군", "부여군", "서천군", "청양군", "홍성군", "예산군", "태안군")
     private val OTHER_AREA = Regex("""[가-힣]{1,4}(시|군|구)(?![가-힣])|^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충남|전북|전남|경북|경남|제주)""")
 
+    /** 지역 글자 중 도착지에 맞는 것 (이름이 같은 지역은 시·군·구까지 확인). 쌍: (글자, 규칙의 기준 지역). */
+    fun place(dest: String, words: List<Pair<String, String>>): String? =
+        words.firstOrNull { (w, area) -> Text.containsAny(dest, listOf(w)) != null && Regions.sameArea(dest, w, area) }?.first
+
+    fun place(dest: String, words: List<String>, area: String = ""): String? = place(dest, words.map { it to area })
+
+    private fun areaWords(cfg: Config) = cfg.rules.filter { it.enabled }.flatMap { r -> Text.words(r.places).map { it to r.area } }
+
     fun judge(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
+        if (context != null) Regions.roots(context)
         if (c.startKm != null && c.startKm > cfg.maxStartKm) {
             return Judgement(Verdict.SKIP, "출발지 ${Text.km(c.startKm)}km (${Text.km(cfg.maxStartKm)}km 초과)")
         }
@@ -312,9 +321,10 @@ object Judge {
         }
         priced(null)?.let { return it }
         // 콜 선택 지역: 체크한 곳으로 가는 콜만 잡는다.
-        val areas = cfg.rules.filter { it.enabled }.flatMap { Text.words(it.places) }
+        val areaPairs = areaWords(cfg)
+        val areas = areaPairs.map { it.first }
         if (areas.isEmpty() && spot == null) return Judgement(Verdict.SKIP, "콜 선택 지역이 없음")
-        var hit = Text.containsAny(c.dest, areas)
+        var hit = place(c.dest, areaPairs)
         if (hit == null && cut) return Judgement(Verdict.MAYBE, "도착지가 잘림")
         // 동이 없어도 청주·진천·음성·증평이 아닌 시군구가 보이면 밖이다.
         if (hit == null && Text.containsAny(c.dest, HOME) == null && OTHER_AREA.containsMatchIn(c.dest.trim())) {
@@ -329,7 +339,7 @@ object Judge {
                 return if (final) Judgement(Verdict.OPEN, "동을 몰라(도로명·건물 이름) → 직접 판단") else Judgement(Verdict.MAYBE, "동을 모름")
             }
             priced(found)?.let { return it }
-            hit = Text.containsAny("${c.dest} $found", areas)
+            hit = place("${c.dest} $found", areaPairs)
         }
         // 읍·면 안의 몇몇 리만 골랐는데 도착지에 리 이름이 없으면 주소표로 리를 찾고, 못 찾으면 직접 판단.
         if (hit == null) {
@@ -339,7 +349,7 @@ object Judge {
                     ROAD.find(c.dest)?.let { m -> AddressBook.dong(context, c.dest, m.groupValues[1], m.groupValues[2].toInt()) }
                         ?: AddressBook.dongByName(context, c.dest)
                 if (found != null) priced(found)?.let { return it }
-                hit = found?.let { Text.containsAny("${c.dest} $it", areas) }
+                hit = found?.let { place("${c.dest} $it", areaPairs) }
                 if (hit == null && found?.let { RI.containsMatchIn(it) } != true) {
                     return if (final) Judgement(Verdict.OPEN, "리를 몰라 → 직접 판단") else Judgement(Verdict.MAYBE, "리를 모름")
                 }
@@ -410,7 +420,7 @@ object Judge {
         }
         // 콜 선택 지역
         val rules = cfg.rules.filter { it.enabled }
-        val ruleHit = rules.firstNotNullOfOrNull { r -> Text.containsAny(dest, Text.words(r.places))?.let { Triple(cfg.rules.indexOf(r) + 1, r.name, it) } }
+        val ruleHit = rules.firstNotNullOfOrNull { r -> place(dest, Text.words(r.places), r.area)?.let { Triple(cfg.rules.indexOf(r) + 1, r.name, it) } }
         out += if (ruleHit != null) "✓ 콜 선택 지역: ${ruleHit.first}번 ${ruleHit.second} ('${ruleHit.third}')"
         else if (Text.containsAny(dest, HOME) == null && OTHER_AREA.containsMatchIn(c.dest.trim())) "✗ 콜 선택 지역 밖 (다른 시·군)"
         else "✗ 콜 선택 지역에 없음"
@@ -442,7 +452,7 @@ object Judge {
      */
     fun fixed(c: Call, cfg: Config): Pair<FixedArea, Boolean>? {
         if (c.dest.isBlank()) return null
-        val a = cfg.fixedAreas.firstOrNull { it.enabled && it.price > 0 && Text.containsAny(c.dest, Text.words(it.places)) != null } ?: return null
+        val a = cfg.fixedAreas.firstOrNull { it.enabled && it.price > 0 && place(c.dest, Text.words(it.places)) != null } ?: return null
         if (via(c) && !(if (affiliate(c)) cfg.fixedAffVia else cfg.fixedVia)) return null
         return a to (c.price != null && c.price >= a.price)
     }
@@ -470,7 +480,7 @@ object Judge {
  * 1등보다 조금 싸거나(금액 범위) 조금 멀어도(거리 범위) 우선 선택 선호도착지 콜이 있으면 그 콜을 먼저.
  */
 object Ranking {
-    fun preferred(c: Call, cfg: Config) = Text.containsAny(c.dest, Text.words(cfg.preferred)) != null
+    fun preferred(c: Call, cfg: Config) = Judge.place(c.dest, Text.words(cfg.preferred)) != null
 
     /** 잡는 순서 항목: 칸 글자 → 화면 이름. */
     val KEYS = linkedMapOf("price" to "금액 높은 순", "near" to "출발지 가까운 순")
