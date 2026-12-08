@@ -543,6 +543,9 @@ class Engine(
         /** 배정 완료 화면: '밀어서 고객에게 도착알림'. */
         fun assigned(s: Snapshot) = s.nodes.any { Text.norm(it.text).contains("도착알림") }
 
+        /** 콜 대기 첫 화면: '콜 리스트' 버튼이 보이고 배정 화면은 아님 (운행이 끝나면 이 화면으로 돌아온다). */
+        fun waitScreen(s: Snapshot) = !assigned(s) && s.nodes.any { Text.norm(it.text).contains(Text.norm(NAV_WORD)) }
+
         /** 콜 목록 화면: 새로고침 버튼이 보임. */
         fun listScreen(s: Snapshot, refreshWords: List<String>) =
             refreshWords.isNotEmpty() && refreshWords.any { w -> s.buttonContaining(w) != null || s.nodes.any { Text.norm(it.text) == Text.norm(w) } }

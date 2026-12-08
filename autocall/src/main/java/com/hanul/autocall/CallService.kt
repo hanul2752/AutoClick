@@ -153,6 +153,8 @@ class CallService : AccessibilityService() {
         if (running) return
         stopWatch()
         closePanels()
+        // 운행이 끝나 다시 시작할 때: 지켜보던 콜 앱을 기억해 둔다 (첫 화면에서도 열고 들어갈 수 있게).
+        if (target != null && prefs.callApp == null) prefs.callApp = target
         if (!refreshOnly) { lastSpotAsk = ""; suggestSpot() }
         // 콜 목록 화면이 아니면 기억한 콜 앱을 열고, 엔진이 '콜 리스트'를 눌러 들어간다.
         val words = Text.words(ConfigStore.get(this).refreshText)
@@ -265,12 +267,13 @@ class CallService : AccessibilityService() {
             if (Engine.assigned(s)) {
                 // 배정되면 운행이 끝날 때까지 (시간 제한 없이) 지켜본다.
                 watchAssigned = true
-            } else if (Engine.listScreen(s, Text.words(ConfigStore.get(this).refreshText))) {
+            } else if (Engine.listScreen(s, Text.words(ConfigStore.get(this).refreshText)) || Engine.waitScreen(s)) {
+                // 운행이 끝나면 콜 대기 첫 화면(콜 리스트 버튼)이나 콜 목록으로 돌아온다.
                 val done = watchAssigned
                 stopWatch()
                 OverlayAsk.show(this,
                     if (done) "운행이 끝난 것 같아요" else "콜 목록으로 돌아왔어요",
-                    if (done) "콜 목록 화면으로 돌아왔어요. 바로콜을 다시 시작할까요?" else "배정 완료 화면이 안 보였어요 (수락이 안 됐을 수 있어요). 바로콜을 다시 시작할까요?",
+                    if (done) "콜 대기 화면으로 돌아왔어요. 바로콜을 다시 시작할까요?\n시작을 누르면 콜 리스트로 들어가서 찾아요." else "배정 완료 화면이 안 보였어요 (수락이 안 됐을 수 있어요). 바로콜을 다시 시작할까요?",
                     "시작", "아니요", onYes = { startRun(target = pkg) })
                 return
             }

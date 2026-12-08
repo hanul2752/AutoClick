@@ -291,5 +291,10 @@ class ScreensTest {
         val list = snap(listOf(t("새로고침", 0, 1700, 400, 1800, clickable = true)))
         assertEquals(false, Engine.assigned(list))
         assertEquals(true, Engine.listScreen(list, listOf("새로고침")))
+        assertEquals(false, Engine.waitScreen(list))
+        assertEquals(false, Engine.waitScreen(assigned))
+        // 콜 대기 첫 화면 (콜 리스트 버튼, N 표시 따로)
+        val wait = snap(listOf(t("콜 찾기 종료", 0, 100, 300, 160), t("콜 리스트", 300, 1780, 600, 1840, clickable = true), t("N", 620, 1760, 660, 1800)))
+        assertEquals(true, Engine.waitScreen(wait))
     }
 }
