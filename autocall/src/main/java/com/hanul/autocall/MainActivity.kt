@@ -311,7 +311,9 @@ class MainActivity : Activity() {
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
             "단거리 수락 조건" to "${Text.km(c.baseMinutes)}분 이내 %,d원".format(c.basePrice) + if (c.baseMaxKm > 0) "\n출발지 ${Text.km(c.baseMaxKm)}km 안" else "",
             "설정 외 지역 계산" to "${Text.km(c.stepMinutes)}분마다 +%,d원".format(c.stepPrice),
-            "제휴콜" to (if (c.affiliateOn) "일반 콜 + %,d원".format(c.affiliateExtra) else "일반 콜과 같게"),
+            "제휴콜" to (if (c.excludeAffiliate) "제외" else if (c.affiliateOn) "일반 콜 + %,d원".format(c.affiliateExtra) else "일반 콜과 같게"),
+            "새로고침 앱" to when (c.refreshApps) { "tmap" -> "티맵만"; "both" -> "카카오·티맵 둘 다"; else -> "카카오만" },
+            "콜 제외" to listOfNotNull("티맵콜".takeIf { c.excludeTmap }, "오픈콜".takeIf { c.excludeOpen }, "제휴콜".takeIf { c.excludeAffiliate }).joinToString(", ").ifEmpty { "없음" },
             "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else (if (c.jitter) "${Text.km(c.refreshMs / 1000.0)}~${Text.km((c.refreshMs + 1000) / 1000.0)}초 무작위" else "${Text.km(c.refreshMs / 1000.0)}초마다")),
@@ -794,6 +796,26 @@ class MainActivity : Activity() {
         val stepMin = decimalField(c.stepMinutes)
         val stepPrice = numberField(c.stepPrice.toLong(), "0")
         val baseKm = decimalField(c.baseMaxKm)
+        var refreshApps = c.refreshApps
+        var exTmap = c.excludeTmap
+        var exOpen = c.excludeOpen
+        var exAff = c.excludeAffiliate
+        val appChoices = listOf("kakao" to "카카오만", "tmap" to "티맵만", "both" to "둘 다 (0.2초 차이로 하나씩)")
+        val appGroup = android.widget.RadioGroup(this).apply {
+            orientation = android.widget.RadioGroup.VERTICAL
+            appChoices.forEachIndexed { i, (key, text) ->
+                addView(android.widget.RadioButton(context).apply {
+                    id = 1000 + i
+                    this.text = text
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    setTextColor(Palette.TEXT)
+                    buttonTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
+                    minHeight = dp(44)
+                    isChecked = key == refreshApps
+                })
+            }
+            setOnCheckedChangeListener { _, id -> appChoices.getOrNull(id - 1000)?.let { refreshApps = it.first } }
+        }
         val order = Ranking.order(c).toMutableList()
         val orderBox = vbox(4)
         fun drawOrder() {
@@ -839,7 +861,15 @@ class MainActivity : Activity() {
             addView(switchRow("제휴콜 추가 금액", affOn, "켜면 필요한 금액에 아래 금액을 더해서 판단") { affOn = it }, lp(MATCH, WRAP))
             addView(unitRow(affExtra, "원 더해서 그 이상이면 수락"), lp(MATCH, WRAP))
             addView(label("제휴콜도 일반 콜과 같게 판단해요 (금액지도 → 콜 선택 지역 + 운행 시간별 금액). 켜면 그 금액에 추가 금액을 더해요. 경유콜도 일반 콜과 똑같아요. 단, 제휴와 경유가 둘 다 있는 콜은 조건이 맞아도 수락하지 않고 5초 열어 두었다가 닫아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(section("5. 그 밖의 조건"))
+            addView(section("5. 콜 앱 (카카오·티맵)"))
+            addView(fieldLabel("새로고침을 누를 앱"))
+            addView(appGroup, lp(MATCH, WRAP))
+            addView(label("폴드폰에 카카오와 티맵을 같이 띄웠을 때 어느 앱의 새로고침을 누를지 골라요. 둘 다면 왼쪽 것을 누르고 0.2초 뒤 오른쪽 것을 눌러요. 콜 판단은 지금은 카카오만 해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(switchRow("티맵콜 제외", exTmap, "'티맵콜'이라고 써 있는 콜은 안 잡음") { exTmap = it }, lp(MATCH, WRAP))
+            addView(switchRow("오픈콜 제외", exOpen, "'오픈콜'이라고 써 있는 콜은 안 잡음") { exOpen = it }, lp(MATCH, WRAP))
+            addView(switchRow("제휴콜 제외", exAff, "'제휴'라고 써 있는 콜은 안 잡음 (카카오)") { exAff = it }, lp(MATCH, WRAP))
+            addView(label("끄면 일반 콜과 같게 계산해서 판단해요. 켜면 고정 금액 지역이어도 제외해요.", 12f, Palette.TEXT2))
+            addView(section("6. 그 밖의 조건"))
             addView(fieldLabel("열기만 할 글자 · 쉼표로 여러 개"))
             addView(openOnly, lp(MATCH, WRAP))
             addView(label("이 글자가 있는 콜은 조건이 맞아도 상세 화면만 열고 멈춰요. 수락은 직접 하세요.", 12f, Palette.TEXT2))
@@ -877,6 +907,10 @@ class MainActivity : Activity() {
                 c.affiliateExtra = affExtra.longValue(0, 0, 1_000_000).toInt()
                 c.prefKmMargin = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
                 c.practice = practice
+                c.refreshApps = refreshApps
+                c.excludeTmap = exTmap
+                c.excludeOpen = exOpen
+                c.excludeAffiliate = exAff
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
                 c.baseMinutes = baseMin.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 10_000.0) ?: 0.0
                 c.stepMinutes = stepMin.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 10_000.0) ?: 0.0

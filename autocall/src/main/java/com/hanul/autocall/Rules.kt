@@ -159,6 +159,13 @@ class Config(
     /** 제휴콜 추가 금액(원). */
     var affiliateExtra: Int = 2000
 
+    /** 새로고침을 누를 앱: kakao(카카오만), tmap(티맵만), both(둘 다, 0.2초 차이로). */
+    var refreshApps: String = "kakao"
+    /** 티맵콜·오픈콜(티맵), 제휴콜(카카오) 제외: 켜면 그 글자가 있는 콜은 무조건 안 잡음. */
+    var excludeTmap: Boolean = false
+    var excludeOpen: Boolean = false
+    var excludeAffiliate: Boolean = false
+
     /** 고정 금액 지역 목록. */
     val fixedAreas: MutableList<FixedArea> = mutableListOf()
     /** 고정 금액 지역에서 제휴+경유 콜도 수락 (끄면 지금처럼 열기만). */
@@ -188,6 +195,7 @@ class Config(
             .put("rules", arr)
             .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
             .put("fixedAffVia", fixedAffVia).put("fixedVia", fixedVia)
+            .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
             .put("spots", Spots.toJson(spots)).put("here", here)
             .put("tiers", org.json.JSONArray().apply { tiers.forEach { put(it) } })
     }
@@ -250,6 +258,10 @@ class Config(
             o.optJSONArray("fixed")?.let { f -> for (i in 0 until f.length()) c.fixedAreas += FixedArea.fromJson(f.getJSONObject(i)) }
             c.fixedAffVia = o.optBoolean("fixedAffVia", false)
             c.fixedVia = o.optBoolean("fixedVia", false)
+            c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
+            c.excludeTmap = o.optBoolean("excludeTmap", false)
+            c.excludeOpen = o.optBoolean("excludeOpen", false)
+            c.excludeAffiliate = o.optBoolean("excludeAffiliate", false)
             c.prefKmMargin = o.optDouble("prefKmMargin", 1.0).takeIf { !it.isNaN() && it >= 0 } ?: 1.0
             o.optJSONArray("tiers")?.let { t -> for (i in 0 until t.length()) t.optInt(i, 0).takeIf { it > 0 }?.let { c.tiers += it } }
             return c

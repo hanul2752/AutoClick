@@ -298,6 +298,7 @@ object Judge {
 
     fun judge(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
         if (context != null) Regions.roots(context)
+        excluded(c, cfg)?.let { return Judgement(Verdict.SKIP, "$it 제외") }
         if (c.startKm != null && c.startKm > cfg.maxStartKm) {
             return Judgement(Verdict.SKIP, "출발지 ${Text.km(c.startKm)}km (${Text.km(cfg.maxStartKm)}km 초과)")
         }
@@ -386,6 +387,7 @@ object Judge {
         // 읽은 값
         out += "읽음: 출발 ${c.startKm?.let { Text.km(it) + "km" } ?: "?"} · 운행 ${c.minutes?.let { "${it}분" } ?: "?"} · 금액 ${c.price?.let { won(it) } ?: "?"}"
         out += "도착지 글자: ${c.dest.ifBlank { "(못 읽음)" }}"
+        excluded(c, cfg)?.let { out += "✗ 콜 앱 설정: $it 제외" }
         // 안 잡을 글자
         val never = Text.containsAny(c.full, Text.words(cfg.never))
         out += if (never != null) "✗ 항상 안 잡을 글자 '$never' 있음" else "✓ 항상 안 잡을 글자 없음"
@@ -460,6 +462,17 @@ object Judge {
         val a = cfg.fixedAreas.firstOrNull { it.enabled && it.price > 0 && place(c.dest, Text.words(it.places)) != null } ?: return null
         if (via(c) && !(if (affiliate(c)) cfg.fixedAffVia else cfg.fixedVia)) return null
         return a to (c.price != null && c.price >= a.price)
+    }
+
+    /** 콜 앱 설정에서 제외한 콜 종류 (티맵콜·오픈콜·제휴콜). 아니면 null. */
+    fun excluded(c: Call, cfg: Config): String? {
+        val t = Text.norm(c.full)
+        return when {
+            cfg.excludeTmap && t.contains("티맵콜") -> "티맵콜"
+            cfg.excludeOpen && t.contains("오픈콜") -> "오픈콜"
+            cfg.excludeAffiliate && affiliate(c) -> "제휴콜"
+            else -> null
+        }
     }
 
     fun affiliate(c: Call) = Text.norm(c.full).contains("제휴")

@@ -112,10 +112,7 @@ class Engine(
         if (navUntil > 0 && !navigateStep(s, Text.words(cfg.refreshText), now)) return
         if (refreshOnly) {
             if (now >= nextRefreshAt) {
-                val app = s.only(target)
-                val btn = findRefresh(app, Text.words(cfg.refreshText))
-                if (btn != null) tap(btn, cfg.jitter)
-                onRefresh(btn != null)
+                refresh(s, Text.words(cfg.refreshText), cfg)
                 nextRefreshAt = now + refreshDelay()
             }
             later(200)
@@ -227,18 +224,26 @@ class Engine(
             return
         }
         if (refreshWords.isNotEmpty() && now >= nextRefreshAt) {
-            // 새로고침은 실제 손가락처럼 화면을 톡 누른다 (앱이 접근성 클릭을 무시할 수 있어서).
-            val btn = findRefresh(app, refreshWords)
-            if (btn != null) tap(btn, cfg.jitter)
-            onRefresh(btn != null)
+            refresh(s, refreshWords, cfg)
             nextRefreshAt = now + refreshDelay()
         }
         later(SCAN_MS)
     }
 
-    /** 새로고침 글자가 있는 앱(콜 앱). */
+    /**
+     * 새로고침은 실제 손가락처럼 화면을 톡 누른다 (앱이 접근성 클릭을 무시할 수 있어서).
+     * 콜 앱 설정에 따라 카카오만·티맵만·둘 다 (둘 다면 왼쪽 것을 누르고 0.2초 뒤 오른쪽 것).
+     */
+    private fun refresh(s: Snapshot, words: List<String>, cfg: Config) {
+        val btns = CallApps.pick(s, words, cfg.refreshApps)
+        btns.firstOrNull()?.let { tap(it, cfg.jitter) }
+        btns.drop(1).forEachIndexed { i, b -> handler.postDelayed({ if (running) tap(b, cfg.jitter) }, 200L * (i + 1)) }
+        onRefresh(btns.isNotEmpty())
+    }
+
+    /** 새로고침 글자가 있는 앱(콜 앱). 카카오와 티맵이 같이 있으면 카카오. */
     private fun refreshPackage(s: Snapshot, words: List<String>): String? =
-        if (words.isEmpty()) null else findRefresh(s, words)?.pkg
+        if (words.isEmpty()) null else CallApps.mainPackage(s, words)
 
     /** 시작할 때 다른 창(키보드·다른 앱)을 잡았으면, 새로고침이 보이는 앱으로 바꾼다. */
     private fun fixTarget(s: Snapshot, words: List<String>) {

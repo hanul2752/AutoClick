@@ -34,8 +34,8 @@ class CallService : AccessibilityService() {
         override fun onDisplayAdded(displayId: Int) = Unit
         override fun onDisplayRemoved(displayId: Int) = Unit
         override fun onDisplayChanged(displayId: Int) {
+            // (화면이 바뀔 때마다 와서, 여기서 운행 지켜보기를 끄면 운행이 끝나도 다시 묻지 못한다.)
             main.removeCallbacks(screenCheck)
-        stopWatch()
             main.postDelayed(screenCheck, 300)
         }
     }
@@ -47,7 +47,27 @@ class CallService : AccessibilityService() {
         changed()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) onClicked(event)
+    }
+
+    private var lastDoneAsk = 0L
+
+    /** 콜 앱에서 '운행 완료'를 누르면: 콜 찾기를 다시 시작할지 묻는다. */
+    private fun onClicked(e: AccessibilityEvent) {
+        if (running) return
+        val pkg = e.packageName?.toString() ?: return
+        if (pkg == packageName) return
+        val words = (e.text.orEmpty().map { it.toString() } + listOfNotNull(e.contentDescription?.toString(), runCatching { e.source?.text?.toString() }.getOrNull()))
+        if (words.none { Text.norm(it).contains("운행완료") }) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastDoneAsk < 5000) return
+        lastDoneAsk = now
+        stopWatch()
+        CallLog.add(this, "운행", "'운행 완료' 누름 → 다시 시작할지 물음", "", "화면", "")
+        OverlayAsk.show(this, "운행 완료", "콜 대기를 다시 시작할까요?\n확인을 누르면 콜 리스트로 가서 시작해요.",
+            "확인", "취소", onYes = { startRun() })
+    }
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -135,8 +155,7 @@ class CallService : AccessibilityService() {
             now.nodes.any { n -> !n.desc && words.any { w -> Text.norm(n.text).contains(Text.norm(w)) } }
         // 목록 화면이면 그 앱을 콜 앱으로 기억해 둔다 (다음에 다른 화면에서 시작할 때 열 수 있게).
         if (onList && now != null) {
-            now.nodes.firstOrNull { n -> !n.desc && words.any { w -> Text.norm(n.text).contains(Text.norm(w)) } }?.pkg
-                ?.let { if (prefs.callApp != it) prefs.callApp = it }
+            CallApps.mainPackage(now, words)?.let { if (prefs.callApp != it) prefs.callApp = it }
         }
         // 콜 앱이 이미 앞에 있으면(콜 대기 첫 화면 등) 열지 않고 '콜 리스트'만 눌러 들어간다.
         val appInFront = !onList && app != null && now != null && app in now.packages
