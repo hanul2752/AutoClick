@@ -72,6 +72,7 @@ class Engine(
         nextRefreshAt = SystemClock.uptimeMillis() + refreshDelay()
         waitUntil = 0L
         rejected.clear()
+        holdKey = ""
         locked = false
         lastPopupKey = ""
         seen.clear()
@@ -137,33 +138,20 @@ class Engine(
             lastDetailKey = call.key
             lastDetailAt = now
             when (j.verdict) {
-                Verdict.GRAB -> {
-                    if (cfg.practice) {
-                        record(Judgement(Verdict.GRAB, j.reason + " (연습 모드: 수락 안 누름)"), call, s, "상세")
-                    } else {
-                        click(accept)
-                        record(j, call, s, "상세")
-                        onWatch(target)
-                    }
-                    stop()
-                }
-                Verdict.OPEN, Verdict.MAYBE -> {
-                    record(Judgement(Verdict.OPEN, j.reason), call, s, "상세")
+                Verdict.GRAB -> if (cfg.practice) {
+                    // 연습 모드: 수락은 안 누르고, 직접 수락할 시간을 준 뒤 닫고 계속 찾는다.
+                    hold(Judgement(Verdict.GRAB, j.reason + " (연습 모드: 수락 안 누름)"), call, s, close, now)
+                } else {
+                    click(accept)
+                    record(j, call, s, "상세")
                     onWatch(target)
                     stop()
                 }
+                // 열기만(제휴·경유)·직접 판단: 수락은 직접. 5초 안에 수락하지 않으면 닫고 콜 대기로 돌아간다.
+                Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now)
                 Verdict.SKIP -> {
                     if (!again) record(j, call, s, "상세")
-                    rejected[call.key] = now
-                    // 방금 연 콜(목록 줄·팝업)은 도착지 글자가 달라도 다시 열지 않는다.
-                    if (now - openedAt < OPENED_MS) {
-                        opened?.let { rejected[it.key] = now }
-                        if (openedFromPopup.isNotEmpty()) rejected[openedFromPopup] = now
-                        else if (openedFromPopup == "" && opened != null && opened?.row == null) lastPopupRejectAt = now
-                    }
-                    if (close != null) click(close) else runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
-                    waitUntil = 0L
-                    later(600)
+                    closeDetail(call, close, now)
                 }
             }
             return
@@ -250,6 +238,47 @@ class Engine(
         locked = true
     }
 
+    /** 상세 화면에서 직접 수락을 기다리는 콜과 그 끝 시각. */
+    private var holdKey = ""
+    private var holdUntil = 0L
+    /** 마지막으로 그 상세 화면을 본 시각 (잠깐 다른 화면이었다 돌아오면 새로 센다). */
+    private var holdSeen = 0L
+
+    /** 수락은 직접: 처음 보면 기록·알림하고 [HOLD_MS] 기다린다. 그 안에 수락하지 않으면(배정 화면이 안 뜨면) 닫는다. */
+    private fun hold(j: Judgement, call: Call, s: Snapshot, close: Node?, now: Long) {
+        // 상세 화면을 계속 보고 있는 동안은 한 번만 센다 (글자를 다시 읽다 조금 달라져도).
+        val fresh = holdKey.isEmpty() || now - holdSeen > 1500
+        holdSeen = now
+        if (fresh) {
+            holdKey = call.key
+            holdUntil = now + HOLD_MS
+            record(j, call, s, "상세 → ${HOLD_MS / 1000}초 기다림")
+            later(300)
+            return
+        }
+        if (now < holdUntil) {
+            later(300)
+            return
+        }
+        holdKey = ""
+        CallLog.add(ctx, "닫음", "${HOLD_MS / 1000}초 동안 수락 안 함 → 닫고 콜 대기", call.describe(), "상세", "")
+        closeDetail(call, close, now)
+    }
+
+    /** 상세 화면을 닫고 목록으로. 방금 연 콜은 한동안 다시 열지 않는다. */
+    private fun closeDetail(call: Call, close: Node?, now: Long) {
+        rejected[call.key] = now
+        // 방금 연 콜(목록 줄·팝업)은 도착지 글자가 달라도 다시 열지 않는다.
+        if (now - openedAt < OPENED_MS) {
+            opened?.let { rejected[it.key] = now }
+            if (openedFromPopup.isNotEmpty()) rejected[openedFromPopup] = now
+            else if (openedFromPopup == "" && opened != null && opened?.row == null) lastPopupRejectAt = now
+        }
+        if (close != null) click(close) else runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
+        waitUntil = 0L
+        later(600)
+    }
+
     /** 화면에 보이는 '새로고침' 글자 노드 (아이콘의 숨은 이름표·버튼 테두리는 빼고). */
     private fun findRefresh(app: Snapshot, words: List<String>): Node? = words.firstNotNullOfOrNull { w ->
         app.nodes.filter { !it.desc && Text.norm(it.text).contains(Text.norm(w)) }.maxByOrNull { it.bounds.top }
@@ -313,6 +342,8 @@ class Engine(
         private const val SCAN_MS = 250L
         const val REFRESH_ONLY_MS = 2000L
         private const val WAIT_DETAIL_MS = 3000L
+        /** 직접 수락할 콜을 열어 두는 시간. */
+        private const val HOLD_MS = 5000L
         private const val REJECT_MS = 90_000L
         private const val OPENED_MS = 20_000L
         private const val POPUP_AGAIN_MS = 10_000L
