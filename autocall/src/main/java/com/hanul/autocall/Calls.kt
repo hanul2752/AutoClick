@@ -432,14 +432,17 @@ object Judge {
     }
 }
 
-/** 목록에서 맞는 콜이 여럿이면 무엇부터 열지: 선호 도착지 → 금액 높은 순 → 출발지 가까운 순. */
+/**
+ * 목록에서 맞는 콜이 여럿이면 무엇부터 열지: 잡는 순서(금액 높은 순·출발지 가까운 순)로 1등을 고르고,
+ * 1등보다 조금 싸거나(금액 범위) 조금 멀어도(거리 범위) 우선 선택 선호도착지 콜이 있으면 그 콜을 먼저.
+ */
 object Ranking {
     fun preferred(c: Call, cfg: Config) = Text.containsAny(c.dest, Text.words(cfg.preferred)) != null
 
     /** 잡는 순서 항목: 칸 글자 → 화면 이름. */
-    val KEYS = linkedMapOf("preferred" to "우선 선택 선호도착지", "price" to "금액 높은 순", "near" to "출발지 가까운 순")
+    val KEYS = linkedMapOf("price" to "금액 높은 순", "near" to "출발지 가까운 순")
 
-    /** 설정의 순서 글자를 항목 목록으로 (빠진 항목은 뒤에 붙임). */
+    /** 설정의 순서 글자를 항목 목록으로 (빠진 항목은 뒤에 붙임, 모르는 항목은 버림). */
     fun order(cfg: Config): List<String> {
         val got = cfg.order.split(',').map { it.trim() }.filter { it in KEYS }.distinct()
         return got + KEYS.keys.filter { it !in got }
@@ -447,16 +450,25 @@ object Ranking {
 
     fun label(cfg: Config) = order(cfg).joinToString(" → ") { KEYS.getValue(it) }
 
+    /** 선호도착지 콜 [p]가 1등 [top]과 비교해 범위 안인지 (금액·거리를 모르면 아님). */
+    fun withinMargin(p: Call, top: Call, cfg: Config): Boolean {
+        val priceOk = p.price != null && top.price != null && p.price >= top.price - cfg.prefPriceMargin
+        val kmOk = p.startKm != null && top.startKm != null && p.startKm <= top.startKm + cfg.prefKmMargin + 1e-9
+        return priceOk && kmOk
+    }
+
     fun best(cands: List<Pair<Call, Judgement>>, cfg: Config): Pair<Call, Judgement>? {
         var cmp: Comparator<Pair<Call, Judgement>> = Comparator { _, _ -> 0 }
         for (k in order(cfg)) {
             cmp = when (k) {
-                "preferred" -> cmp.thenByDescending { preferred(it.first, cfg) }
                 "price" -> cmp.thenByDescending { it.first.price ?: 0 }
                 else -> cmp.thenBy { it.first.startKm ?: Double.MAX_VALUE }
             }
         }
-        return cands.sortedWith(cmp).firstOrNull()
+        val sorted = cands.sortedWith(cmp)
+        val top = sorted.firstOrNull() ?: return null
+        if (preferred(top.first, cfg)) return top
+        return sorted.firstOrNull { preferred(it.first, cfg) && withinMargin(it.first, top.first, cfg) } ?: top
     }
 
     fun note(c: Call, cfg: Config) = if (preferred(c, cfg)) " (우선 선택 선호도착지)" else ""

@@ -78,8 +78,12 @@ class Config(
     var popupSkip: Boolean = false,
     /** 선호 도착지: 맞는 콜이 여럿이면 이 지역으로 가는 콜부터 연다 (쉼표로 여러 개). */
     var preferred: String = "",
-    /** 잡는 순서: preferred(선호 도착지)·price(금액)·near(가까운 순)을 쉼표로. */
-    var order: String = "preferred,price,near",
+    /** 잡는 순서: price(금액)·near(가까운 순)을 쉼표로. (예전 preferred 항목은 무시) */
+    var order: String = "price,near",
+    /** 우선 선택 선호도착지 범위: 1등 콜보다 이만큼 싸도(원) 선호도착지를 먼저 잡는다. */
+    var prefPriceMargin: Int = 1000,
+    /** 우선 선택 선호도착지 범위: 1등 콜보다 출발지가 이만큼 멀어도(km) 선호도착지를 먼저 잡는다. */
+    var prefKmMargin: Double = 1.0,
     /** 연습 모드: 잡을 콜이어도 '수락'은 누르지 않고 멈춘다 (기록만). */
     var practice: Boolean = true,
     /** (예전 자료용) 잡을 지역. 이제는 콜 선택 지역 목록으로 옮긴다. */
@@ -140,6 +144,7 @@ class Config(
             .put("maxStartKm", maxStartKm).put("openOnly", openOnly).put("never", never)
             .put("refreshText", refreshText).put("refreshMs", refreshMs).put("jitter", jitter)
             .put("popupSkip", popupSkip).put("practice", practice).put("preferred", preferred).put("order", order)
+            .put("prefPriceMargin", prefPriceMargin).put("prefKmMargin", prefKmMargin)
             .put("areas", areas).put("minPrice", minPrice)
             .put("shortKm", shortKm).put("shortMinutes", shortMinutes).put("shortPrice", shortPrice)
             .put("basePrice", basePrice).put("baseMinutes", baseMinutes).put("stepMinutes", stepMinutes)
@@ -164,7 +169,7 @@ class Config(
                 o.optBoolean("jitter", true),
                 o.optBoolean("popupSkip", false),
                 preferred = o.optString("preferred", ""),
-                order = o.optString("order", "preferred,price,near"),
+                order = o.optString("order", "price,near"),
                 practice = o.optBoolean("practice", true),
                 areas = o.optString("areas", DEFAULT_AREAS),
                 minPrice = o.optInt("minPrice", 16_000),
@@ -202,6 +207,8 @@ class Config(
             c.here = o.optString("here", "")
             c.baseMaxKm = o.optDouble("baseMaxKm", 0.0).takeIf { !it.isNaN() && it >= 0 } ?: 0.0
             c.refreshOnly = o.optBoolean("refreshOnly", false)
+            c.prefPriceMargin = o.optInt("prefPriceMargin", 1000).coerceAtLeast(0)
+            c.prefKmMargin = o.optDouble("prefKmMargin", 1.0).takeIf { !it.isNaN() && it >= 0 } ?: 1.0
             o.optJSONArray("tiers")?.let { t -> for (i in 0 until t.length()) t.optInt(i, 0).takeIf { it > 0 }?.let { c.tiers += it } }
             return c
         }

@@ -314,8 +314,9 @@ class MainActivity : Activity() {
             "열기만 (수락은 직접)" to Text.words(c.openOnly).joinToString(", ").ifEmpty { "없음" },
             "항상 안 잡음" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}초마다" + if (c.jitter) " (±0.2초)" else ""),
-            "우선 선택 선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
             "잡는 순서" to Ranking.label(c),
+            "우선 선택 선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
+            "선호도착지 범위" to "%,d원 싸도 · ${Text.km(c.prefKmMargin)}km 멀어도".format(c.prefPriceMargin),
             "팝업" to "확인 눌러 상세에서 판정",
             "콜 선택 지역" to "${c.rules.count { it.enabled }}개 켜짐",
             "연습 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
@@ -699,6 +700,8 @@ class MainActivity : Activity() {
         val interval = TimeField(this, c.refreshMs, listOf(TimeUnitChoice.SEC, TimeUnitChoice.MS))
         var jitter = c.jitter
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
+        val prefPrice = numberField(c.prefPriceMargin.toLong(), "0")
+        val prefKm = decimalField(c.prefKmMargin)
         var practice = c.practice
         val basePrice = numberField(c.basePrice.toLong(), "0")
         val baseMin = decimalField(c.baseMinutes)
@@ -761,12 +764,15 @@ class MainActivity : Activity() {
             addView(fieldLabel("새로고침 간격"))
             addView(interval.view, lp(MATCH, WRAP))
             addView(switchRow("탐지 방지", jitter, "간격 ±0.2초, 누르는 위치 ±15%") { jitter = it }, lp(MATCH, WRAP))
-            addView(fieldLabel("우선 선택 선호도착지"))
-            addView(preferred, lp(MATCH, WRAP))
-            addView(pickLink("선호도착지 고르기 ›") { pick("우선 선택 선호도착지", preferred) })
             addView(fieldLabel("잡는 순서\n맞는 콜이 여럿일 때 위가 먼저"))
             addView(orderBox, lp(MATCH, WRAP))
             addView(label("화살표로 순서를 바꿔요. 팝업은 늘 확인을 눌러 상세 화면에서 판정해요.", 12f, Palette.TEXT2))
+            addView(fieldLabel("우선 선택 선호도착지"))
+            addView(preferred, lp(MATCH, WRAP))
+            addView(pickLink("선호도착지 고르기 ›") { pick("우선 선택 선호도착지", preferred) })
+            addView(fieldLabel("선호도착지 범위\n순서대로 고른 1등 콜보다 이만큼은 손해여도 선호도착지를 먼저"))
+            addView(unitRow(prefPrice, "원 싸도"), lp(MATCH, WRAP))
+            addView(unitRow(prefKm, "km 멀어도"), lp(MATCH, WRAP))
         }
         AlertDialog.Builder(this)
             .setTitle("공통 조건")
@@ -780,6 +786,8 @@ class MainActivity : Activity() {
                 c.jitter = jitter
                 c.preferred = preferred.text.toString().trim()
                 c.order = order.joinToString(",")
+                c.prefPriceMargin = prefPrice.longValue(0, 0, 1_000_000).toInt()
+                c.prefKmMargin = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
                 c.practice = practice
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
                 c.baseMinutes = baseMin.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 10_000.0) ?: 0.0
