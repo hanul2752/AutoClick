@@ -30,6 +30,8 @@ class Engine(
     private val onWatch: (pkg: String?) -> Unit = {},
     /** 새로고침을 누를 때마다 (버튼을 찾았는지). 메뉴에 횟수 표시용. */
     private val onRefresh: (found: Boolean) -> Unit = {},
+    /** 바로콜 메뉴가 그 자리를 덮고 있는지. */
+    private val covered: (Float, Float) -> Boolean = { _, _ -> false },
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val ctx = service.applicationContext
@@ -63,7 +65,8 @@ class Engine(
     fun start() {
         if (running) return
         running = true
-        target = startTarget ?: Snapshot.read(service).packages.firstOrNull()
+        val first = Snapshot.read(service)
+        target = startTarget ?: refreshPackage(first, Text.words(ConfigStore.get(ctx).refreshText)) ?: first.packages.firstOrNull()
         nextRefreshAt = SystemClock.uptimeMillis() + refreshDelay()
         waitUntil = 0L
         rejected.clear()
@@ -94,6 +97,7 @@ class Engine(
         val cfg = ConfigStore.get(ctx)
         // 팝업은 다른 창으로 뜰 수 있어 모든 앱 창을 읽고, 목록·새로고침은 시작한 앱에서만 누른다.
         val s = runCatching { Snapshot.read(service) }.getOrElse { Snapshot(emptyList(), emptySet()) }
+        fixTarget(s, Text.words(cfg.refreshText))
         if (refreshOnly) {
             if (now >= nextRefreshAt) {
                 val app = s.only(target)
@@ -227,6 +231,19 @@ class Engine(
         later(SCAN_MS)
     }
 
+    /** 새로고침 글자가 있는 앱(콜 앱). */
+    private fun refreshPackage(s: Snapshot, words: List<String>): String? =
+        if (words.isEmpty()) null else findRefresh(s, words)?.pkg
+
+    /** 시작할 때 다른 창(키보드·다른 앱)을 잡았으면, 새로고침이 보이는 앱으로 바꾼다. */
+    private fun fixTarget(s: Snapshot, words: List<String>) {
+        if (words.isEmpty() || findRefresh(s.only(target), words) != null) return
+        val pkg = refreshPackage(s, words) ?: return
+        if (pkg == target) return
+        CallLog.add(ctx, "대상", "대상 앱 바꿈: ${target ?: "없음"} → $pkg", "", "화면", "")
+        target = pkg
+    }
+
     private fun findRefresh(app: Snapshot, words: List<String>): Node? = words.firstNotNullOfOrNull { w ->
         app.buttonContaining(w) ?: app.nodes.filter { Text.norm(it.text).contains(Text.norm(w)) }.maxByOrNull { it.bounds.top }
     }
@@ -244,12 +261,32 @@ class Engine(
         val path = Path().apply { moveTo(b.centerX() + dx, b.centerY() + dy) }
         onTap(b.centerX() + dx, b.centerY() + dy)
         val ms = if (jitter) Random.nextLong(60, 121) else 80L
+        // 터치가 취소되거나 못 보내면 버튼(누를 수 있는 부모)을 직접 누른다.
+        val fallback = { runCatching { clickable(n.info)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) } }
+        if (covered(b.centerX() + dx, b.centerY() + dy)) {
+            fallback()
+            return
+        }
         val sent = runCatching {
             service.dispatchGesture(
-                GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms)).build(), null, handler,
+                GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms)).build(),
+                object : AccessibilityService.GestureResultCallback() {
+                    override fun onCancelled(g: GestureDescription?) { fallback() }
+                },
+                handler,
             )
         }.getOrDefault(false)
-        if (!sent) runCatching { n.info?.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+        if (!sent) fallback()
+    }
+
+    /** 글자 노드면 누를 수 있는 부모까지 올라간다. */
+    private fun clickable(info: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        var cur = info
+        repeat(5) {
+            if (cur == null || cur!!.isClickable) return cur
+            cur = cur!!.parent
+        }
+        return info
     }
 
     private fun click(n: Node) {

@@ -147,6 +147,14 @@ class Controller(private val service: CallService) {
     }
 
     /** 새로고침을 누를 때마다: 횟수를 보이고 살짝 튀게 해서 돌고 있는 걸 알게 한다. 버튼을 못 찾으면 그렇게 표시. */
+    /** 화면 좌표 (x, y)를 이 메뉴가 덮고 있는지 (덮으면 터치가 메뉴에 먹힌다). */
+    fun covers(x: Float, y: Float): Boolean {
+        if (!shown || !root.isShown) return false
+        val loc = IntArray(2)
+        root.getLocationOnScreen(loc)
+        return x >= loc[0] && x <= loc[0] + root.width && y >= loc[1] && y <= loc[1] + root.height
+    }
+
     fun onRefresh(n: Int, found: Boolean) {
         if (!shown) return
         val t = if (found) "↻$n" else "↻못찾음"

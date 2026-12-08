@@ -141,6 +141,7 @@ class CallService : AccessibilityService() {
             startTarget = target,
             onWatch = { pkg -> watchTrip(pkg) },
             onRefresh = { found -> if (found) refreshCount++; controller?.onRefresh(refreshCount, found) },
+            covered = { x, y -> controller?.covers(x, y) == true },
         )
         if (refreshOnly) {
             if (Text.words(ConfigStore.get(this).refreshText).isEmpty()) {
