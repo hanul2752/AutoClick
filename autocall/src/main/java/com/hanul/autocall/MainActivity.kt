@@ -781,7 +781,6 @@ class MainActivity : Activity() {
         val km = decimalField(c.maxStartKm)
         val openOnly = textField(c.openOnly, "예: 주소확인필요")
         val never = textField(c.never, "예: 예약")
-        val refresh = textField(c.refreshText, "예: 새로고침")
         val interval = TimeField(this, c.refreshMs, listOf(TimeUnitChoice.SEC, TimeUnitChoice.MS))
         var jitter = c.jitter
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
@@ -877,7 +876,7 @@ class MainActivity : Activity() {
             addView(unitRow(basePrice, "원 이상이고"), lp(MATCH, WRAP))
             addView(unitRow(baseKm, "km 안 출발지만 잡음"), lp(MATCH, WRAP))
             addView(label("출발지 거리를 0으로 두면 최대 출발지 거리만 따라요.", 12f, Palette.TEXT2))
-            addView(section("3. 설정 외 지역 계산"))
+            addView(section("3. 내 위치 미설정 시 요금계산"))
             addView(label("금액 지도에 칠하지 않은 도착지와 '대표지역 외'일 때: 단거리 금액에서", 12f, Palette.TEXT2))
             addView(unitRow(stepMin, "분 늘 때마다"), lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
@@ -923,8 +922,6 @@ class MainActivity : Activity() {
             addView(fieldLabel("새로고침을 누를 앱"))
             addView(appGroup, lp(MATCH, WRAP))
             addView(label("폴드폰에 카카오와 티맵을 같이 띄웠을 때 어느 앱의 새로고침을 누를지 골라요. 둘 다면 왼쪽 것을 누르고 0.2초 뒤 오른쪽 것을 눌러요. 티맵만·둘 다를 고르면 티맵 콜도 판단해요 (콜수락·거절).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(fieldLabel("맞는 콜이 없을 때 누를 버튼"))
-            addView(refresh, lp(MATCH, WRAP))
             addView(fieldLabel("새로고침 간격"))
             addView(interval.view, lp(MATCH, WRAP))
             addView(switchRow("탐지 방지", jitter, "간격~간격+1초 무작위 (2초면 2~3초), 누르는 위치 ±30%") { jitter = it }, lp(MATCH, WRAP))
@@ -944,7 +941,7 @@ class MainActivity : Activity() {
                 c.maxStartKm = km.text.toString().trim().toDoubleOrNull()?.takeIf { it > 0 }?.coerceAtMost(1000.0) ?: c.maxStartKm
                 c.openOnly = openOnly.text.toString().trim()
                 c.never = never.text.toString().trim()
-                c.refreshText = refresh.text.toString().trim()
+                c.refreshText = "새로고침" // 맞는 콜이 없을 때 누를 버튼은 늘 '새로고침'
                 c.refreshMs = interval.valueMs(2000, 500, 600_000)
                 c.jitter = jitter
                 c.preferred = preferred.text.toString().trim()
