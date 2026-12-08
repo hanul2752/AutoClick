@@ -67,10 +67,6 @@ class Config(
     var maxStartKm: Double = 3.0,
     /** 이 글자가 있는 콜은 조건이 맞아도 수락하지 않고 상세 화면을 열어 둠. (제휴·경유는 따로 판단) */
     var openOnly: String = "",
-    /** 제휴콜 추가 금액 켜기: 켜면 금액지도 금액 + [affiliateExtra] 이상일 때 자동 수락, 끄면 금액지도 금액 그대로. */
-    var affiliateOn: Boolean = true,
-    /** 제휴콜 추가 금액(원). */
-    var affiliateExtra: Int = 2000,
     /** 이 글자가 있는 콜은 무조건 안 잡음. */
     var never: String = "",
     /** 맞는 콜이 없을 때 누를 버튼 글자와 간격. */
@@ -134,6 +130,11 @@ class Config(
 
 
     val shortOn get() = shortKm > 0 && shortMinutes > 0 && shortPrice > 0
+
+    /** 제휴콜 추가 금액 켜기: 켜면 금액지도 금액 + [affiliateExtra] 이상일 때 자동 수락, 끄면 금액지도 금액 그대로. */
+    var affiliateOn: Boolean = true
+    /** 제휴콜 추가 금액(원). */
+    var affiliateExtra: Int = 2000
 
     /** 예전(안 잡음 규칙) 자료: 지역 자료로 [invert]해서 콜 선택 지역으로 바꿔야 함. */
     var legacy: Boolean = false
