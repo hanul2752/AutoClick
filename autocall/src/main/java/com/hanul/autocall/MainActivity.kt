@@ -276,8 +276,10 @@ class MainActivity : Activity() {
     private fun upSummary(c: Config): String {
         if (!c.upOn) return "꺼짐"
         val t = c.upTiers
-        val names = listOf("~${t[0].maxMinutes}분", "~${t[1].maxMinutes}분", "그 이상")
-        return t.indices.joinToString(" · ") { i -> names[i] + " " + if (t[i].enabled) "+%,d원".format(t[i].price) else "꺼짐" }
+        return t.indices.joinToString(" · ") { i ->
+            val name = if (i < t.size - 1) "~${t[i].maxMinutes}분" else "그 이상"
+            name + " " + if (t[i].enabled) "+%,d원".format(t[i].price) else "꺼짐"
+        }
     }
 
     private fun unitRow(field: View, unit: String) = hbox(10).apply {
@@ -801,15 +803,52 @@ class MainActivity : Activity() {
         val prefPrice = numberField(c.prefPriceMargin.toLong(), "0")
         var affOn = c.affiliateOn
         var upOn = c.upOn
-        val upChecks = c.upTiers.mapIndexed { i, t -> CheckBox(this).apply {
-            isChecked = t.enabled
-            text = "${i + 1}단계"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setTextColor(Palette.TEXT)
-            typeface = BOLD
-        } }
-        val upMins = c.upTiers.take(2).map { numberField(it.maxMinutes.toLong(), "0") }
-        val upPrices = c.upTiers.map { numberField(it.price.toLong(), "0") }
+        // 업단가 단계 화면: 단계마다 체크, '몇 분까지' 줄(마지막 단계는 '나머지 전부' 글로 대신), 금액 줄.
+        val upChecks = mutableListOf<CheckBox>()
+        val upMins = mutableListOf<EditText>()
+        val upPrices = mutableListOf<EditText>()
+        val upMinRows = mutableListOf<View>()
+        val upLastLabels = mutableListOf<View>()
+        val upBox = vbox(2)
+        fun addUpTier(t: UpTier) {
+            val i = upChecks.size
+            val check = CheckBox(this).apply {
+                isChecked = t.enabled
+                text = "${i + 1}단계"
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                setTextColor(Palette.TEXT)
+                typeface = BOLD
+            }
+            val min = numberField(t.maxMinutes.toLong(), "0")
+            val price = numberField(t.price.toLong(), "0")
+            val minRow = unitRow(min, if (i == 0) "분까지" else "분까지 (${i}단계 다음부터)")
+            val lastLabel = label("${i}단계보다 긴 운행 전부", 13f, Palette.TEXT2)
+            upChecks += check; upMins += min; upPrices += price; upMinRows += minRow; upLastLabels += lastLabel
+            upBox.addView(check, lp(MATCH, WRAP))
+            upBox.addView(minRow, lp(MATCH, WRAP))
+            upBox.addView(lastLabel, lp(MATCH, WRAP))
+            upBox.addView(unitRow(price, "원 더함"), lp(MATCH, WRAP))
+            // 마지막 단계만 '나머지 전부', 그 앞 단계는 '몇 분까지'를 보인다.
+            upMinRows.forEachIndexed { k, v -> v.visibility = if (k < upMinRows.size - 1) View.VISIBLE else View.GONE }
+            upLastLabels.forEachIndexed { k, v -> v.visibility = if (k < upLastLabels.size - 1) View.GONE else View.VISIBLE }
+        }
+        c.upTiers.forEach { addUpTier(it) }
+        val upAdd = label("+ 단계 추가", 14f, Palette.ACCENT, BOLD).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minHeight = dp(44)
+            isClickable = true
+        }
+        upAdd.visibility = if (upChecks.size < Config.UP_MAX) View.VISIBLE else View.GONE
+        upAdd.setOnClickListener {
+            if (upChecks.size >= Config.UP_MAX) return@setOnClickListener
+            // 지금 마지막 단계는 '나머지 전부'였으니 '몇 분까지'를 채워 준다: 앞 단계 + 20분.
+            val n = upMins.size
+            val prevMax = if (n >= 2) upMins[n - 2].longValue(0, 0, 1000).toInt() else 0
+            val lastMin = upMins[n - 1]
+            if (lastMin.longValue(0, 0, 1000).toInt() <= prevMax) lastMin.setText((prevMax + 20).toString())
+            addUpTier(UpTier(true, 0, 0))
+            if (upChecks.size >= Config.UP_MAX) upAdd.visibility = View.GONE
+        }
         val affExtra = numberField(c.affiliateExtra.toLong(), "0")
         val prefKm = decimalField(c.prefKmMargin)
         var practice = c.practice
@@ -873,14 +912,10 @@ class MainActivity : Activity() {
             addView(section("1. 최대 출발지 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
             addView(label("모든 콜에 적용돼요 (금액 지도 금액으로 잡는 콜 포함).", 12f, Palette.TEXT2))
-            addView(section("2. 업단가 (운행 시간별 3단계)"))
+            addView(section("2. 업단가 (운행 시간별 단계)"))
             addView(switchRow("업단가 사용", upOn, "끄면 모든 단계를 안 더해요") { upOn = it }, lp(MATCH, WRAP))
-            for (i in 0 until 3) {
-                addView(upChecks[i], lp(MATCH, WRAP))
-                if (i < 2) addView(unitRow(upMins[i], if (i == 0) "분까지" else "분까지 (1단계 다음부터)"), lp(MATCH, WRAP))
-                else addView(label("2단계보다 긴 운행 전부", 13f, Palette.TEXT2), lp(MATCH, WRAP))
-                addView(unitRow(upPrices[i], "원 더함"), lp(MATCH, WRAP))
-            }
+            addView(upBox, lp(MATCH, WRAP))
+            addView(upAdd, lp(MATCH, WRAP))
             addView(label("콜의 운행 시간이 든 단계 하나의 금액을 금액 지도 금액과 운행 시간별 금액에 더해서, 그 이상이면 수락해요. 체크를 끈 단계는 안 더해요. 운행 시간을 못 읽으면 켠 단계 중 가장 큰 금액을 더해요. 고정 금액 지역은 더하지 않아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("3. 단거리 수락 조건"))
             addView(unitRow(baseMin, "분 이내 운행은"), lp(MATCH, WRAP))
@@ -943,12 +978,14 @@ class MainActivity : Activity() {
                 c.prefPriceMargin = prefPrice.longValue(0, 0, 1_000_000).toInt()
                 c.affiliateOn = affOn
                 c.upOn = upOn
-                for (i in 0 until 3) {
+                while (c.upTiers.size < upChecks.size) c.upTiers += UpTier()
+                for (i in upChecks.indices) {
                     c.upTiers[i].enabled = upChecks[i].isChecked
                     c.upTiers[i].price = upPrices[i].longValue(0, 0, 1_000_000).toInt()
+                    // 마지막 단계는 나머지 전부라 분은 안 씀. 앞 단계보다 짧게 못 넣는다.
+                    if (i < upChecks.size - 1) c.upTiers[i].maxMinutes = upMins[i].longValue(0, 0, 1000).toInt()
+                        .coerceAtLeast(if (i > 0) c.upTiers[i - 1].maxMinutes else 0)
                 }
-                c.upTiers[0].maxMinutes = upMins[0].longValue(0, 0, 1000).toInt()
-                c.upTiers[1].maxMinutes = upMins[1].longValue(0, 0, 1000).toInt().coerceAtLeast(c.upTiers[0].maxMinutes)
                 c.affiliateExtra = affExtra.longValue(0, 0, 1_000_000).toInt()
                 c.prefKmMargin = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
                 c.practice = practice

@@ -58,4 +58,25 @@ class UpPriceTest {
         assertEquals(Verdict.SKIP, v(c, "청주시흥덕구 가경동", 17200, min = 20))
         assertEquals(Verdict.GRAB, v(c, "청주시흥덕구 가경동", 17300, min = 20))
     }
+
+    @Test fun moreTiers() {
+        val c = cfg(0).apply {
+            upOn = true
+            upTiers[0].apply { maxMinutes = 20; price = 500 }
+            upTiers[1].apply { maxMinutes = 40; price = 800 }
+            upTiers[2].apply { maxMinutes = 60; price = 1000 }
+            upTiers += UpTier(true, 80, 1200)
+            upTiers += UpTier(true, 0, 1500)
+        }
+        assertEquals(1000, c.upFor(60))
+        assertEquals(1200, c.upFor(61))
+        assertEquals(1200, c.upFor(80))
+        assertEquals(1500, c.upFor(81))
+        assertEquals(5, c.upStep(200))
+        assertEquals(1500, c.upFor(null))
+        // 저장했다 다시 읽어도 5단계 그대로
+        val back = Config.fromJson(c.toJson())
+        assertEquals(5, back.upTiers.size)
+        assertEquals(1500, back.upFor(81))
+    }
 }
