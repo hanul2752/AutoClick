@@ -141,7 +141,8 @@ class Controller(private val service: CallService) {
 
         bubble.background = oval(dark)
         bubble.elevation = sdp(10).toFloat()
-        bubbleSpin = Spinner(ctx, sdp(3).toFloat(), Palette.ACCENT)
+        // 멈춰 있을 때도 테두리가 보이게 (작동 중이면 도는 테두리).
+        bubbleSpin = Spinner(ctx, sdp(3).toFloat(), Palette.ACCENT, idleColor = Palette.ACCENT)
         bubble.addView(bubbleSpin, FrameLayout.LayoutParams(MATCH, MATCH))
         bubbleText = ctx.label("콜", 18f * sc, Palette.ON_DARK, HEAVY).apply { gravity = Gravity.CENTER }
         bubble.addView(bubbleText, FrameLayout.LayoutParams(MATCH, MATCH))
