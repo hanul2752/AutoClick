@@ -302,10 +302,7 @@ class MainActivity : Activity() {
         setTextColor(Palette.TEXT)
         typeface = BOLD
         minHeight = dp(48)
-        thumbTintList = android.content.res.ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Palette.ACCENT, Palette.CARD))
-        trackTintList = android.content.res.ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(0x66C8461F, Palette.LINE))
+        warmStyle()
         setOnCheckedChangeListener { _, v -> onChange(v) }
     }
 
@@ -370,10 +367,7 @@ class MainActivity : Activity() {
         addView(texts, lp(0, WRAP, 1f))
         addView(Switch(context).apply {
             isChecked = r.enabled
-            thumbTintList = android.content.res.ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Palette.ACCENT, Palette.CARD))
-            trackTintList = android.content.res.ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(0x66C8461F, Palette.LINE))
+            warmStyle()
             setOnCheckedChangeListener { _, v ->
                 r.enabled = v
                 save()
@@ -415,10 +409,7 @@ class MainActivity : Activity() {
         addView(texts, lp(0, WRAP, 1f))
         addView(Switch(context).apply {
             isChecked = f.enabled
-            thumbTintList = android.content.res.ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Palette.ACCENT, Palette.CARD))
-            trackTintList = android.content.res.ColorStateList(
-                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(0x66C8461F, Palette.LINE))
+            warmStyle()
             setOnCheckedChangeListener { _, v -> f.enabled = v; save(); render() }
         })
         setOnClickListener { editFixed(f) }
