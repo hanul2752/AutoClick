@@ -65,12 +65,16 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
 
     companion object {
         /** 바로콜 자신·키보드·상태바를 뺀 창들을 읽는다. [onlyPackage]가 있으면 그 앱 창만. */
-        fun read(service: AccessibilityService, onlyPackage: String? = null): Snapshot {
+        fun read(service: AccessibilityService, onlyPackage: String? = null): Snapshot =
+            read(service, onlyPackage?.let { setOf(it) })
+
+        /** [only]에 든 앱 창만 읽는다 (null이면 전부). 콜 앱만 읽으면 다른 앱 글자를 훑는 시간이 준다. */
+        fun read(service: AccessibilityService, only: Set<String>?): Snapshot {
             val out = mutableListOf<Node>()
             val pkgs = mutableSetOf<String>()
             for ((w, root) in ScreenText.roots(service).withIndex()) {
                 val pkg = root.packageName?.toString() ?: continue
-                if (onlyPackage != null && pkg != onlyPackage) continue
+                if (only != null && pkg !in only) continue
                 pkgs += pkg
                 walk(pkg, root, out, w)
             }
@@ -481,6 +485,23 @@ object Judge {
         val a = cfg.fixedAreas.firstOrNull { it.enabled && it.price > 0 && place(c.dest, Text.words(it.places)) != null } ?: return null
         if (via(c) && !(if (affiliate(c)) cfg.fixedAffVia else cfg.fixedVia)) return null
         return a to (c.price != null && c.price >= a.price)
+    }
+
+    /**
+     * 목록에서 '잡기'로 본 콜을 상세에서 빨리 확인한다 (같은 판정을 다시 하지 않게).
+     * 목록에 없던 글자만 본다: 콜 앱 제외, 안 잡을 글자, 제휴·경유, 열기만 할 글자.
+     * 제휴·경유가 목록과 다르면(금액 기준이 달라짐) 처음부터 다시 판정한다. null이면 그대로 수락.
+     */
+    fun quick(context: android.content.Context?, list: Call, detail: Call, cfg: Config): Judgement? {
+        excluded(detail, cfg)?.let { return Judgement(Verdict.SKIP, "$it 제외") }
+        Text.containsAny(detail.full, Text.words(cfg.never))?.let { return Judgement(Verdict.SKIP, "'$it' 콜") }
+        if (affiliate(detail) != affiliate(list) || via(detail) != via(list)) {
+            val withKm = if (detail.startKm == null && list.startKm != null) detail.withStartKm(list.startKm) else detail
+            return judge(context, withKm, cfg, final = true).takeIf { it.verdict != Verdict.GRAB }
+        }
+        if (fixed(list, cfg)?.second == true) return null
+        openWord(detail, cfg)?.let { return Judgement(Verdict.OPEN, "'$it' → 수락은 직접") }
+        return null
     }
 
     /** 콜 앱 설정에서 제외한 콜 종류 (티맵콜·오픈콜·제휴콜). 아니면 null. */

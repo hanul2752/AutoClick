@@ -65,6 +65,19 @@ class Engine(
     private var lastDetailAt = 0L
     /** 목록에서 이미 기록한 콜. */
     private val seen = HashSet<String>()
+    /** 목록에서 연 콜의 목록 판정 (잡기였으면 상세에서 다시 판정하지 않는다). */
+    private var openedJ: Judgement? = null
+    /** 콜을 누른 뒤 상세 화면이 처음 보인 때 (시간 기록용, 0이면 아직). */
+    private var detailSeenAt = 0L
+    /** 마지막으로 화면을 읽은 때 (화면 바뀜 알림이 너무 잦을 때 거르기). */
+    private var lastLoopAt = 0L
+    /** 이때까지는 화면 바뀜 알림으로 앞당기지 않는다 (닫기 뒤 화면이 자리 잡는 동안). */
+    private var quietUntil = 0L
+    /** 모든 앱 창을 마지막으로 읽은 때. 그 사이에는 콜 앱 창만 읽는다. */
+    private var lastFullRead = 0L
+    /** 콜 앱 창들 (대상 앱, 티맵, 팝업이 뜬 앱). */
+    private val callPkgs = HashSet<String>()
+    private val popupPkgs = HashSet<String>()
 
     private val tick = Runnable { loop() }
 
@@ -82,6 +95,11 @@ class Engine(
         navTapAt = 0L
         lastPopupKey = ""
         seen.clear()
+        openedJ = null
+        detailSeenAt = 0L
+        lastFullRead = 0L
+        callPkgs.clear()
+        popupPkgs.clear()
         loop()
     }
 
@@ -102,13 +120,42 @@ class Engine(
 
     private fun later(ms: Long) = handler.postDelayed(tick, ms)
 
-    private fun loop() {
+    /** [ms] 동안은 화면 바뀜 알림으로 앞당기지 않고 기다린다. */
+    private fun settle(ms: Long) {
+        quietUntil = SystemClock.uptimeMillis() + ms
+        later(ms)
+    }
+
+    /** 콜 앱 화면이 바뀌었을 때: 기다리지 않고 바로 다시 본다 (너무 잦으면 거름). */
+    fun poke() {
         if (!running) return
         val now = SystemClock.uptimeMillis()
+        if (now < quietUntil || now - lastLoopAt < POKE_GAP_MS) return
+        handler.removeCallbacks(tick)
+        handler.post(tick)
+    }
+
+    /** 이 앱 창이 바뀌면 알려 달라는 것인지 (콜 앱만). 모르면(시작 직후) 전부. */
+    fun watches(pkg: String): Boolean = callPkgs.isEmpty() || pkg in callPkgs || pkg in popupPkgs
+
+    private fun loop() {
+        if (!running) return
+        handler.removeCallbacks(tick)
+        val now = SystemClock.uptimeMillis()
+        lastLoopAt = now
         val cfg = ConfigStore.get(ctx)
-        // 팝업은 다른 창으로 뜰 수 있어 모든 앱 창을 읽고, 목록·새로고침은 시작한 앱에서만 누른다.
-        val raw = runCatching { Snapshot.read(service) }.getOrElse { Snapshot(emptyList(), emptySet()) }
+        // 팝업은 다른 창으로 뜰 수 있어 가끔(1초마다)은 모든 앱 창을 읽고, 그 사이에는 콜 앱 창만 읽는다.
+        // 목록·새로고침은 시작한 앱에서만 누른다.
+        val full = !locked || navUntil > 0 || callPkgs.isEmpty() || now - lastFullRead >= FULL_READ_MS
+        val raw = runCatching { if (full) Snapshot.read(service) else Snapshot.read(service, callPkgs + popupPkgs) }
+            .getOrElse { Snapshot(emptyList(), emptySet()) }
         fixTarget(raw, Text.words(cfg.refreshText))
+        if (full) {
+            lastFullRead = now
+            callPkgs.clear()
+            target?.let { callPkgs += it }
+            if (cfg.refreshApps != "kakao") callPkgs += raw.packages.filter { CallApps.kind(it, raw) == CallApps.Kind.TMAP }
+        }
         if (navUntil > 0 && !navigateStep(raw, Text.words(cfg.refreshText), now)) return
         if (refreshOnly) {
             if (now >= nextRefreshAt) {
@@ -121,7 +168,10 @@ class Engine(
         rejected.entries.removeAll { now - it.value > REJECT_MS }
         // 배정 완료 화면('밀어서 고객에게 도착알림')이면 수락된 것: 멈춘다 (직접 수락한 경우도).
         if (assigned(raw.only(target))) {
-            CallLog.add(ctx, "배정", "배정 완료 화면 → 멈춤", "", "화면", "")
+            // 콜을 누르고 상세 화면을 못 본 채 배정 화면이 뜨면 (직접 더 빨리 눌렀거나 상세를 못 읽음) 시간도 남긴다.
+            val missed = opened != null && detailSeenAt == 0L && now - openedAt < OPENED_MS
+            val why = if (missed) "배정 완료 화면 (상세 화면을 못 보고 누름 후 ${sec(now - openedAt)}초) → 멈춤" else "배정 완료 화면 → 멈춤"
+            CallLog.add(ctx, "배정", why, opened?.takeIf { missed }?.describe() ?: "", "화면", "")
             onWatch(target)
             stop()
             return
@@ -139,9 +189,28 @@ class Engine(
         val tmap = isTmap(accept?.pkg)
         val close = if (tmap) s.only(accept?.pkg).button("거절") else s.button("닫기")
         if (accept != null) {
+            if (opened != null && detailSeenAt == 0L && now - openedAt < OPENED_MS) detailSeenAt = now
             var call = CallReader.detail(if (tmap) s.only(accept.pkg) else s)
             val src = opened?.takeIf { now - openedAt < OPENED_MS && CallReader.sameDest(it.dest, call.dest) }
             if (call.startKm == null && src?.startKm != null) call = call.withStartKm(src.startKm)
+            // 목록에서 이미 '잡기'로 본 콜을 방금 눌러 연 것이면, 도착지가 같은지와 목록에 없던 글자만 보고 바로 수락한다.
+            val listJ = openedJ
+            if (src != null && listJ?.verdict == Verdict.GRAB && src.row != null && src.startKm != null && now - openedAt < FAST_MS) {
+                val q = Judge.quick(ctx, src, call, cfg)
+                if (q == null) {
+                    if (cfg.practice || (tmap && cfg.tmapPractice)) {
+                        val why = if (cfg.practice) "연습 모드" else "티맵 연습 모드"
+                        hold(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · $why: 수락 안 누름)"), call, s, close, now)
+                    } else {
+                        click(accept)
+                        val t = SystemClock.uptimeMillis()
+                        record(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · 도착지 같음) · " + timing(t)), call, s, "상세")
+                        onWatch(target)
+                        stop()
+                    }
+                    return
+                }
+            }
             var j = Judge.judge(ctx, call, cfg, final = true)
             // 상세 지도 위 거리 글자는 못 읽을 때가 많다. 목록·팝업에서 거리를 못 가져왔으면 수락하지 않고 멈춘다.
             if (j.verdict == Verdict.GRAB && call.startKm == null) {
@@ -157,7 +226,8 @@ class Engine(
                     hold(Judgement(Verdict.GRAB, j.reason + " ($why: 수락 안 누름)"), call, s, close, now)
                 } else {
                     click(accept)
-                    record(j, call, s, "상세")
+                    val t = SystemClock.uptimeMillis()
+                    record(Judgement(j.verdict, j.reason + " · " + timing(t)), call, s, "상세")
                     onWatch(target)
                     stop()
                 }
@@ -185,23 +255,27 @@ class Engine(
                 if (pk != lastPopupKey) record(Judgement(Verdict.SKIP, "상세에서 안 잡은 콜 → 넘기기"), call, s, "팝업", notify = false)
                 lastPopupKey = pk
                 tap(pass, cfg.jitter)
-                later(600)
+                settle(600)
                 return
             }
-            if (pk != lastPopupKey) record(Judgement(Verdict.MAYBE, "팝업은 확인 후 상세에서 판정"), call, s, "팝업 → 확인 누름", notify = false)
+            ok.pkg?.let { if (it != target) popupPkgs += it }
+            tap(ok, cfg.jitter)
+            val first = pk != lastPopupKey
             lastPopupKey = pk
             opened = call
+            openedJ = null
             openedFromPopup = pk
             openedAt = now
-            tap(ok, cfg.jitter)
+            detailSeenAt = 0L
             waitUntil = now + WAIT_DETAIL_MS
-            later(300)
+            later(WAIT_POLL_MS)
+            if (first) record(Judgement(Verdict.MAYBE, "팝업은 확인 후 상세에서 판정"), call, s, "팝업 → 확인 누름", notify = false)
             return
         }
 
         // 3) 목록
         if (now < waitUntil) {
-            later(150)
+            later(WAIT_POLL_MS)
             return
         }
         val refreshWords = Text.words(cfg.refreshText)
@@ -229,13 +303,16 @@ class Engine(
         val best = Ranking.best(cands, cfg)
         if (best != null) {
             val (pick, pickJ) = best
-            record(pickJ, pick, s.only(pick.row?.pkg), (if (isTmap(pick.row?.pkg)) "티맵 목록" else "목록") + " → 누름" + Ranking.note(pick, cfg), notify = false)
+            // 먼저 누르고, 기록은 그다음 (기록이 누르기를 늦추지 않게).
+            click(pick.row!!)
             opened = pick
+            openedJ = pickJ
             openedFromPopup = ""
             openedAt = now
-            click(pick.row!!)
+            detailSeenAt = 0L
             waitUntil = now + WAIT_DETAIL_MS
-            later(300)
+            later(WAIT_POLL_MS)
+            record(pickJ, pick, s.only(pick.row.pkg), (if (isTmap(pick.row.pkg)) "티맵 목록" else "목록") + " → 누름" + Ranking.note(pick, cfg), notify = false)
             return
         }
         if (refreshWords.isNotEmpty() && now >= nextRefreshAt) {
@@ -343,7 +420,7 @@ class Engine(
         }
         if (close != null) click(close) else runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
         waitUntil = 0L
-        later(600)
+        settle(600)
     }
 
     /** 화면에 보이는 '새로고침' 글자 노드 (아이콘의 숨은 이름표·버튼 테두리는 빼고). */
@@ -351,11 +428,23 @@ class Engine(
         app.nodes.filter { !it.desc && Text.norm(it.text).contains(Text.norm(w)) }.maxByOrNull { it.bounds.top }
     }
 
+    /** 기록: 화면 글자와 조건 줄은 뒤에서 만든다 (누르기를 늦추지 않게). */
     private fun record(j: Judgement, call: Call, s: Snapshot, where: String, notify: Boolean = true) {
-        val details = runCatching { Judge.details(ctx, call, ConfigStore.get(ctx)).joinToString("\n") }.getOrDefault("")
-        CallLog.add(ctx, j.verdict.label, j.reason, call.describe(), where, s.dump(), details)
+        val cfg = ConfigStore.get(ctx)
+        CallLog.addLater(ctx, j.verdict.label, j.reason, call.describe(), where) {
+            s.dump() to runCatching { Judge.details(ctx, call, cfg).joinToString("\n") }.getOrDefault("")
+        }
         if (notify) onEvent(j.verdict, "${j.verdict.label}: ${j.reason}")
     }
+
+    /** '누름→상세 0.4초, 수락까지 0.5초' (목록·팝업에서 누른 때부터). */
+    private fun timing(acceptAt: Long): String {
+        if (opened == null || acceptAt - openedAt > OPENED_MS) return "상세에서 바로 수락"
+        val d = if (detailSeenAt > 0) "누름→상세 ${sec(detailSeenAt - openedAt)}초, " else ""
+        return d + "수락까지 ${sec(acceptAt - openedAt)}초"
+    }
+
+    private fun sec(ms: Long) = "%.2f".format(ms / 1000.0)
 
     /** 손가락 터치처럼: 버튼 안쪽 가운데 부근 한 점을 잠깐 누른다. 흔들기가 켜져 있으면 위치·누르는 시간을 조금씩 바꾼다. */
     private fun tap(n: Node, jitter: Boolean) {
@@ -408,6 +497,14 @@ class Engine(
 
     companion object {
         private const val SCAN_MS = 250L
+        /** 콜을 누른 뒤 상세 화면을 기다리며 다시 보는 간격. */
+        private const val WAIT_POLL_MS = 50L
+        /** 화면 바뀜 알림으로 다시 볼 때 최소 간격. */
+        private const val POKE_GAP_MS = 50L
+        /** 모든 앱 창을 읽는 간격 (그 사이엔 콜 앱 창만). */
+        private const val FULL_READ_MS = 1000L
+        /** 목록에서 누른 뒤 이 안에 상세가 뜨면 목록 판정으로 바로 수락. */
+        private const val FAST_MS = 5000L
         const val REFRESH_ONLY_MS = 2000L
         private const val WAIT_DETAIL_MS = 3000L
         /** 콜 앱을 열고 목록 화면까지 기다리는 시간. */

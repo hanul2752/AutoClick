@@ -26,14 +26,18 @@ object CallLog {
     private const val MAX = 200
     private const val MAX_SCREENS = 60
     private var cache: MutableList<Entry>? = null
+    private val lock = Any()
     private val listeners = mutableSetOf<() -> Unit>()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    /** 기록 정리·파일 쓰기는 이 한 줄짜리 일꾼이 한다 (콜 누르기를 늦추지 않게). */
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     fun addListener(l: () -> Unit) { listeners += l }
     fun removeListener(l: () -> Unit) { listeners -= l }
 
     private fun file(context: Context) = File(context.filesDir, "log.json")
 
-    fun all(context: Context): List<Entry> {
+    private fun list(context: Context): MutableList<Entry> = synchronized(lock) {
         cache?.let { return it }
         val list = mutableListOf<Entry>()
         runCatching {
@@ -44,27 +48,46 @@ object CallLog {
             }
         }
         cache = list
-        return list
+        list
     }
 
-    fun add(context: Context, verdict: String, reason: String, call: String, where: String = "", screen: String = "", details: String = "") {
-        val list = all(context) as MutableList<Entry>
-        list.add(0, Entry(System.currentTimeMillis(), verdict, reason, call, where, screen, details))
-        while (list.size > MAX) list.removeAt(list.size - 1)
-        list.drop(MAX_SCREENS).forEach { it.screen = "" }
-        save(context)
+    /** 기록 전체 (복사본, 새것부터). */
+    fun all(context: Context): List<Entry> = synchronized(lock) { list(context).toList() }
+
+    fun add(context: Context, verdict: String, reason: String, call: String, where: String = "", screen: String = "", details: String = "") =
+        addLater(context, verdict, reason, call, where) { screen to details }
+
+    /** 화면 글자·조건 줄처럼 만드는 데 시간이 드는 것은 [extra]로 넘기면 뒤에서 만든다. 시각은 지금. */
+    fun addLater(context: Context, verdict: String, reason: String, call: String, where: String, extra: () -> Pair<String, String>) {
+        val time = System.currentTimeMillis()
+        val app = context.applicationContext
+        worker.execute {
+            val (screen, details) = runCatching(extra).getOrDefault("" to "")
+            synchronized(lock) {
+                val list = list(app)
+                // 뒤에서 만들어도 시각 순서는 지킨다.
+                val at = list.indexOfFirst { it.time <= time }.let { if (it < 0) list.size else it }
+                list.add(at, Entry(time, verdict, reason, call, where, screen, details))
+                while (list.size > MAX) list.removeAt(list.size - 1)
+                list.drop(MAX_SCREENS).forEach { it.screen = "" }
+            }
+            save(app)
+        }
     }
 
     fun clear(context: Context) {
-        (all(context) as MutableList<Entry>).clear()
-        save(context)
+        val app = context.applicationContext
+        worker.execute {
+            synchronized(lock) { list(app).clear() }
+            save(app)
+        }
     }
 
     private fun save(context: Context) {
         val arr = JSONArray()
         all(context).forEach { arr.put(JSONObject().put("t", it.time).put("v", it.verdict).put("r", it.reason).put("c", it.call).put("w", it.where).put("s", it.screen).put("d", it.details)) }
         runCatching { file(context).writeText(arr.toString()) }
-        listeners.toList().forEach { it() }
+        main.post { listeners.toList().forEach { it() } }
     }
 
     /** 보내기용 글 파일: 앱 버전, 설정(규칙), 기록과 화면 글자. */

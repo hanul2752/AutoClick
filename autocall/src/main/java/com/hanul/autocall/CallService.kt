@@ -48,7 +48,15 @@ class CallService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) onClicked(event)
+        when (event?.eventType) {
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> onClicked(event)
+            // 콜 앱 화면이 바뀌면 (콜 목록 갱신, 상세·팝업이 뜸) 기다리지 않고 바로 다시 본다.
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                val e = engine ?: return
+                val pkg = event.packageName?.toString() ?: return
+                if (pkg != packageName && e.watches(pkg)) e.poke()
+            }
+        }
     }
 
     private var lastDoneAsk = 0L
