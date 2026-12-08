@@ -201,11 +201,11 @@ class Engine(
                 if (q == null) {
                     if (cfg.practice || (tmap && cfg.tmapPractice)) {
                         val why = if (cfg.practice) "연습 모드" else "티맵 연습 모드"
-                        hold(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · $why: 수락 안 누름)"), call, s, close, now)
+                        hold(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · $why: 수락 안 누름)"), call, s, close, now, accept.pkg)
                     } else {
                         click(accept)
                         val t = SystemClock.uptimeMillis()
-                        record(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · 도착지 같음) · " + timing(t)), call, s, "상세")
+                        record(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · 도착지 같음) · " + timing(t)), call, s, "상세", pkg = accept.pkg)
                         onWatch(target)
                         stop()
                     }
@@ -224,18 +224,18 @@ class Engine(
                 Verdict.GRAB -> if (cfg.practice || (tmap && cfg.tmapPractice)) {
                     // 연습 모드: 수락은 안 누르고, 직접 수락할 시간을 준 뒤 닫고 계속 찾는다.
                     val why = if (cfg.practice) "연습 모드" else "티맵 연습 모드"
-                    hold(Judgement(Verdict.GRAB, j.reason + " ($why: 수락 안 누름)"), call, s, close, now)
+                    hold(Judgement(Verdict.GRAB, j.reason + " ($why: 수락 안 누름)"), call, s, close, now, accept.pkg)
                 } else {
                     click(accept)
                     val t = SystemClock.uptimeMillis()
-                    record(Judgement(j.verdict, j.reason + " · " + timing(t)), call, s, "상세")
+                    record(Judgement(j.verdict, j.reason + " · " + timing(t)), call, s, "상세", pkg = accept.pkg)
                     onWatch(target)
                     stop()
                 }
                 // 열기만(제휴·경유)·직접 판단: 수락은 직접. 5초 안에 수락하지 않으면 닫고 콜 대기로 돌아간다.
-                Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now)
+                Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now, accept.pkg)
                 Verdict.SKIP -> {
-                    if (!again) record(j, call, s, "상세")
+                    if (!again) record(j, call, s, "상세", pkg = accept.pkg)
                     closeDetail(call, close, now)
                 }
             }
@@ -253,7 +253,7 @@ class Engine(
             val pk = popupKey(call)
             val again = (pk.isNotEmpty() && pk in rejected) || (pk.isEmpty() && now - lastPopupRejectAt < POPUP_AGAIN_MS)
             if (again) {
-                if (pk != lastPopupKey) record(Judgement(Verdict.SKIP, "상세에서 안 잡은 콜 → 넘기기"), call, s, "팝업", notify = false)
+                if (pk != lastPopupKey) record(Judgement(Verdict.SKIP, "상세에서 안 잡은 콜 → 넘기기"), call, s, "팝업", notify = false, pkg = pass.pkg)
                 lastPopupKey = pk
                 tap(pass, cfg.jitter)
                 settle(600)
@@ -270,7 +270,7 @@ class Engine(
             detailSeenAt = 0L
             waitUntil = now + WAIT_DETAIL_MS
             later(WAIT_POLL_MS)
-            if (first) record(Judgement(Verdict.MAYBE, "팝업은 확인 후 상세에서 판정"), call, s, "팝업 → 확인 누름", notify = false)
+            if (first) record(Judgement(Verdict.MAYBE, "팝업은 확인 후 상세에서 판정"), call, s, "팝업 → 확인 누름", notify = false, pkg = ok.pkg)
             return
         }
 
@@ -285,18 +285,18 @@ class Engine(
         val listPkgs = listOfNotNull(target) + (if (judgeTmap) tmapPkgs else emptySet())
         for (pkg in listPkgs.ifEmpty { listOf<String?>(null) }) {
             val app = s.only(pkg)
-            val where = if (isTmap(pkg)) "티맵 목록" else "목록"
+            val where = "목록"
             val calls = CallReader.list(app, refreshWords)
             val reservedTop = CallReader.reservedTop(app)
             for (c in calls) {
                 // 예약콜은 검토하지 않는다 (기록에만 한 번).
                 if (CallReader.reserved(c, reservedTop)) {
-                    if (seen.add(c.key)) CallLog.add(ctx, Verdict.SKIP.label, "예약콜 제외", c.describe(), where)
+                    if (seen.add(c.key)) CallLog.add(ctx, Verdict.SKIP.label, "예약콜 제외", c.describe(), appWhere(pkg, app, where))
                     continue
                 }
                 val j = Judge.judge(ctx, c, cfg, final = false)
                 // 목록에서 처음 본 콜은 한 번씩 기록한다 (안 잡은 이유 확인용).
-                if (j.verdict == Verdict.SKIP && seen.add(c.key)) record(j, c, app, where, notify = false)
+                if (j.verdict == Verdict.SKIP && seen.add(c.key)) record(j, c, app, where, notify = false, pkg = pkg)
                 if (c.row != null && c.key !in rejected && j.verdict != Verdict.SKIP) cands += c to j
             }
         }
@@ -313,7 +313,7 @@ class Engine(
             detailSeenAt = 0L
             waitUntil = now + WAIT_DETAIL_MS
             later(WAIT_POLL_MS)
-            record(pickJ, pick, s.only(pick.row.pkg), (if (isTmap(pick.row.pkg)) "티맵 목록" else "목록") + " → 누름" + Ranking.note(pick, cfg), notify = false)
+            record(pickJ, pick, s.only(pick.row.pkg), "목록 → 누름" + Ranking.note(pick, cfg), notify = false)
             return
         }
         if (backToList(s, refreshWords, now)) {
@@ -413,14 +413,14 @@ class Engine(
     private var holdSeen = 0L
 
     /** 수락은 직접: 처음 보면 기록·알림하고 [HOLD_MS] 기다린다. 그 안에 수락하지 않으면(배정 화면이 안 뜨면) 닫는다. */
-    private fun hold(j: Judgement, call: Call, s: Snapshot, close: Node?, now: Long) {
+    private fun hold(j: Judgement, call: Call, s: Snapshot, close: Node?, now: Long, pkg: String?) {
         // 상세 화면을 계속 보고 있는 동안은 한 번만 센다 (글자를 다시 읽다 조금 달라져도).
         val fresh = holdKey.isEmpty() || now - holdSeen > 1500
         holdSeen = now
         if (fresh) {
             holdKey = call.key
             holdUntil = now + HOLD_MS
-            record(j, call, s, "상세 → ${HOLD_MS / 1000}초 기다림")
+            record(j, call, s, "상세 → ${HOLD_MS / 1000}초 기다림", pkg = pkg)
             later(300)
             return
         }
@@ -429,7 +429,7 @@ class Engine(
             return
         }
         holdKey = ""
-        CallLog.add(ctx, "닫음", "${HOLD_MS / 1000}초 동안 수락 안 함 → 닫고 콜 대기", call.describe(), "상세", "")
+        CallLog.add(ctx, "닫음", "${HOLD_MS / 1000}초 동안 수락 안 함 → 닫고 콜 대기", call.describe(), appWhere(pkg, s, "상세"), "")
         closeDetail(call, close, now)
     }
 
@@ -453,9 +453,13 @@ class Engine(
     }
 
     /** 기록: 화면 글자와 조건 줄은 뒤에서 만든다 (누르기를 늦추지 않게). */
-    private fun record(j: Judgement, call: Call, s: Snapshot, where: String, notify: Boolean = true) {
+    /** 기록의 '어디서' 앞에 콜 앱 이름: '카카오 · 상세', '티맵 · 목록'. */
+    private fun appWhere(pkg: String?, s: Snapshot, where: String): String =
+        pkg?.let { "${CallApps.kind(it, s).label} · $where" } ?: where
+
+    private fun record(j: Judgement, call: Call, s: Snapshot, where: String, notify: Boolean = true, pkg: String? = call.row?.pkg) {
         val cfg = ConfigStore.get(ctx)
-        CallLog.addLater(ctx, j.verdict.label, j.reason, call.describe(), where) {
+        CallLog.addLater(ctx, j.verdict.label, j.reason, call.describe(), appWhere(pkg, s, where)) {
             s.dump() to runCatching { Judge.details(ctx, call, cfg).joinToString("\n") }.getOrDefault("")
         }
         if (notify) onEvent(j.verdict, "${j.verdict.label}: ${j.reason}")
