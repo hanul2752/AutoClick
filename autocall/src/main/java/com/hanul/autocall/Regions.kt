@@ -37,6 +37,22 @@ object Regions {
         }
     }
 
+    /** 시·군 → 구 → 읍까지만 남긴 나무 (면·동·리는 뺀다). 칸 글자는 그대로. */
+    fun eupTree(full: List<Region>): List<Region> = full.map { s ->
+        val s2 = Region(s.name, s.token, null)
+        for (c in s.children) {
+            when {
+                c.name.endsWith("구") -> {
+                    val g = Region(c.name, c.token, s2)
+                    c.children.filter { it.name.endsWith("읍") }.forEach { g.children += Region(it.name, it.token, g) }
+                    s2.children += g
+                }
+                c.name.endsWith("읍") -> s2.children += Region(c.name, c.token, s2)
+            }
+        }
+        s2
+    }
+
     /** 테스트용: 지역 자료를 직접 넣는다. */
     fun use(list: List<Region>) { roots = list; index = null }
 
@@ -223,9 +239,16 @@ class RegionPicker(
     lockedWords: List<String> = emptyList(),
     /** 기준 지역: 주면 그 안만 보이고 그 위로는 못 올라간다. */
     private val scope: Region? = null,
+    /** 시·군·구·읍까지만 보이기 (면·동·리 없음). 윗단계는 직접 눌렀을 때만 고른다. */
+    private val eupOnly: Boolean = false,
 ) {
-    private val roots = Regions.roots(context)
-    private val byToken = Regions.all(context).associateBy { Text.norm(it.token) }
+    private val roots = Regions.roots(context).let { if (eupOnly) Regions.eupTree(it) else it }
+    private val byToken = run {
+        val out = mutableListOf<Region>()
+        fun walk(r: Region) { out += r; r.children.forEach { walk(it) } }
+        roots.forEach { walk(it) }
+        out.associateBy { Text.norm(it.token) }
+    }
     private val selected = LinkedHashSet<Region>()
     private val locked = HashSet<Region>()
     private val others = mutableListOf<String>()
@@ -330,7 +353,7 @@ class RegionPicker(
         setAll(r, r !in selected)
         var p = r.parent
         while (p != null) {
-            if (p.children.all { it in selected }) selected += p else selected -= p
+            if (p.children.all { it in selected } && !eupOnly) selected += p else if (p.children.any { it !in selected }) selected -= p
             p = p.parent
         }
     }
@@ -357,7 +380,7 @@ class RegionPicker(
         val c = context
         val here = at
         back.visibility = if (here == null || here == scope) View.INVISIBLE else View.VISIBLE
-        crumb.text = here?.fullName ?: "충북 청주시·진천군·음성군·증평군"
+        crumb.text = here?.fullName ?: "충북·세종·충남"
         // 칩
         chips.removeAllViews()
         val keep = picked()

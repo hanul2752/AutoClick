@@ -136,4 +136,13 @@ class RegionsTest {
         // 시·군·구가 안 보이면 확인할 수 없어 그대로
         assertNotNull(p("문화동 123", "문화동"))
     }
+
+    @Test fun eupTree_onlyEup() {
+        val t = Regions.eupTree(roots)
+        val cj = t.first { it.name == "청주시" }
+        assertEquals(listOf("오송읍"), cj.children.first { it.name == "흥덕구" }.children.map { it.name })
+        assertEquals(listOf("내수읍", "오창읍"), cj.children.first { it.name == "청원구" }.children.map { it.name })
+        assertEquals("세종시 조치원읍", t.first { it.name == "세종시" }.children.single().token)
+        assertTrue(t.first { it.name == "진천군" }.children.all { it.name.endsWith("읍") && it.children.isEmpty() })
+    }
 }

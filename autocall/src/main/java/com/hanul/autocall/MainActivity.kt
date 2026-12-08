@@ -421,7 +421,7 @@ class MainActivity : Activity() {
             addView(name, lp(MATCH, WRAP))
             addView(fieldLabel("지역 · 쉼표로 여러 개"))
             addView(places, lp(MATCH, WRAP))
-            addView(pickLink("지역에서 고르기 ›") { pick("고정 금액 지역", places) })
+            addView(pickLink("지역에서 고르기 ›") { pick("고정 금액 지역", places, eupOnly = true) })
             addView(fieldLabel("금액"))
             addView(unitRow(price, "원 이상이면 수락"), lp(MATCH, WRAP))
         }
@@ -978,10 +978,10 @@ class MainActivity : Activity() {
     }
 
     /** 지역 고르기 창을 열고, 고른 결과를 칸에 넣는다. */
-    private fun pick(title: String, field: EditText, locked: List<String> = emptyList(), scope: Region? = null) {
+    private fun pick(title: String, field: EditText, locked: List<String> = emptyList(), scope: Region? = null, eupOnly: Boolean = false) {
         RegionPicker(this, title, Text.words(field.text.toString()), { words ->
             field.setText(words.joinToString(", "))
-        }, locked, scope).show()
+        }, locked, scope, eupOnly).show()
     }
 
     private fun ruleMenu(rule: Rule) {
