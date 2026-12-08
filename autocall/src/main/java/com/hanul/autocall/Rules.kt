@@ -61,7 +61,6 @@ class Rule(
     }
 }
 
-/** 고정 금액 지역: 이 지역으로 가는 콜은 동·읍·면·리와 상관없이 [price]원 이상이면 수락. */
 /** 업단가 한 단계: 운행 [maxMinutes]분까지(마지막 단계는 나머지 전부) [price]원을 더한다. */
 class UpTier(
     var enabled: Boolean = true,
@@ -75,6 +74,7 @@ class UpTier(
     }
 }
 
+/** 고정 금액 지역: 이 지역으로 가는 콜은 동·읍·면·리와 상관없이 [price]원 이상이면 수락 (대표지역 외에서는 [Config.fixedOutside]를 켰을 때만). */
 class FixedArea(
     val id: String = UUID.randomUUID().toString(),
     var name: String = "새 지역",
@@ -187,7 +187,7 @@ class Config(
 
     /** 업단가 전체 켜기 (끄면 단계와 상관없이 안 더함). */
     var upOn: Boolean = false
-    /** 업단가 3단계 (운행 시간별). 1·2단계는 '몇 분까지', 3단계는 나머지. */
+    /** 업단가 단계 (운행 시간별, 기본 3단계, 최대 [UP_MAX]단계). 마지막 단계 전까지는 '몇 분까지', 마지막 단계는 나머지. */
     val upTiers: MutableList<UpTier> = mutableListOf(UpTier(true, 20, 0), UpTier(true, 40, 0), UpTier(true, 0, 0))
 
     /**
@@ -195,21 +195,16 @@ class Config(
      * 운행 시간이 든 단계 하나의 금액 (그 단계를 끄면 0). 운행 시간을 모르면 켠 단계 중 가장 큰 금액.
      */
     fun upFor(minutes: Int?): Int {
-        if (!upOn || upTiers.size < 3) return 0
+        if (!upOn || upTiers.isEmpty()) return 0
         if (minutes == null) return upTiers.filter { it.enabled }.maxOfOrNull { it.price } ?: 0
-        val t = when {
-            minutes <= upTiers[0].maxMinutes -> upTiers[0]
-            minutes <= upTiers[1].maxMinutes -> upTiers[1]
-            else -> upTiers[2]
-        }
+        val t = upTiers[upStep(minutes) - 1]
         return if (t.enabled) t.price.coerceAtLeast(0) else 0
     }
 
-    /** 운행 [minutes]분이 몇 단계인지 (1~3). */
-    fun upStep(minutes: Int): Int = when {
-        minutes <= upTiers[0].maxMinutes -> 1
-        minutes <= upTiers[1].maxMinutes -> 2
-        else -> 3
+    /** 운행 [minutes]분이 몇 단계인지 (1~단계 수). */
+    fun upStep(minutes: Int): Int {
+        for (i in 0 until upTiers.size - 1) if (minutes <= upTiers[i].maxMinutes) return i + 1
+        return upTiers.size.coerceAtLeast(1)
     }
 
     /** 고정 금액 지역 목록. */
@@ -218,6 +213,8 @@ class Config(
     var fixedAffVia: Boolean = false
     /** 고정 금액 지역에서 경유 콜도 수락 (끄면 일반 계산으로 판단). */
     var fixedVia: Boolean = false
+    /** 대표지역 외에서도 고정 금액 지역 적용 (끄면 대표지역 외에서는 거리·운행 시간·콜 선택 지역으로만 판단). */
+    var fixedOutside: Boolean = true
 
     /** 예전(안 잡음 규칙) 자료: 지역 자료로 [invert]해서 콜 선택 지역으로 바꿔야 함. */
     var legacy: Boolean = false
@@ -240,7 +237,7 @@ class Config(
             .put("exclude", exclude)
             .put("rules", arr)
             .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
-            .put("fixedAffVia", fixedAffVia).put("fixedVia", fixedVia)
+            .put("fixedAffVia", fixedAffVia).put("fixedVia", fixedVia).put("fixedOutside", fixedOutside)
             .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate).put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("upOn", upOn).put("upTiers", JSONArray().apply { upTiers.forEach { put(it.toJson()) } })
             .put("spots", Spots.toJson(spots)).put("here", here)
             .put("tiers", org.json.JSONArray().apply { tiers.forEach { put(it) } })
@@ -248,6 +245,8 @@ class Config(
 
     companion object {
         const val DEFAULT_AREAS = "청주시, 진천군, 음성군, 증평군"
+        /** 업단가 단계는 최대 이만큼까지 추가할 수 있다. */
+        const val UP_MAX = 10
 
         fun fromJson(o: JSONObject): Config {
             val c = Config(
@@ -304,6 +303,7 @@ class Config(
             o.optJSONArray("fixed")?.let { f -> for (i in 0 until f.length()) c.fixedAreas += FixedArea.fromJson(f.getJSONObject(i)) }
             c.fixedAffVia = o.optBoolean("fixedAffVia", false)
             c.fixedVia = o.optBoolean("fixedVia", false)
+            c.fixedOutside = o.optBoolean("fixedOutside", true)
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
             c.excludeTmap = o.optBoolean("excludeTmap", false)
             c.excludeOpen = o.optBoolean("excludeOpen", false)
@@ -312,10 +312,10 @@ class Config(
             c.autoReturn = o.optBoolean("autoReturn", true)
             c.homeCall = o.optBoolean("homeCall", false)
             val tiers = o.optJSONArray("upTiers")
-            if (tiers != null && tiers.length() == 3) {
+            if (tiers != null && tiers.length() >= 3) {
                 c.upOn = o.optBoolean("upOn", false)
                 c.upTiers.clear()
-                for (i in 0 until 3) c.upTiers += UpTier.fromJson(tiers.getJSONObject(i))
+                for (i in 0 until minOf(tiers.length(), Config.UP_MAX)) c.upTiers += UpTier.fromJson(tiers.getJSONObject(i))
             } else {
                 // 예전 업단가(한 금액)는 세 단계 모두 같은 금액으로.
                 val old = o.optInt("upPrice", 0).coerceAtLeast(0)

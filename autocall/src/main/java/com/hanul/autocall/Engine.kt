@@ -27,7 +27,8 @@ class Engine(
     /** 누를 앱. 비우면 시작할 때 맨 앞 앱 (바꿔서 다시 시작할 때 이어 받음). */
     private val startTarget: String? = null,
     /** 수락했거나(누름·배정 화면) 직접 판단하라고 멈췄을 때: 이 앱의 화면을 지켜보게 한다. */
-    private val onWatch: (pkg: String?) -> Unit = {},
+    /** 수락했거나 배정 완료 화면을 봤을 때: 운행을 지켜보게 한다 ([assigned]: 배정 완료 화면을 봤는지). */
+    private val onWatch: (pkg: String?, assigned: Boolean) -> Unit = { _, _ -> },
     /** 새로고침을 누를 때마다 (버튼을 찾았는지). 메뉴에 횟수 표시용. */
     private val onRefresh: (found: Boolean) -> Unit = {},
     /** 콜 앱을 열어 '콜 리스트'를 눌러 목록 화면까지 들어가야 하는지. */
@@ -173,7 +174,7 @@ class Engine(
             val missed = opened != null && detailSeenAt == 0L && now - openedAt < OPENED_MS
             val why = if (missed) "배정 완료 화면 (상세 화면을 못 보고 누름 후 ${sec(now - openedAt)}초) → 멈춤" else "배정 완료 화면 → 멈춤"
             CallLog.add(ctx, "배정", why, opened?.takeIf { missed }?.describe() ?: "", "화면", "")
-            onWatch(target)
+            onWatch(target, true)
             stop()
             return
         }
@@ -217,7 +218,7 @@ class Engine(
                         click(accept)
                         val t = SystemClock.uptimeMillis()
                         record(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · 도착지 같음) · " + timing(t)), call, s, dw, pkg = accept.pkg)
-                        onWatch(target)
+                        onWatch(target, false)
                         stop()
                     }
                     return
@@ -240,7 +241,7 @@ class Engine(
                     click(accept)
                     val t = SystemClock.uptimeMillis()
                     record(Judgement(j.verdict, j.reason + " · " + timing(t)), call, s, dw, pkg = accept.pkg)
-                    onWatch(target)
+                    onWatch(target, false)
                     stop()
                 }
                 // 열기만(제휴·경유)·직접 판단: 수락은 직접. 5초 안에 수락하지 않으면 닫고 콜 대기로 돌아간다.

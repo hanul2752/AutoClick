@@ -385,3 +385,68 @@ fun Context.slider(min: Int, max: Int, value: Int, format: (Int) -> String, onCh
         valueText.gravity = Gravity.END
     }
 }
+
+/** 스위치 모양: 크게, 켜짐은 주황 꽉 채움·꺼짐은 진한 회색, 안에 '켜짐/꺼짐' 글자. */
+fun android.widget.Switch.warmStyle() {
+    val c = context
+    val knob = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Palette.CARD) }
+    thumbDrawable = SizedDrawable(android.graphics.drawable.InsetDrawable(knob, c.dp(3)), c.dp(32), c.dp(32))
+    trackDrawable = SwitchTrack(c)
+    thumbTintList = null
+    trackTintList = null
+    showText = false
+    switchMinWidth = c.dp(72)
+}
+
+/** 크기를 정해 둔 감싸기 드로어블. */
+private class SizedDrawable(d: Drawable, private val w: Int, private val h: Int) :
+    android.graphics.drawable.DrawableWrapper(d) {
+    override fun getIntrinsicWidth() = w
+    override fun getIntrinsicHeight() = h
+}
+
+/** 스위치 바탕: 상태에 따라 색과 글자를 바꿔 그린다. */
+private class SwitchTrack(private val c: Context) : Drawable() {
+    private var on = false
+    private var a = 255
+    private val bg = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val txt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = Palette.CARD
+        typeface = HEAVY
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, c.resources.displayMetrics)
+        textAlign = android.graphics.Paint.Align.CENTER
+    }
+    private val rect = android.graphics.RectF()
+
+    override fun isStateful() = true
+    override fun onStateChange(state: IntArray): Boolean {
+        val v = state.contains(android.R.attr.state_checked)
+        if (v == on) return false
+        on = v
+        invalidateSelf()
+        return true
+    }
+
+    override fun draw(canvas: android.graphics.Canvas) {
+        val b = bounds
+        rect.set(b)
+        val r = b.height() / 2f
+        bg.color = if (on) Palette.ACCENT else SWITCH_OFF
+        bg.alpha = a
+        canvas.drawRoundRect(rect, r, r, bg)
+        val knob = b.height().toFloat()
+        val cx = if (on) b.left + (b.width() - knob) / 2f + c.dp(2) else b.right - (b.width() - knob) / 2f - c.dp(2)
+        val cy = b.exactCenterY() - (txt.descent() + txt.ascent()) / 2f
+        canvas.drawText(if (on) "켜짐" else "꺼짐", cx, cy, txt)
+    }
+
+    override fun getIntrinsicWidth() = c.dp(72)
+    override fun getIntrinsicHeight() = c.dp(32)
+    override fun setAlpha(alpha: Int) { a = alpha; txt.alpha = alpha; invalidateSelf() }
+    override fun setColorFilter(cf: android.graphics.ColorFilter?) { bg.colorFilter = cf; txt.colorFilter = cf }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+}
+
+/** 꺼진 스위치 바탕색: 흰 카드 위에서도 또렷한 진한 회색. */
+private const val SWITCH_OFF = 0xFFA39B8F.toInt()
