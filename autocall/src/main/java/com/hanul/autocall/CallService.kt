@@ -52,9 +52,11 @@ class CallService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_CLICKED -> onClicked(event)
             // 콜 앱 화면이 바뀌면 (콜 목록 갱신, 상세·팝업이 뜸) 기다리지 않고 바로 다시 본다.
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
-                val e = engine ?: return
                 val pkg = event.packageName?.toString() ?: return
-                if (pkg != packageName && e.watches(pkg)) e.poke()
+                if (pkg == packageName) return
+                val e = engine
+                if (e != null) { if (e.watches(pkg)) e.poke() }
+                else if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) noticeAssigned(pkg)
             }
         }
     }
@@ -251,6 +253,24 @@ class CallService : AccessibilityService() {
         watchUntil = android.os.SystemClock.uptimeMillis() + 10 * 60_000
         main.removeCallbacks(watchTick)
         main.postDelayed(watchTick, 3000)
+    }
+
+    private var lastAssignedCheck = 0L
+
+    /**
+     * 바로콜이 멈춰 있을 때 콜 앱에 배정 완료 화면이 뜨면 (직접 수락했거나 다른 길로 수락) 운행을 지켜본다.
+     * 그래야 운행이 끝났을 때 다시 시작할지 물을 수 있다.
+     */
+    private fun noticeAssigned(pkg: String) {
+        if (watchPkg != null || pkg != prefs.callApp) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastAssignedCheck < 2000) return
+        lastAssignedCheck = now
+        val s = runCatching { Snapshot.read(this, pkg) }.getOrNull() ?: return
+        if (Engine.assigned(s)) {
+            CallLog.add(this, "배정", "배정 완료 화면 봄 → 운행이 끝나면 다시 시작할지 물음", "", "화면", "")
+            watchTrip(pkg)
+        }
     }
 
     private fun stopWatch() {
