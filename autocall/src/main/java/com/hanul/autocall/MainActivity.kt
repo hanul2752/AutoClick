@@ -751,7 +751,7 @@ class MainActivity : Activity() {
             addView(refresh, lp(MATCH, WRAP))
             addView(fieldLabel("새로고침 간격"))
             addView(interval.view, lp(MATCH, WRAP))
-            addView(switchRow("탐지 방지 (간격 ±0.2초)", jitter) { jitter = it }, lp(MATCH, WRAP))
+            addView(switchRow("탐지 방지 (간격 ±0.2초, 위치 ±15%)", jitter) { jitter = it }, lp(MATCH, WRAP))
             addView(fieldLabel("우선 선택 선호도착지"))
             addView(preferred, lp(MATCH, WRAP))
             addView(pickLink("선호도착지 고르기 ›") { pick("우선 선택 선호도착지", preferred) })
