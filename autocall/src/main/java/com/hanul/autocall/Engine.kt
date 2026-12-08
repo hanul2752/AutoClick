@@ -260,13 +260,15 @@ class Engine(
         }
         if (now > navUntil) {
             navUntil = 0L
-            CallLog.add(ctx, "이동", "콜 리스트 화면을 못 찾아 멈춤", "", "화면", app.dump())
+            CallLog.add(ctx, "이동", "콜 리스트 화면을 못 찾아 멈춤 (대상 $target, 보인 앱 ${s.packages.joinToString()})", "", "화면", s.dump())
             onEvent(Verdict.SKIP, "콜 리스트 화면을 못 찾았어요. 콜 리스트를 열고 다시 시작하세요")
             stop()
             return false
         }
-        // 콜 대기 첫 화면의 '콜 리스트' 버튼 (화면에 보이는 글자만).
-        val btn = app.nodes.filter { !it.desc && Text.norm(it.text) == Text.norm(NAV_WORD) }.maxByOrNull { it.bounds.top }
+        // 콜 대기 첫 화면의 '콜 리스트' 버튼: 글자 노드, 없으면 그 글자를 품은 버튼 (N 표시 등이 붙어 있어도).
+        val w = Text.norm(NAV_WORD)
+        val btn = app.nodes.filter { Text.norm(it.text).contains(w) }.maxByOrNull { it.bounds.top }
+            ?: app.nodes.filter { it.clickable && it.all.length <= 20 && Text.norm(it.all).contains(w) }.maxByOrNull { it.bounds.top }
         if (btn != null && now - navTapAt > 1500) {
             navTapAt = now
             CallLog.add(ctx, "이동", "콜 앱 열고 '$NAV_WORD' 누름", "", "화면", "")

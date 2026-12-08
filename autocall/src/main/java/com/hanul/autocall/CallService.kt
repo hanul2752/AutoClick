@@ -133,6 +133,11 @@ class CallService : AccessibilityService() {
         // 목록 화면(새로고침 글자가 보임)이면 그대로 시작.
         val onList = words.isEmpty() || now == null ||
             now.nodes.any { n -> !n.desc && words.any { w -> Text.norm(n.text).contains(Text.norm(w)) } }
+        // 목록 화면이면 그 앱을 콜 앱으로 기억해 둔다 (다음에 다른 화면에서 시작할 때 열 수 있게).
+        if (onList && now != null) {
+            now.nodes.firstOrNull { n -> !n.desc && words.any { w -> Text.norm(n.text).contains(Text.norm(w)) } }?.pkg
+                ?.let { if (prefs.callApp != it) prefs.callApp = it }
+        }
         // 콜 앱이 이미 앞에 있으면(콜 대기 첫 화면 등) 열지 않고 '콜 리스트'만 눌러 들어간다.
         val appInFront = !onList && app != null && now != null && app in now.packages
         var nav = false
@@ -142,13 +147,28 @@ class CallService : AccessibilityService() {
             startTarget = app
         } else if (!onList) {
             val launch = app?.let { packageManager.getLaunchIntentForPackage(it) }
-            if (launch == null) {
-                Toast.makeText(this, "콜 리스트 화면에서 한 번 시작해 주세요 (그다음부터는 자동으로 콜 앱을 열어요)", Toast.LENGTH_LONG).show()
-            } else {
-                launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-                runCatching { startActivity(launch) }.onSuccess {
-                    nav = true
-                    startTarget = app
+            when {
+                app == null -> {
+                    CallLog.add(this, "이동", "콜 앱을 아직 몰라 열지 못함", "", "시작", "")
+                    Toast.makeText(this, "콜 리스트 화면에서 한 번 시작해 주세요 (그다음부터는 자동으로 콜 앱을 열어요)", Toast.LENGTH_LONG).show()
+                }
+                launch == null -> {
+                    CallLog.add(this, "이동", "콜 앱($app)을 여는 방법을 못 찾음", "", "시작", "")
+                    Toast.makeText(this, "콜 앱을 열지 못했어요", Toast.LENGTH_LONG).show()
+                }
+                else -> {
+                    launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { startActivity(launch) }
+                        .onSuccess {
+                            nav = true
+                            startTarget = app
+                            CallLog.add(this, "이동", "콜 앱($app) 여는 중", "", "시작", "")
+                            Toast.makeText(this, "콜 앱을 여는 중…", Toast.LENGTH_SHORT).show()
+                        }
+                        .onFailure {
+                            CallLog.add(this, "이동", "콜 앱을 열지 못함: ${it.message}", "", "시작", "")
+                            Toast.makeText(this, "콜 앱을 열지 못했어요", Toast.LENGTH_LONG).show()
+                        }
                 }
             }
         }
