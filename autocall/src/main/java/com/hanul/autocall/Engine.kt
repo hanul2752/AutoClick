@@ -340,9 +340,9 @@ class Engine(
     /** 손가락 터치처럼: 버튼 안쪽 가운데 부근 한 점을 잠깐 누른다. 흔들기가 켜져 있으면 위치·누르는 시간을 조금씩 바꾼다. */
     private fun tap(n: Node, jitter: Boolean) {
         val b = n.bounds
-        // 글자 가운데 기준, 탐지 방지가 켜져 있으면 글자 크기의 ±15% 안에서 조금씩 벗어난다.
-        val dx = if (jitter) (Random.nextDouble(-0.15, 0.15) * (b.right - b.left)).toFloat() else 0f
-        val dy = if (jitter) (Random.nextDouble(-0.15, 0.15) * (b.bottom - b.top)).toFloat() else 0f
+        // 글자 가운데 기준, 탐지 방지가 켜져 있으면 글자 크기의 ±30% 안에서 조금씩 벗어난다.
+        val dx = if (jitter) (Random.nextDouble(-0.3, 0.3) * (b.right - b.left)).toFloat() else 0f
+        val dy = if (jitter) (Random.nextDouble(-0.3, 0.3) * (b.bottom - b.top)).toFloat() else 0f
         val path = Path().apply { moveTo(b.centerX() + dx, b.centerY() + dy) }
         onTap(b.centerX() + dx, b.centerY() + dy)
         val ms = if (jitter) Random.nextLong(60, 121) else 80L

@@ -849,7 +849,7 @@ class MainActivity : Activity() {
             addView(refresh, lp(MATCH, WRAP))
             addView(fieldLabel("새로고침 간격"))
             addView(interval.view, lp(MATCH, WRAP))
-            addView(switchRow("탐지 방지", jitter, "간격~간격+1초 무작위 (2초면 2~3초), 누르는 위치 ±15%") { jitter = it }, lp(MATCH, WRAP))
+            addView(switchRow("탐지 방지", jitter, "간격~간격+1초 무작위 (2초면 2~3초), 누르는 위치 ±30%") { jitter = it }, lp(MATCH, WRAP))
             addView(fieldLabel("잡는 순서\n맞는 콜이 여럿일 때 위가 먼저"))
             addView(orderBox, lp(MATCH, WRAP))
             addView(label("화살표로 순서를 바꿔요. 팝업은 늘 확인을 눌러 상세 화면에서 판정해요.", 12f, Palette.TEXT2))
