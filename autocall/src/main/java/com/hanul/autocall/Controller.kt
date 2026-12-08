@@ -76,7 +76,7 @@ class Controller(private val service: CallService) {
         if (!shown) return
         prefs.controllerPos(key())?.let { params.x = it.x; params.y = it.y }
         update()
-        root.post { clamp() }
+        afterLayout { clamp() }
     }
 
     fun dismiss() {
@@ -313,17 +313,23 @@ class Controller(private val service: CallService) {
         pill.visibility = if (collapsed) View.GONE else View.VISIBLE
         bubble.visibility = if (collapsed) View.VISIBLE else View.GONE
         update()
-        root.post { clamp() }
+        // 실제 크기를 잰 뒤에 화면 안으로 (재기 전에 맞추면 크기 0으로 보고 화면 밖에 남음).
+        afterLayout { clamp() }
     }
 
     private fun update() {
         if (shown) runCatching { wm.updateViewLayout(root, params) }
     }
 
+    /** 화면 안으로: 위는 상태바, 아래는 내비게이션 바에 가리지 않게 여유를 둔다. */
     private fun clamp() {
         val screen = Screen.size(service)
-        params.x = params.x.coerceIn(0, (screen.x - root.width).coerceAtLeast(0))
-        params.y = params.y.coerceIn(0, (screen.y - root.height).coerceAtLeast(0))
+        val w = root.width.takeIf { it > 0 } ?: sdp(54)
+        val h = root.height.takeIf { it > 0 } ?: sdp(54)
+        val top = ctx.dp(24)
+        val bottom = ctx.dp(56)
+        params.x = params.x.coerceIn(0, (screen.x - w).coerceAtLeast(0))
+        params.y = params.y.coerceIn(top, (screen.y - h - bottom).coerceAtLeast(top))
         update()
     }
 
