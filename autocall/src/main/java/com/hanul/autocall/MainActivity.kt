@@ -891,7 +891,7 @@ class MainActivity : Activity() {
                 "금액이 모자라면 일반 콜처럼 판단해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             fixedBox.addView(switchRow("제휴+경유 콜도 수락", c.fixedAffVia, "끄면 고정 금액 지역이어도 지금처럼 열기만 해요") { v -> c.fixedAffVia = v; save() }, lp(MATCH, WRAP))
             fixedBox.addView(switchRow("경유 콜도 수락", c.fixedVia, "끄면 고정 금액 지역이어도 일반 콜처럼 계산해요") { v -> c.fixedVia = v; save() }, lp(MATCH, WRAP))
-            fixedBox.addView(switchRow("대표지역 외에서도 적용", c.fixedOutside, "끄면 내 위치가 대표지역 외일 때는 고정 금액 지역을 안 보고 거리·운행 시간·콜 선택 지역으로만 판단해요") { v -> c.fixedOutside = v; save() }, lp(MATCH, WRAP))
+            fixedBox.addView(switchRow("미설정지역에서도 적용", c.fixedOutside, "끄면 내 위치가 미설정지역일 때는 고정 금액 지역을 안 보고 거리·운행 시간·콜 선택 지역으로만 판단해요") { v -> c.fixedOutside = v; save() }, lp(MATCH, WRAP))
             c.fixedAreas.forEach { fixedBox.addView(fixedRow(it, Palette.BG) { drawFixed() }) }
         }
         drawFixed()

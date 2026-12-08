@@ -418,7 +418,7 @@ object Judge {
             else -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 최대 ${Text.km(cfg.maxStartKm)}km"
         }
         // 고정 금액 지역 (대표지역 외에서는 안 봄)
-        if (!cfg.fixedOutside && cfg.spot() == null && cfg.fixedAreas.any { it.enabled }) out += "· 고정 금액 지역: 대표지역 외라 안 봄"
+        if (!cfg.fixedOutside && cfg.spot() == null && cfg.fixedAreas.any { it.enabled }) out += "· 고정 금액 지역: 미설정지역이라 안 봄"
         fixed(c, cfg)?.let { (a, ok) ->
             out += if (ok) "✓ 고정 금액 지역 '${a.name}': ${won(c.price!!)} ≥ ${won(a.price)} → 무조건 수락"
             else "✗ 고정 금액 지역 '${a.name}': 금액 ${c.price?.let { won(it) } ?: "?"} < ${won(a.price)} → 일반 판단"
