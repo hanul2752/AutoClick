@@ -6,25 +6,22 @@
 <style>
 /* 바로콜 디자인 C(웜 소프트): 바탕 #F5F2EC, 카드 흰색, 글자 #24211D, 포인트 파랑. 칠한 칸 = 빨강(가는 곳). */
 html,body{margin:0;height:100%;background:#F5F2EC;color:#24211D;font:15px/1.4 system-ui,sans-serif}
-#map{position:absolute;inset:0 0 118px 0}
-#bar{position:absolute;left:0;right:0;bottom:0;height:118px;background:#F5F2EC;padding:8px 10px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px}
+#map{position:absolute;inset:0 0 64px 0}
+#bar{position:absolute;left:0;right:0;bottom:0;height:64px;background:#F5F2EC;padding:8px 10px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px}
 .row{display:flex;gap:8px}
 button{flex:1;font:inherit;font-weight:700;border:0;border-radius:999px;min-height:44px;background:#fff;color:#24211D;box-shadow:0 1px 2px #0002}
 button.on{background:#24211D;color:#fff}
 button.save{background:#2F6FB5;color:#fff}
 button.save.done{opacity:.5}
 #info{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:1000;background:#fff;border-radius:999px;padding:6px 14px;font-weight:700;box-shadow:0 1px 3px #0003;white-space:nowrap}
+#tip{position:absolute;bottom:92px;left:50%;transform:translateX(-50%);z-index:1000;background:#fff;border-radius:12px;padding:6px 12px;font-size:13px;box-shadow:0 1px 3px #0003;white-space:nowrap}
 #hint{position:absolute;top:48px;left:50%;transform:translateX(-50%);z-index:1000;background:#24211Dcc;color:#fff;border-radius:12px;padding:6px 12px;font-size:13px;display:none}
 </style></head><body>
 <div id="map"></div>
 <div id="info">가는 곳 0칸</div>
 <div id="hint">더 크게 확대하면 칸이 보여요</div>
+<div id="tip">칸을 누르면 칠해지고, 한 번 더 누르면 지워져요</div>
 <div id="bar">
-  <div class="row">
-    <button id="mMove" class="on">지도 움직이기</button>
-    <button id="mPaint">칠하기</button>
-    <button id="mErase">지우기</button>
-  </div>
   <div class="row">
     <button id="close">닫기</button>
     <button id="save" class="save done">저장됨</button>
@@ -40,7 +37,7 @@ const boundsOf=id=>{const [r,c]=id.split(':').map(Number);return [[LAT0+r*DLAT,L
 let saved=new Set(), cells=new Set();
 try{ (JSON.parse(window.Android?Android.load():'[]')||[]).forEach(id=>{saved.add(id);cells.add(id)}) }catch(e){}
 
-const map=L.map('map',{zoomControl:true,attributionControl:true}).setView([36.635,127.47],13);
+const map=L.map('map',{zoomControl:false,attributionControl:true,tap:true}).setView([36.635,127.47],13);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
 
 const paint=L.layerGroup().addTo(map), lines=L.layerGroup().addTo(map);
@@ -69,27 +66,8 @@ function show(){
 }
 function set(id,on){ if(on){ if(!cells.has(id)){cells.add(id);draw(id)} } else if(cells.has(id)){cells.delete(id);undraw(id)} }
 
-// 모드: 움직이기(누르면 칸 하나 칠/지움), 칠하기·지우기(손가락으로 쓸면 계속)
-let mode='move';
-function setMode(m){ mode=m;
-  ['mMove','mPaint','mErase'].forEach(k=>document.getElementById(k).classList.toggle('on',k==={move:'mMove',paint:'mPaint',erase:'mErase'}[m]));
-  if(m==='move'){map.dragging.enable()} else {map.dragging.disable()}
-}
-document.getElementById('mMove').onclick=()=>setMode('move');
-document.getElementById('mPaint').onclick=()=>setMode('paint');
-document.getElementById('mErase').onclick=()=>setMode('erase');
-
-map.on('click',e=>{ if(map.getZoom()<12)return; if(mode!=='move')return; const id=cellOf(e.latlng.lat,e.latlng.lng); set(id,!cells.has(id)); show() });
-
-const el=map.getContainer(); let down=false;
-function at(ev){ const t=ev.touches?ev.touches[0]:ev; const r=el.getBoundingClientRect(); return map.containerPointToLatLng([t.clientX-r.left,t.clientY-r.top]) }
-function stroke(ev){ if(!down||mode==='move'||map.getZoom()<12)return; const p=at(ev); set(cellOf(p.lat,p.lng),mode==='paint'); show(); ev.preventDefault() }
-el.addEventListener('touchstart',ev=>{ if(mode!=='move'&&ev.touches.length===1){down=true;stroke(ev)} },{passive:false});
-el.addEventListener('touchmove',stroke,{passive:false});
-el.addEventListener('touchend',()=>down=false);
-el.addEventListener('mousedown',ev=>{ if(mode!=='move'){down=true;stroke(ev)} });
-el.addEventListener('mousemove',stroke);
-el.addEventListener('mouseup',()=>down=false);
+// 칸을 한 번 누르면 칠하고, 한 번 더 누르면 지운다. 지도는 손가락으로 끌고 두 손가락으로 확대·축소.
+map.on('click',e=>{ if(map.getZoom()<12)return; const id=cellOf(e.latlng.lat,e.latlng.lng); set(id,!cells.has(id)); show() });
 
 document.getElementById('save').onclick=()=>{ if(!dirty())return; const a=[...cells]; if(window.Android)Android.save(JSON.stringify(a)); saved=new Set(a); show() };
 function leave(){ if(window.Android)Android.close() }
