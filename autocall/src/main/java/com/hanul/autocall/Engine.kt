@@ -69,6 +69,8 @@ class Engine(
     private var openedJ: Judgement? = null
     /** 콜을 누른 뒤 상세 화면이 처음 보인 때 (시간 기록용, 0이면 아직). */
     private var detailSeenAt = 0L
+    /** 상세를 못 알아본 것을 기록한 때의 [openedAt] (한 번만 기록). */
+    private var missAt = 0L
     /** 마지막으로 화면을 읽은 때 (화면 바뀜 알림이 너무 잦을 때 거르기). */
     private var lastLoopAt = 0L
     /** 이때까지는 화면 바뀜 알림으로 앞당기지 않는다 (닫기 뒤 화면이 자리 잡는 동안). */
@@ -386,6 +388,16 @@ class Engine(
         if (now < waitUntil) {
             later(WAIT_POLL_MS)
             return
+        }
+        // 눌렀는데 상세 화면을 못 알아봤으면: 그때 화면 글자를 기록하고, 그 콜은 한동안 다시 누르지 않는다 (계속 열기 막기).
+        val o = opened
+        if (o != null && detailSeenAt == 0L && now - openedAt < OPENED_MS && missAt != openedAt) {
+            missAt = openedAt
+            rejected[o.key] = now
+            val pkg = o.row?.pkg
+            CallLog.addLater(ctx, "확인", "눌렀지만 상세 화면을 못 알아봄 → 이 콜은 잠깐 다시 안 누름 (아래 화면 글자 확인용)", o.describe(), appWhere(pkg, whole, "상세?")) {
+                whole.dump() to ""
+            }
         }
         val refreshWords = Text.words(cfg.refreshText)
         // 3-1) 콜카드 (목록 위에 따로 뜨는 콜): 카드를 한 번 눌러 상세 화면을 열고, 상세에서 판정한다
