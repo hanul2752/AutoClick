@@ -69,21 +69,67 @@ class CallService : AccessibilityService() {
     }
 
     private var lastDoneAsk = 0L
+    private var lastStartSeen = 0L
 
-    /** 콜 앱에서 '운행 완료'를 누르면: 콜 찾기를 다시 시작할지 묻는다. */
+    /** 운행 중: 콜 앱에서 '운행 시작'을 누른 뒤 '운행 완료'를 누를 때까지. 이동안 새로고침을 멈추고 메뉴에 '운행 중'을 보인다. */
+    var onTrip = false
+        private set
+
+    private fun setTrip(on: Boolean) {
+        onTrip = on
+        controller?.setTrip(on)
+        changed()
+    }
+
+    /**
+     * 콜 앱에서 누른 버튼을 본다.
+     * '운행 시작': 찾는 중이면 멈추고(새로고침 그만) 메뉴에 '운행 중'.
+     * '운행 완료': 바로콜을 다시 시작할지, 대기 모드로 둘지 묻는다.
+     */
     private fun onClicked(e: AccessibilityEvent) {
-        if (running || !ConfigStore.get(this).autoReturn) return
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) return
-        val words = (e.text.orEmpty().map { it.toString() } + listOfNotNull(e.contentDescription?.toString(), runCatching { e.source?.text?.toString() }.getOrNull()))
-        if (words.none { Text.norm(it).contains("운행완료") }) return
+        val words = clickWords(e)
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastDoneAsk < 5000) return
-        lastDoneAsk = now
-        stopWatch()
-        CallLog.add(this, "운행", "'운행 완료' 누름 → 다시 시작할지 물음", "", "화면", "")
-        OverlayAsk.show(this, "운행 완료", "콜 대기를 다시 시작할까요?\n확인을 누르면 콜 리스트로 가서 시작해요.",
-            "확인", "취소", onYes = { startRun() })
+        when (TripButton.of(words)) {
+            TripButton.START -> {
+                if (now - lastStartSeen < 3000) return
+                lastStartSeen = now
+                val was = running
+                if (was) engine?.stop()
+                stopWatch()
+                CallLog.add(this, "운행", "'운행 시작' 누름 → " + (if (was) "새로고침 멈춤, " else "") + "운행 중", "", "화면", "")
+                setTrip(true)
+            }
+            TripButton.DONE -> {
+                if (now - lastDoneAsk < 5000) return
+                lastDoneAsk = now
+                if (running) engine?.stop()
+                stopWatch()
+                setTrip(false)
+                CallLog.add(this, "운행", "'운행 완료' 누름 → 다시 시작할지 물음", "", "화면", "")
+                OverlayAsk.show(this, "운행 완료", "바로콜을 다시 시작할까요, 대기 모드로 둘까요?\n다시 시작을 누르면 콜 리스트로 가서 찾아요.",
+                    "다시 시작", "대기 모드", onYes = { startRun(target = pkg) })
+            }
+            null -> Unit
+        }
+    }
+
+    /** 누른 버튼의 글자: 이벤트 글자, 설명, 버튼과 그 안쪽 글자 (몇 단계까지). */
+    private fun clickWords(e: AccessibilityEvent): List<String> {
+        val out = mutableListOf<String>()
+        e.text.orEmpty().forEach { out += it.toString() }
+        e.contentDescription?.let { out += it.toString() }
+        runCatching {
+            fun walk(n: android.view.accessibility.AccessibilityNodeInfo?, depth: Int) {
+                if (n == null || depth > 2) return
+                n.text?.let { out += it.toString() }
+                n.contentDescription?.let { out += it.toString() }
+                for (i in 0 until minOf(n.childCount, 8)) walk(n.getChild(i), depth + 1)
+            }
+            walk(e.source, 0)
+        }
+        return out
     }
     override fun onInterrupt() = Unit
 
@@ -114,7 +160,7 @@ class CallService : AccessibilityService() {
     }
 
     fun showController() {
-        if (controller == null) controller = Controller(this).also { it.show() }
+        if (controller == null) controller = Controller(this).also { it.show(); it.setTrip(onTrip) }
         changed()
     }
 
@@ -122,7 +168,7 @@ class CallService : AccessibilityService() {
     fun reloadController() {
         val c = controller ?: return
         c.dismiss()
-        controller = Controller(this).also { it.show(); if (running) it.setRunning(true) }
+        controller = Controller(this).also { it.show(); it.setTrip(onTrip); if (running) it.setRunning(true) }
     }
 
     fun closeController() {
@@ -161,6 +207,7 @@ class CallService : AccessibilityService() {
     fun startRun(refreshOnly: Boolean = ConfigStore.get(this).refreshOnly, target: String? = null) {
         if (running) return
         stopWatch()
+        if (onTrip) setTrip(false)
         closePanels()
         // 운행이 끝나 다시 시작할 때: 지켜보던 콜 앱을 기억해 둔다 (첫 화면에서도 열고 들어갈 수 있게).
         if (target != null && prefs.callApp == null) prefs.callApp = target
@@ -299,6 +346,7 @@ class CallService : AccessibilityService() {
                 // 운행이 끝나면 콜 대기 첫 화면(콜 리스트 버튼)이나 콜 목록으로 돌아온다.
                 val done = watchAssigned
                 stopWatch()
+                if (onTrip) setTrip(false)
                 OverlayAsk.show(this,
                     if (done) "운행이 끝난 것 같아요" else "콜 목록으로 돌아왔어요",
                     if (done) "콜 대기 화면으로 돌아왔어요. 바로콜을 다시 시작할까요?\n시작을 누르면 콜 리스트로 들어가서 찾아요." else "배정 완료 화면이 안 보였어요 (수락이 안 됐을 수 있어요). 바로콜을 다시 시작할까요?",

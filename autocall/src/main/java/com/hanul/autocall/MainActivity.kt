@@ -886,7 +886,7 @@ class MainActivity : Activity() {
             addView(section("5. 제휴콜·콜 앱 설정"))
             addView(label("제휴콜·경유콜도 일반 콜과 같게 판단해요. 단, 제휴와 경유가 둘 다 있는 콜은 조건이 맞아도 수락하지 않고 5초 열어 두었다가 닫아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(switchRow("티맵테스트모드", tmapPractice, "티맵 콜은 잡을 콜이어도 콜수락을 누르지 않음") { tmapPractice = it }, lp(MATCH, WRAP))
-            addView(switchRow("자동 복귀", autoReturn, "찾는 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 운행이 끝나면 다시 시작할지 물음") { autoReturn = it }, lp(MATCH, WRAP))
+            addView(switchRow("자동 복귀", autoReturn, "찾는 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 수락 뒤 콜 대기 화면으로 돌아오면 다시 시작할지 물음 ('운행 완료'를 누르면 스위치와 상관없이 물어요)") { autoReturn = it }, lp(MATCH, WRAP))
             addView(switchRow("귀가지원콜 수락", homeCall, "켜면 일반 콜처럼 판단해 '자동 수락'을 누름 (안 맞으면 거절). 끄면 아무것도 안 누르고 기다림") { homeCall = it }, lp(MATCH, WRAP))
             addView(label("티맵 화면 읽기가 맞는지 기록으로 확인할 때까지 켜 두세요.", 12f, Palette.TEXT2))
             addView(switchRow("티맵콜 제외", exTmap, "'티맵콜'이라고 써 있는 콜은 안 잡음") { exTmap = it }, lp(MATCH, WRAP))
