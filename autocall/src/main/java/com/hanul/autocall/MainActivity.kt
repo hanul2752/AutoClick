@@ -344,7 +344,7 @@ class MainActivity : Activity() {
             "열어 두기 (수락은 직접)" to listOf(
                 "군·읍·면(리 포함) 도착 2만원 미만",
                 "제휴와 경유가 둘 다 있는 콜",
-                "열어 두는 시간은 모두 '안 맞는 콜 자동 닫기' 시간",
+                "열어 두는 시간은 모두 '자동 닫기' 시간",
             ),
             "찾기·멈춤" to listOf(
                 "콜카드는 눌러서 상세 화면에서 판단해요. 상세를 직접 열어도 똑같이 판단",
@@ -930,7 +930,7 @@ class MainActivity : Activity() {
             }, lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
             addView(label("예: 5분까지 12,000원, 1분 30초마다 800원이면 운행 8분은 13,600원 이상이어야 잡아요. 운행 시간이 '1시간 20분'처럼 나오면 80분으로 계산해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(fieldLabel("안 맞는 콜 자동 닫기"))
+            addView(fieldLabel("자동 닫기"))
             addView(unitRow(closeSec, "초 보여 준 뒤 닫기"), lp(MATCH, WRAP))
             addView(label("상세 화면을 바로콜이 열었든 직접 열었든, 조건이 맞으면 바로 수락하고 안 맞으면 이 시간 뒤에 닫아요 (1~30초).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(excludeRow("시외 할증", ruralFareOn, "출발·도착이 군·읍·면이면 1분 150원 더함", "적용") { ruralFareOn = it }, lp(MATCH, WRAP))
