@@ -10,10 +10,10 @@ class CellTest {
         Korea.use(Korea.build(File("src/main/assets/korea.tsv").readLines()))
         Regions.use(Regions.build(File("src/main/assets/regions.tsv").readLines()))
         val roads = """
-            청주시흥덕구	덕암로103번길	28	130:217
-            청주시흥덕구	오송생명14로	217	138:147
-            청주시상당구	상당로	100	129:220
-            진천군	중앙로	1	160:180
+            청주시흥덕구	덕암로103번길	20	30	130:217
+            청주시흥덕구	오송생명14로	217	217	138:147
+            청주시상당구	상당로	100	100	129:220
+            진천군	중앙로	1	1	160:180
         """.trimIndent().byteInputStream().use { CellBook.parseRoads(it) }
         val names = "청주시흥덕구\t오송역서한이다음노블리스\t138:147".byteInputStream().use { CellBook.parseNames(it) }
         CellBook.use(CellBook.Table(roads, names))
@@ -48,5 +48,17 @@ class CellTest {
     @Test fun noCellsNoLimit() {
         val c = Config.defaults()
         assertEquals(Verdict.GRAB, Judge.judge(null, Call(0.5, 20, 30_000, "", "청주시 흥덕구 오송생명14로 217", ""), c, true).verdict)
+    }
+
+    /** 실제 자료(위치정보요약DB로 만든 assets). */
+    @Test fun realData() {
+        val t = CellBook.Table(
+            File("src/main/assets/cells.tsv").inputStream().use { CellBook.parseRoads(it) },
+            File("src/main/assets/cellnames.tsv").inputStream().use { CellBook.parseNames(it) })
+        assertEquals("136:144", CellBook.find(t, "충북 청주시 흥덕구 오송읍 오송역서한이다음노블리스아파트")?.cell)
+        assertEquals("136:144", CellBook.find(t, "충북 청주시 흥덕구 오송생명14로 217")?.cell)
+        // 교서로 1 (청주 영동, 북위 36.637 동경 127.486)
+        assertEquals(Grid.id(36.6369, 127.4861), CellBook.find(t, "청주시 상당구 교서로 1")?.cell)
+        assertEquals(true, CellBook.find(t, "충북 청주시 흥덕구 덕암로103번길 28") != null)
     }
 }

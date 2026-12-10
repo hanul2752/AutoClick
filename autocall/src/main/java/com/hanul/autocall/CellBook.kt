@@ -4,17 +4,19 @@ import android.content.Context
 
 /**
  * 주소 → 지도 칸([Grid]) 표. 도로명주소 위치정보요약DB(주소마다 좌표)로 미리 만든 assets 자료 (인터넷 필요 없음).
- * assets/cells.tsv  한 줄: 시군구(비교용, 예: 청주시흥덕구) \t 도로명 \t 건물 본번 \t 칸
+ * assets/cells.tsv  한 줄: 시군구(비교용, 예: 청주시흥덕구) \t 도로명 \t 건물 본번 시작 \t 끝 \t 칸 (같은 칸인 이웃 번호를 묶음)
+ * 만드는 법: tools/build_cells.py (위치정보요약DB entrc_*.txt, UTM-K 좌표 → 위도·경도 → 칸).
  * assets/cellnames.tsv 한 줄: 시군구 \t 건물 이름(띄어쓰기 없음) \t 칸
  */
 object CellBook {
     class Hit(val sigungu: String, val cell: String)
-    class Table(val roads: Map<String, List<Pair<Int, Hit>>>, val names: List<Pair<String, Hit>>) {
+    class Range(val from: Int, val to: Int, val hit: Hit)
+    class Table(val roads: Map<String, List<Range>>, val names: List<Pair<String, Hit>>) {
         val empty get() = roads.isEmpty() && names.isEmpty()
         /** 칸 → 그 칸에 주소가 있는 시군구들. */
         val sigunguOf: Map<String, Set<String>> by lazy {
             val m = HashMap<String, MutableSet<String>>()
-            roads.values.forEach { l -> l.forEach { (_, h) -> m.getOrPut(h.cell) { mutableSetOf() } += h.sigungu } }
+            roads.values.forEach { l -> l.forEach { r -> m.getOrPut(r.hit.cell) { mutableSetOf() } += r.hit.sigungu } }
             names.forEach { (_, h) -> m.getOrPut(h.cell) { mutableSetOf() } += h.sigungu }
             m
         }
@@ -35,13 +37,14 @@ object CellBook {
         }
     }
 
-    fun parseRoads(raw: java.io.InputStream): Map<String, List<Pair<Int, Hit>>> {
-        val m = HashMap<String, MutableList<Pair<Int, Hit>>>()
+    fun parseRoads(raw: java.io.InputStream): Map<String, List<Range>> {
+        val m = HashMap<String, MutableList<Range>>()
         raw.bufferedReader().forEachLine { line ->
             val f = line.split('\t')
-            if (f.size < 4) return@forEachLine
-            val n = f[2].toIntOrNull() ?: return@forEachLine
-            m.getOrPut(f[1]) { mutableListOf() } += n to Hit(f[0], f[3])
+            if (f.size < 5) return@forEachLine
+            val a = f[2].toIntOrNull() ?: return@forEachLine
+            val b = f[3].toIntOrNull() ?: return@forEachLine
+            m.getOrPut(f[1]) { mutableListOf() } += Range(a, b, Hit(f[0], f[4]))
         }
         return m
     }
@@ -64,7 +67,8 @@ object CellBook {
     fun find(t: Table, dest: String): Hit? {
         val d = Text.norm(dest)
         ROAD_NO.find(dest)?.let { m ->
-            val hits = t.roads[m.groupValues[1]].orEmpty().filter { it.first == m.groupValues[2].toInt() }.map { it.second }
+            val n = m.groupValues[2].toInt()
+            val hits = t.roads[m.groupValues[1]].orEmpty().filter { n in it.from..it.to }.map { it.hit }
             val pick = hits.filter { inArea(d, it.sigungu) }.ifEmpty { hits }.distinctBy { it.cell }
             if (pick.size == 1) return pick[0]
         }
