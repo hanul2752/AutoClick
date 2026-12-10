@@ -320,4 +320,21 @@ class ScreensTest {
         val no = Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }
         assertEquals(Verdict.SKIP, Judge.judge(null, c, no, true).verdict)
     }
+
+    /** 사진(12/9 21:24) 콜 그대로: 도착지에 동 없이 도로명만. 예전엔 '콜 선택 지역 밖'으로 안 잡음 → 이제 잡음. */
+    @Test fun photo_roadOnlyDest_grabs() {
+        val d = "충북 청주시 흥덕구 덕암로103번길 28"
+        val c = Call(0.3, 4, 12_800, "", d, "0.3km $d 4분 12,800원")
+        val j = Judge.judge(null, c, Config.defaults(), true)
+        assertEquals(j.reason, Verdict.GRAB, j.verdict)
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 흥덕구" }, true).verdict)
+    }
+
+    /** 읍 뒤에 상세주소 대신 아파트 이름만 있는 도착지. */
+    @Test fun eupThenApartment_grabs() {
+        val d = "충북 청주시 흥덕구 오송읍 오송역서한이다음노블리스아파트"
+        val c = Call(0.3, 20, 30_000, "", d, "0.3km $d 20분 30,000원")
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults(), true).verdict)
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }, true).verdict)
+    }
 }
