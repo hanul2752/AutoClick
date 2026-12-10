@@ -95,6 +95,9 @@ class Config(
     /** 업단가 (비·눈 올 때 카카오가 올려 주는 단가, 선우): 켜면 운행 1분당 [UP_FARE]원을 필요한 금액에 더한다. 운행 시간을 모르면 0. */
     var upOn: Boolean = false
 
+    /** 선호도착지 열기 (선우): 켜면 선호도착지로 가는 콜은 금액이 모자라도 상세를 열어 두고(자동 닫기 시간) 수락은 직접. */
+    var preferOpen: Boolean = false
+
     /** 업단가: 운행 시간 × [UP_FARE]원 (고정 금액 지역은 빼고). */
     fun upFor(minutes: Int?): Int = if (upOn && minutes != null) minutes * UP_FARE else 0
 
@@ -124,7 +127,7 @@ class Config(
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
-        .put("upOn", upOn)
+        .put("upOn", upOn).put("preferOpen", preferOpen)
 
     companion object {
         /** 업단가: 운행 1분당 더하는 금액. */
@@ -201,6 +204,7 @@ class Config(
             c.closeSec = o.optInt("closeSec", 3).coerceIn(1, 30)
             c.ruralFareOn = o.optBoolean("ruralFareOn", false)
             c.upOn = o.optBoolean("upOn", false)
+            c.preferOpen = o.optBoolean("preferOpen", false)
             return c
         }
 

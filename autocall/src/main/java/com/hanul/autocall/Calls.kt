@@ -462,7 +462,12 @@ object Judge {
         val need = maxOf(base + extra, dis?.price ?: 0)
         val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") +
             (far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: "")
-        if (c.price < base + extra) return Judgement(Verdict.SKIP, "운행 ${c.minutes}분$plus → %,d원 미만".format(base + extra))
+        if (c.price < base + extra) {
+            val why = "운행 ${c.minutes}분$plus → %,d원 미만".format(base + extra)
+            // 선호도착지 열기(스위치): 출발지 거리는 맞고 금액만 모자라면 상세를 열어 두고 수락은 직접 (선우).
+            if (cfg.preferOpen && Ranking.preferred(c, cfg)) return Judgement(Verdict.OPEN, "$why · 선호도착지 → ${cfg.closeSec}초 열어 두고 수락은 직접")
+            return Judgement(Verdict.SKIP, why)
+        }
         // 비선호지역: 계산 금액은 넘지만 설정 금액(예: 2만원) 미만이면 수락하지 않고 상세를 열어 둔다 (선우).
         if (dis != null && c.price < dis.price) {
             val why = "운행 ${c.minutes}분$plus %,d원 이상 · 비선호 '${dis.name}' %,d원 미만".format(base + extra, dis.price)

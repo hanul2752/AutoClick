@@ -316,7 +316,7 @@ class MainActivity : Activity() {
             "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}~${Text.km((c.refreshMs + 1000) / 1000.0)}초 무작위"),
             "잡는 순서" to Ranking.label(c),
-            "우선 선택 선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
+            "우선 선택 선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" } + if (c.preferOpen) " · 금액 모자라도 열기" else "",
             "선호도착지 범위" to "%,d원 싸도 · ${Text.km(c.prefKmMargin)}km 멀어도".format(c.prefPriceMargin),
             "팝업" to "확인 눌러 상세에서 판정",
             "운행하지 않는 지역" to "${c.noGo.size}곳",
@@ -717,6 +717,7 @@ class MainActivity : Activity() {
         val prefPrice = numberField(c.prefPriceMargin.toLong(), "0")
         var upOn = c.upOn
         var ruralFareOn = c.ruralFareOn
+        var preferOpen = c.preferOpen
         val prefKm = decimalField(c.prefKmMargin)
         val basePrice = numberField(c.basePrice.toLong(), "0")
         val (baseMinRow, baseMin) = minSecRow(c.baseMinutes, "까지")
@@ -821,6 +822,7 @@ class MainActivity : Activity() {
                 addView(fieldLabel("우선 선택 선호도착지"))
                 addView(preferred, lp(MATCH, WRAP))
                 addView(pickLink("선호도착지 고르기 ›") { pick("우선 선택 선호도착지", preferred) })
+                addView(switchRow("선호도착지는 금액이 모자라도 열기", preferOpen, "켜면 선호도착지로 가는 콜은 출발지 거리가 맞으면 금액이 모자라도 상세창을 열어 두고 자동 닫기 시간 뒤 닫아요. 수락은 직접") { preferOpen = it }, lp(MATCH, WRAP))
                 addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1).apply { topMargin = dp(10) })
                 addView(fieldLabel("선호도착지 범위\n순서대로 고른 1등 콜보다 이만큼은 손해여도 선호도착지를 먼저"))
                 addView(unitRow(prefPrice, "원 싸도"), lp(MATCH, WRAP))
@@ -858,6 +860,7 @@ class MainActivity : Activity() {
                 c.prefPriceMargin = prefPrice.longValue(0, 0, 1_000_000).toInt()
                 c.upOn = upOn
                 c.ruralFareOn = ruralFareOn
+                c.preferOpen = preferOpen
                 c.prefKmMargin = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
                 c.refreshApps = refreshApps
                 c.excludeTmap = exTmap

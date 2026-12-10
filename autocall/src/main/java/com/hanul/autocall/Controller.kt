@@ -42,7 +42,8 @@ class Controller(private val service: CallService) {
     private val root = DragFrame(ctx)
     private val pill = ctx.vbox(2)
     private val bubble = FrameLayout(ctx)
-    private lateinit var play: ImageView
+    private lateinit var play: FrameLayout
+    private lateinit var playIcon: StateIcon
     private lateinit var playSpin: Spinner
     private lateinit var bubbleSpin: Spinner
     private var shown = false
@@ -84,7 +85,7 @@ class Controller(private val service: CallService) {
     fun setRunning(value: Boolean) {
         running = value
         if (!shown) return
-        play.setImageResource(if (value) R.drawable.ic_stop else R.drawable.ic_play)
+        playIcon.shape = if (value) StateIcon.Shape.STOP else StateIcon.Shape.PLAY
         play.contentDescription = if (value) "정지" else "시작"
         playSpin.spin(value)
         bubbleSpin.spin(value)
@@ -148,14 +149,17 @@ class Controller(private val service: CallService) {
         pill.setPadding(sdp(6), sdp(8), sdp(6), sdp(8))
         pill.elevation = sdp(10).toFloat()
         pill.gravity = Gravity.CENTER_HORIZONTAL
-        play = ImageView(ctx).apply {
-            setImageResource(R.drawable.ic_play)
-            imageTintList = android.content.res.ColorStateList.valueOf(Palette.CARD)
+        // ▶/■ 모양은 접힌 동그라미와 같은 크기 (선우): 안쪽 반지름이 둘 다 (54/2 - 7)dp = 20dp.
+        playIcon = StateIcon(ctx, (sdp(52) - sdp(54)) / 2f + sdp(3).toFloat() + sdp(4).toFloat()).apply {
+            shape = StateIcon.Shape.PLAY
+            color = Palette.CARD
+        }
+        play = FrameLayout(ctx).apply {
             background = pressable(oval(Palette.ACCENT), onDark = true)
-            val pad = sdp(14)
-            setPadding(pad, pad, pad, pad)
+            isClickable = true
             contentDescription = "시작"
             setOnClickListener { service.toggleRun() }
+            addView(playIcon, FrameLayout.LayoutParams(MATCH, MATCH))
         }
         // 작동 중이면 버튼 둘레에 도는 테두리.
         val playBox = FrameLayout(ctx)
