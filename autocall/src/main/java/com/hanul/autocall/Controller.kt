@@ -160,7 +160,7 @@ class Controller(private val service: CallService) {
         // 작동 중이면 버튼 둘레에 도는 테두리.
         val playBox = FrameLayout(ctx)
         playBox.addView(play, FrameLayout.LayoutParams(sdp(52), sdp(52), Gravity.CENTER))
-        playSpin = Spinner(ctx, sdp(3).toFloat(), Palette.ACCENT)
+        playSpin = Spinner(ctx, sdp(3).toFloat(), Palette.ON_DARK)
         playBox.addView(playSpin, FrameLayout.LayoutParams(sdp(62), sdp(62), Gravity.CENTER))
         pill.addView(playBox, lp(sdp(62), sdp(62)))
         count = ctx.label("", 11f * sc, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
