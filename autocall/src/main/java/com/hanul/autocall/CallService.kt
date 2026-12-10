@@ -219,9 +219,18 @@ class CallService : AccessibilityService() {
         val words = Text.words(ConfigStore.get(this).refreshText)
         val app = prefs.callApp
         val now = runCatching { Snapshot.read(this) }.getOrNull()
+        fun showsRefresh(snap: Snapshot) = snap.nodes.any { n -> !n.desc && words.any { w -> Text.norm(n.text).contains(Text.norm(w)) } }
+        // 카카오를 새로고침하는 설정(카카오만·둘 다)인데 카카오가 콜 대기 첫 화면이면, 옆의 티맵 목록과 상관없이 카카오로 들어간다.
+        // (예전엔 화면 어디든 새로고침이 보이면 목록으로 보고 티맵을 대상으로 잡아, 카카오는 '콜 리스트'를 안 눌렀음)
+        val mode = ConfigStore.get(this).refreshApps
+        val kakao = if (mode != "tmap" && now != null && words.isNotEmpty())
+            now.packages.firstOrNull { pkg ->
+                "kakao" in pkg.lowercase() || (CallApps.kind(pkg, now) == CallApps.Kind.KAKAO &&
+                    now.only(pkg).nodes.any { Text.norm(it.text).contains(Text.norm("콜 리스트")) })
+            } else null
+        val kakaoWaiting = kakao != null && !showsRefresh(now!!.only(kakao))
         // 목록 화면(새로고침 글자가 보임)이면 그대로 시작.
-        val onList = words.isEmpty() || now == null ||
-            now.nodes.any { n -> !n.desc && words.any { w -> Text.norm(n.text).contains(Text.norm(w)) } }
+        val onList = !kakaoWaiting && (words.isEmpty() || now == null || showsRefresh(now))
         // 목록 화면이면 그 앱을 콜 앱으로 기억해 둔다 (다음에 다른 화면에서 시작할 때 열 수 있게).
         if (onList && now != null) {
             CallApps.mainPackage(now, words)?.let { if (prefs.callApp != it) prefs.callApp = it }
@@ -230,7 +239,12 @@ class CallService : AccessibilityService() {
         val appInFront = !onList && app != null && now != null && app in now.packages
         var nav = false
         var startTarget = target
-        if (appInFront) {
+        if (kakaoWaiting) {
+            nav = true
+            startTarget = kakao
+            if (prefs.callApp != kakao) prefs.callApp = kakao
+            CallLog.add(this, "이동", "카카오가 콜 대기 화면 → '콜 리스트' 눌러 들어감", "", "시작", "")
+        } else if (appInFront) {
             nav = true
             startTarget = app
         } else if (!onList) {

@@ -532,7 +532,8 @@ class Engine(
     private fun navigateStep(s: Snapshot, words: List<String>, now: Long): Boolean {
         val app = s.only(target)
         // 목록·상세·팝업 화면이면 들어간 것.
-        if (words.isEmpty() || findRefresh(app, words) != null || s.button("수락") != null || s.button("확인") != null) {
+        // 대상 앱(카카오) 화면만 본다: 옆에 띄운 티맵 목록의 새로고침·버튼을 보고 들어갔다고 착각하지 않게.
+        if (words.isEmpty() || findRefresh(app, words) != null || app.button("수락") != null || app.button("확인") != null) {
             navUntil = 0L
             return true
         }
