@@ -51,7 +51,7 @@ class Config(
     /** 출발지까지 최대 거리(km). 넘으면 무조건 안 잡음 (0 이하는 기본값 3km). */
     var maxStartKm: Double = 3.0,
     /** 콜 제외 단어: 이 글자가 있는 콜은 무조건 안 잡음 (쉼표로 여러 개). */
-    var never: String = "",
+    var never: String = DEFAULT_NEVER,
     /** 맞는 콜이 없을 때 누를 버튼 글자와 간격. */
     var refreshText: String = "새로고침",
     /** 새로고침 간격은 3초로 고정 (설정에서 바꾸지 않음). */
@@ -135,7 +135,7 @@ class Config(
     val dislikes: MutableList<FixedArea> = mutableListOf()
 
     fun toJson(): JSONObject = JSONObject()
-        .put("v", 9)
+        .put("v", 10)
         .put("maxStartKm", maxStartKm).put("never", never)
         .put("refreshText", refreshText).put("jitter", jitter)
         .put("practice", practice).put("preferred", preferred).put("order", order)
@@ -155,13 +155,19 @@ class Config(
         const val UP_MAX = 10
         /** 새로고침 간격 (고정). */
         const val REFRESH_MS = 3000L
+        /** 콜 제외 단어 기본값. 예전 설정에도 한 번 넣어 준다 (지우면 다시 안 넣음). */
+        const val DEFAULT_NEVER = "탁송"
+
+        fun addWord(list: String, w: String): String =
+            if (Text.words(list).any { Text.norm(it) == Text.norm(w) }) list
+            else listOf(list.trim().trimEnd(','), w).filter { it.isNotBlank() }.joinToString(", ")
 
         private fun JSONObject.dbl(key: String, def: Double) = optDouble(key, def).takeIf { !it.isNaN() } ?: def
 
         fun fromJson(o: JSONObject): Config {
             val c = Config(
                 o.dbl("maxStartKm", 3.0).takeIf { it > 0 } ?: 3.0,
-                o.optString("never", ""),
+                o.optString("never", "").let { if (o.optInt("v", 0) < 10) addWord(it, DEFAULT_NEVER) else it },
                 o.optString("refreshText", "새로고침").ifBlank { "새로고침" },
                 REFRESH_MS,
                 o.optBoolean("jitter", true),
