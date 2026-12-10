@@ -649,13 +649,6 @@ object Ranking {
 
     fun label(cfg: Config) = order(cfg).joinToString(" → ") { KEYS.getValue(it) }
 
-    /** 선호도착지 콜 [p]가 1등 [top]과 비교해 범위 안인지 (금액·거리를 모르면 아님). */
-    fun withinMargin(p: Call, top: Call, cfg: Config): Boolean {
-        val priceOk = p.price != null && top.price != null && p.price >= top.price - cfg.prefPriceMargin
-        val kmOk = p.startKm != null && top.startKm != null && p.startKm <= top.startKm + cfg.prefKmMargin + 1e-9
-        return priceOk && kmOk
-    }
-
     fun best(cands: List<Pair<Call, Judgement>>, cfg: Config): Pair<Call, Judgement>? {
         var cmp: Comparator<Pair<Call, Judgement>> = Comparator { _, _ -> 0 }
         for (k in order(cfg)) {
@@ -665,9 +658,8 @@ object Ranking {
             }
         }
         val sorted = cands.sortedWith(cmp)
-        val top = sorted.firstOrNull() ?: return null
-        if (preferred(top.first, cfg)) return top
-        return sorted.firstOrNull { preferred(it.first, cfg) && withinMargin(it.first, top.first, cfg) } ?: top
+        // 선호도착지 콜이 있으면 금액·거리와 상관없이 먼저 (범위 설정 삭제, 선우 12-11).
+        return sorted.firstOrNull { preferred(it.first, cfg) } ?: sorted.firstOrNull()
     }
 
     fun note(c: Call, cfg: Config) = if (preferred(c, cfg)) " (선호도착지)" else ""

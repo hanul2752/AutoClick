@@ -350,7 +350,6 @@ class MainActivity : Activity() {
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}~${Text.km((c.refreshMs + 1000) / 1000.0)}초 무작위"),
             "콜 우선순위" to Ranking.label(c),
             "선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" } + if (c.preferOpen) " · 금액 모자라도 열기" else "",
-            "선호도착지 범위" to "%,d원 싸도 · ${Text.km(c.prefKmMargin)}km 멀어도".format(c.prefPriceMargin),
             "팝업" to "확인 눌러 상세에서 판정",
             "운행하지 않는 지역" to "${c.noGo.size}곳",
             "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
@@ -801,11 +800,9 @@ class MainActivity : Activity() {
         val km = decimalField(c.maxStartKm)
         val never = textField(c.never, "예: 예약, 대리운전 아님")
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
-        val prefPrice = numberField(c.prefPriceMargin.toLong(), "0")
         var upOn = c.upOn
         var ruralFareOn = c.ruralFareOn
         var preferOpen = c.preferOpen
-        val prefKm = decimalField(c.prefKmMargin)
         val basePrice = numberField(c.basePrice.toLong(), "0")
         val (baseMinRow, baseMin) = minSecRow(c.baseMinutes, "까지")
         // 그 뒤 시간은 분·초 두 칸 (예: 1분 30초)
@@ -914,10 +911,6 @@ class MainActivity : Activity() {
                 addView(preferred, lp(MATCH, WRAP))
                 addView(pickLink("선호도착지 고르기 ›") { pick("선호도착지", preferred) })
                 addView(switchRow("선호도착지는 금액이 모자라도 열기", preferOpen, "켜면 선호도착지로 가는 콜은 출발지 거리가 맞으면 금액이 모자라도 상세창을 열어 두고 자동 닫기 시간 뒤 닫아요. 수락은 직접") { preferOpen = it }, lp(MATCH, WRAP))
-                addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1).apply { topMargin = dp(10) })
-                addView(fieldLabel("선호도착지 범위\n순서대로 고른 1등 콜보다 이만큼은 손해여도 선호도착지를 먼저"))
-                addView(unitRow(prefPrice, "원 싸도"), lp(MATCH, WRAP))
-                addView(unitRow(prefKm, "km 멀어도"), lp(MATCH, WRAP))
             }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
             addView(section("4. 업단가 설정"))
             addView(excludeRow("업단가", upOn, "비·눈 올 때. 1분 ${Config.UP_FARE}원 더함 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
@@ -948,11 +941,9 @@ class MainActivity : Activity() {
                 c.never = never.text.toString().trim()
                 c.preferred = preferred.text.toString().trim()
                 c.order = order.joinToString(",")
-                c.prefPriceMargin = prefPrice.longValue(0, 0, 1_000_000).toInt()
                 c.upOn = upOn
                 c.ruralFareOn = ruralFareOn
                 c.preferOpen = preferOpen
-                c.prefKmMargin = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
                 c.refreshApps = refreshApps
                 c.excludeTmap = exTmap
                 c.excludeOpen = exOpen

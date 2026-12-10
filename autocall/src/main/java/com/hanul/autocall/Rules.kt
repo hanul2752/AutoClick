@@ -47,10 +47,6 @@ class Config(
     var preferred: String = "",
     /** 잡는 순서: price(금액)·near(가까운 순)을 쉼표로. */
     var order: String = "price,near",
-    /** 선호도착지 범위: 1등 콜보다 이만큼 싸도(원) 선호도착지를 먼저 잡는다. */
-    var prefPriceMargin: Int = 1000,
-    /** 선호도착지 범위: 1등 콜보다 출발지가 이만큼 멀어도(km) 선호도착지를 먼저 잡는다. */
-    var prefKmMargin: Double = 1.0,
     /** 테스트 모드: 잡을 콜이어도 '수락'은 누르지 않고 멈춘다 (기록만). */
     var practice: Boolean = true,
     /** 최소 수락 요금: 운행 [baseMinutes]분까지는 이 금액 이상이면 수락. */
@@ -131,7 +127,6 @@ class Config(
         .put("maxStartKm", maxStartKm).put("never", never)
         .put("refreshText", refreshText)
         .put("practice", practice).put("preferred", preferred).put("order", order)
-        .put("prefPriceMargin", prefPriceMargin).put("prefKmMargin", prefKmMargin)
         .put("basePrice", basePrice).put("baseMinutes", baseMinutes).put("stepMinutes", stepMinutes).put("stepPrice", stepPrice)
         .put("refreshOnly", refreshOnly)
         .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
@@ -184,8 +179,6 @@ class Config(
                 REFRESH_MS,
                 preferred = o.optString("preferred", ""),
                 order = o.optString("order", "price,near"),
-                prefPriceMargin = o.optInt("prefPriceMargin", 1000).coerceAtLeast(0),
-                prefKmMargin = o.dbl("prefKmMargin", 1.0).coerceAtLeast(0.0),
                 practice = o.optBoolean("practice", true),
                 basePrice = o.optInt("basePrice", 12_000).coerceAtLeast(0),
                 baseMinutes = Math.round(o.dbl("baseMinutes", 5.0).coerceAtLeast(0.0)).toDouble(),
