@@ -50,4 +50,12 @@ class RuralTest {
         // 끄면 예전처럼
         assertEquals(Verdict.OPEN, j("청주시 청원구 오창읍 양청리 1", 14400).verdict)
     }
+    @Test fun fareFromStart() {
+        // 출발지가 읍이고 도착지가 동이어도 할증 (양방향)
+        val c = Config.defaults().apply { tmapPractice = false; ruralFareOn = true }
+        fun v(start: String, price: Int) = Judge.judge(null, Call(1.0, 10, price, start, "청주시 상당구 용암동 1", "청주시 상당구 용암동 1"), c, true).verdict
+        assertEquals(Verdict.SKIP, v("증평군 증평읍 초중리", 15800))
+        assertEquals(Verdict.GRAB, v("증평군 증평읍 초중리", 15900))
+        assertEquals(Verdict.GRAB, v("청주시 상당구 금천동", 14400))
+    }
 }
