@@ -95,6 +95,8 @@ class Config(
     var tmapPractice: Boolean = true
     /** 자동 복귀: 실행 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 운행이 끝나면 다시 시작할지 묻는다. */
     var autoReturn: Boolean = true
+    /** 안 맞는 콜 자동 닫기: 상세를 이만큼(초) 보여 준 뒤 닫는다 (1~30초). */
+    var closeSec: Int = 3
     /** 귀가지원콜 수락: 켜면 일반 콜처럼 판단해 '자동 수락'을 누르고, 끄면 아무것도 누르지 않고 기다린다. */
     var homeCall: Boolean = false
 
@@ -145,7 +147,7 @@ class Config(
         .put("cells", JSONArray().apply { cells.forEach { put(it) } })
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
-        .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall)
+        .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec)
         .put("upOn", upOn).put("upTiers", JSONArray().apply { upTiers.forEach { put(it.toJson()) } })
 
     companion object {
@@ -214,6 +216,7 @@ class Config(
             c.tmapPractice = o.optBoolean("tmapPractice", true)
             c.autoReturn = o.optBoolean("autoReturn", true)
             c.homeCall = o.optBoolean("homeCall", false)
+            c.closeSec = o.optInt("closeSec", 3).coerceIn(1, 30)
             val tiers = o.optJSONArray("upTiers")
             if (tiers != null && tiers.length() >= 3) {
                 c.upOn = o.optBoolean("upOn", false)

@@ -148,7 +148,7 @@ class Engine(
 
     /**
      * 상단에 뜬 콜 알림: 콜 앱이 올린 알림이고 콜처럼 보이면(금액·거리·'콜') 눌러서 상세 화면을 연다.
-     * 그다음은 상세 화면 판정 그대로: 조건이 맞으면 수락, 안 맞으면 3초 보여 준 뒤 닫는다.
+     * 그다음은 상세 화면 판정 그대로: 조건이 맞으면 수락, 안 맞으면 자동 닫기 시간(기본 3초) 보여 준 뒤 닫는다.
      * 상단 알림 창(시스템 화면)에서 그 알림을 찾으면 손가락처럼 누르고, 못 찾으면 알림의 열기 동작을 보낸다.
      */
     fun onNotification(pkg: String, n: android.app.Notification?, texts: List<String>) {
@@ -337,10 +337,10 @@ class Engine(
                     onWatch(target, false)
                     stop()
                 }
-                // 열기만(제휴·경유)·직접 판단: 수락은 직접. 5초 안에 수락하지 않으면 닫고 콜 대기로 돌아간다.
-                Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now, accept.pkg)
-                // 안 맞는 콜: 바로 닫지 않고 [SKIP_HOLD_MS] 보여 준 뒤 닫는다.
-                Verdict.SKIP -> hold(j, call, s, close, now, accept.pkg, SKIP_HOLD_MS)
+                // 열기만(제휴·경유)·직접 판단: 수락은 직접. 자동 닫기 시간(최소 5초) 안에 수락하지 않으면 닫고 콜 대기로 돌아간다.
+                Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now, accept.pkg, maxOf(HOLD_MS, cfg.closeSec * 1000L))
+                // 안 맞는 콜: 바로 닫지 않고 자동 닫기 시간(설정, 기본 3초) 보여 준 뒤 닫는다.
+                Verdict.SKIP -> hold(j, call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
             }
             return
         }
@@ -387,7 +387,7 @@ class Engine(
         }
         val refreshWords = Text.words(cfg.refreshText)
         // 3-1) 콜카드 (목록 위에 따로 뜨는 콜): 카드를 한 번 눌러 상세 화면을 열고, 상세에서 판정한다
-        // (맞으면 수락, 안 맞으면 3초 보여 준 뒤 닫기). 상세를 닫은 뒤에도 카드가 남아 있으면 X로 지운다.
+        // (맞으면 수락, 안 맞으면 자동 닫기 시간 뒤 닫기). 상세를 닫은 뒤에도 카드가 남아 있으면 X로 지운다.
         val cardPkgs = listOfNotNull(target) + (if (judgeTmap) tmapPkgs else emptySet())
         var cardBox: Box? = null
         for (pkg in cardPkgs.ifEmpty { listOf<String?>(null) }) {
@@ -701,8 +701,6 @@ class Engine(
         private const val NAV_WORD = "콜 리스트"
         /** 직접 수락할 콜을 열어 두는 시간. */
         private const val HOLD_MS = 5000L
-        /** 안 잡을 콜 상세를 닫기 전에 보여 주는 시간. */
-        private const val SKIP_HOLD_MS = 3000L
         private const val REJECT_MS = 90_000L
         private const val OPENED_MS = 20_000L
         private const val POPUP_AGAIN_MS = 10_000L
