@@ -285,6 +285,8 @@ class CallService : AccessibilityService() {
      * 수락을 누르자마자 내비로 넘어가면 배정 화면을 못 볼 수 있어, 시간 제한은 길게 둔다 (운행이 길어도 끝나면 묻게).
      */
     private fun watchTrip(pkg: String?, assigned: Boolean) {
+        // 콜을 잡은 순간부터 운행 완료까지 ⏸ (선우 규칙: 정지 ■는 사용자가 정지를 눌렀을 때만).
+        if (!onTrip) setTrip(true)
         if (pkg == null || !ConfigStore.get(this).autoReturn) return
         watchPkg = pkg
         watchAssigned = assigned
@@ -300,13 +302,14 @@ class CallService : AccessibilityService() {
      * 그래야 운행이 끝났을 때 다시 시작할지 물을 수 있다.
      */
     private fun noticeAssigned(pkg: String) {
-        if (watchPkg != null || pkg != prefs.callApp || !ConfigStore.get(this).autoReturn) return
+        if (watchPkg != null || pkg != prefs.callApp) return
+        if (onTrip && !ConfigStore.get(this).autoReturn) return
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastAssignedCheck < 2000) return
         lastAssignedCheck = now
         val s = runCatching { Snapshot.read(this, pkg) }.getOrNull() ?: return
         if (Engine.assigned(s)) {
-            CallLog.add(this, "배정", "배정 완료 화면 봄 → 운행이 끝나면 다시 시작할지 물음", "", "화면", "")
+            CallLog.add(this, "배정", "배정 완료 화면 봄 → 운행 중(⏸)", "", "화면", "")
             watchTrip(pkg, assigned = true)
         }
     }
