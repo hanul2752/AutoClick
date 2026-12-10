@@ -300,6 +300,25 @@ class MainActivity : Activity() {
         setOnCheckedChangeListener { _, v -> onChange(v) }
     }
 
+    /** 왼쪽에 이름·설명, 오른쪽에 '제외' 체크박스. */
+    private fun excludeRow(text: String, checked: Boolean, sub: String, onChange: (Boolean) -> Unit) = hbox(8).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(48)
+        addView(vbox(0).apply {
+            addView(label(text, 15f, Palette.TEXT, BOLD))
+            addView(label(sub, 13f, Palette.TEXT2))
+        }, lp(0, WRAP, 1f))
+        addView(CheckBox(context).apply {
+            this.text = "제외"
+            isChecked = checked
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(Palette.TEXT)
+            buttonTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
+            minHeight = dp(44)
+            setOnCheckedChangeListener { _, v -> onChange(v) }
+        })
+    }
+
     /** 기본설정 요약: 누르면 편집 창. */
     private fun commonCard() = card().apply {
         val c = cfg
@@ -845,10 +864,10 @@ class MainActivity : Activity() {
             addView(label("제휴콜·경유콜도 일반 콜과 같게 판단해요. 단, 제휴와 경유가 둘 다 있는 콜은 조건이 맞아도 수락하지 않고 자동 닫기 시간만큼 열어 두었다가 닫아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(switchRow("자동 복귀", autoReturn, "찾는 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 수락 뒤 콜 대기 화면으로 돌아오면 다시 시작할지 물음 ('운행 완료'를 누르면 스위치와 상관없이 물어요)") { autoReturn = it }, lp(MATCH, WRAP))
             addView(switchRow("귀가지원콜 수락", homeCall, "켜면 일반 콜처럼 판단해 '자동 수락'을 누름 (안 맞으면 거절). 끄면 아무것도 안 누르고 기다림") { homeCall = it }, lp(MATCH, WRAP))
-            addView(switchRow("티맵콜 제외", exTmap, "'티맵콜'이라고 써 있는 콜은 안 잡음") { exTmap = it }, lp(MATCH, WRAP))
-            addView(switchRow("오픈콜 제외", exOpen, "'오픈콜'이라고 써 있는 콜은 안 잡음") { exOpen = it }, lp(MATCH, WRAP))
-            addView(switchRow("제휴콜 제외", exAff, "'제휴'라고 써 있는 콜은 안 잡음 (카카오)") { exAff = it }, lp(MATCH, WRAP))
-            addView(label("끄면 일반 콜과 같게 계산해서 판단해요. 켜면 귀환모드여도 제외해요.", 12f, Palette.TEXT2))
+            addView(excludeRow("티맵콜", exTmap, "'티맵콜'이라고 써 있는 콜") { exTmap = it }, lp(MATCH, WRAP))
+            addView(excludeRow("오픈콜", exOpen, "'오픈콜'이라고 써 있는 콜") { exOpen = it }, lp(MATCH, WRAP))
+            addView(excludeRow("제휴콜", exAff, "'제휴'라고 써 있는 콜 (카카오)") { exAff = it }, lp(MATCH, WRAP))
+            addView(label("제외를 체크하면 그 콜은 안 잡아요 (귀환모드여도).", 12f, Palette.TEXT2))
             addView(section("6. 새로고침"))
             addView(fieldLabel("새로고침을 누를 앱"))
             addView(appGroup, lp(MATCH, WRAP))
