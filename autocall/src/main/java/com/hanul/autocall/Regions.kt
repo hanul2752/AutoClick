@@ -247,8 +247,10 @@ class RegionPicker(
     private val scope: Region? = null,
     /** 시·군·구·읍까지만 보이기 (면·동·리 없음). 윗단계는 직접 눌렀을 때만 고른다. */
     private val eupOnly: Boolean = false,
+    /** 다른 지역 나무 (전국: [Korea]). 주면 그것으로 고른다. */
+    private val tree: List<Region>? = null,
 ) {
-    private val roots = Regions.roots(context).let { if (eupOnly) Regions.eupTree(it) else it }
+    private val roots = tree ?: Regions.roots(context).let { if (eupOnly) Regions.eupTree(it) else it }
     private val byToken = run {
         val out = mutableListOf<Region>()
         fun walk(r: Region) { out += r; r.children.forEach { walk(it) } }
@@ -386,13 +388,13 @@ class RegionPicker(
         val c = context
         val here = at
         back.visibility = if (here == null || here == scope) View.INVISIBLE else View.VISIBLE
-        crumb.text = here?.fullName ?: "충북·세종·충남"
+        crumb.text = here?.fullName ?: if (tree != null) "전국" else "충북·세종·충남"
         // 칩
         chips.removeAllViews()
         val keep = picked()
         chipScroll.visibility = if (keep.isEmpty() && others.isEmpty()) View.GONE else View.VISIBLE
         (others.map { it to null as Region? } + keep.map { it.token to it }).forEach { (text, r) ->
-            chips.addView(c.label("$text  ✕", 13f, Palette.ACCENT, BOLD).apply {
+            chips.addView(c.label("${if (tree != null) Korea.short(text) else text}  ✕", 13f, Palette.ACCENT, BOLD).apply {
                 background = roundRect(Palette.ACCENT_SOFT, c.dp(16).toFloat())
                 setPadding(c.dp(12), c.dp(7), c.dp(12), c.dp(7))
                 isClickable = true

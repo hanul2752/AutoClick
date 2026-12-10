@@ -43,19 +43,3 @@ object OverlayAsk {
         runCatching { wm.addView(box, params) }.onSuccess { current = box }
     }
 }
-
-/** 기준 주소가 있는 대표지역들과 지금 위치. */
-object Near {
-    /** [s]의 기준 주소에서 지금 위치까지 거리(m). 기준 주소가 없으면 null. */
-    fun meters(s: Spot, lat: Double, lon: Double): Double? {
-        val a = s.lat ?: return null
-        val b = s.lon ?: return null
-        return Gps.meters(lat, lon, a, b)
-    }
-
-    /** 기준 주소에서 1km 안인 대표지역 중 가장 가까운 곳. */
-    fun closest(c: Config, lat: Double, lon: Double): Pair<Spot, Double>? =
-        c.spots.mapNotNull { s -> meters(s, lat, lon)?.let { s to it } }.filter { it.second < 1000 }.minByOrNull { it.second }
-
-    fun km(m: Double) = "%.1fkm".format(m / 1000)
-}
