@@ -31,7 +31,7 @@ class LogProvider : ContentProvider() {
         return ParcelFileDescriptor.open(file(name), ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
-    override fun getType(uri: Uri) = "text/plain"
+    override fun getType(uri: Uri) = if (uri.lastPathSegment == SETTINGS_FILE) "application/octet-stream" else "text/plain"
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
         val c = MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE))
