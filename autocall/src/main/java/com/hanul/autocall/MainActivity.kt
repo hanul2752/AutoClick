@@ -102,11 +102,12 @@ class MainActivity : Activity() {
                 content.addView(startCard())
                 content.addView(commonCard())
                 content.addView(lookCard())
-                content.addView(aboutCard())
                 content.addView(logCard())
             }
             2 -> {
                 content.addView(detailCard())
+                // 경고 문구는 상세설명 맨 아래 (선우)
+                content.addView(aboutCard())
             }
             else -> areaTab()
         }
@@ -223,12 +224,10 @@ class MainActivity : Activity() {
             if (on) ConfigStore.escapeStart(this@MainActivity) else ConfigStore.escapeEnd(this@MainActivity)
             render()
         }.apply { setPadding(dp(8), 0, dp(8), 0) }, lp(MATCH, WRAP))
-        addView(label(
-            if (cfg.practice) "카카오 테스트 모드 · 수락은 누르지 않습니다" else "실전 · 맞는 콜은 수락까지 누릅니다",
-            13f, if (cfg.practice) Palette.TEXT2 else Palette.ACCENT, HEAVY,
-        ).apply {
+        // 테스트 모드일 때 안내 글자는 삭제 (선우). 실전일 때만 표시.
+        if (!cfg.practice) addView(label("실전 · 맞는 콜은 수락까지 누릅니다", 13f, Palette.ACCENT, HEAVY).apply {
             gravity = Gravity.CENTER
-            background = roundRect(if (cfg.practice) Palette.SOFT else Palette.ACCENT_SOFT, dp(14).toFloat())
+            background = roundRect(Palette.ACCENT_SOFT, dp(14).toFloat())
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }, lp(WRAP, WRAP).apply { topMargin = dp(10) })
     }
@@ -392,10 +391,9 @@ class MainActivity : Activity() {
             "추가 요금" to "${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
             "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
             "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
-            "새로고침 앱" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
+            "새로고침" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
             "콜 제외" to listOfNotNull("티맵콜".takeIf { c.excludeTmap }, "오픈콜".takeIf { c.excludeOpen }, "제휴콜".takeIf { c.excludeAffiliate }).joinToString(", ").ifEmpty { "없음" },
             "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
-            "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}~${Text.km((c.refreshMs + 1000) / 1000.0)}초 무작위"),
             "콜 우선순위" to Ranking.label(c),
             "운행 제외 지역" to "${c.noGo.size}곳",
             "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
@@ -566,8 +564,9 @@ class MainActivity : Activity() {
             return
         }
         val uri = LogProvider.settingsUri(this)
+        // text/plain이면 카톡 등이 파일이 아니라 글로 보내려 해서 파일이 안 감 → 파일 형식으로 보냄.
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
+            type = "application/octet-stream"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, "바로콜 설정")
             clipData = android.content.ClipData.newRawUri("바로콜 설정", uri)
@@ -788,7 +787,7 @@ class MainActivity : Activity() {
     /** 떠 있는 메뉴·누르는 자리 동그라미의 크기와 투명도 (오토클릭과 같은 방식). 바꾸면 바로 적용. */
     private fun lookCard() = card().apply {
         val p = Prefs.of(context)
-        addView(label("메뉴·동그라미 보기", 17f, Palette.TEXT, HEAVY))
+        addView(label("플로팅 메뉴 설정", 17f, Palette.TEXT, HEAVY))
         val sample = android.view.View(context)
         fun paint() {
             val m = dp(p.markerDp)
@@ -808,15 +807,28 @@ class MainActivity : Activity() {
         addView(slider(Prefs.MARKER_MIN, Prefs.MARKER_MAX, p.markerDp, { "${it}dp" }) { p.markerDp = it; paint(); sample.requestLayout() }, lp(MATCH, WRAP))
         addView(fieldLabel("동그라미 투명도"))
         addView(slider(0, 100, p.markerTransparency, { "$it%" }) { p.markerTransparency = it; paint() }, lp(MATCH, WRAP))
+        // 떠 있는 메뉴 견본: 접힌 동그라미를 실제 크기·투명도로 바로 보여 준다 (선우).
+        val menuBox = FrameLayout(context)
+        val menuSample = FrameLayout(context).apply {
+            background = oval(Palette.RED)
+            addView(StateIcon(context, dp(7).toFloat()).apply { shape = StateIcon.Shape.STOP; color = Palette.ON_DARK }, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+        menuBox.addView(menuSample)
+        fun paintMenu() {
+            val d = dp(54 * p.controllerScale / 100f)
+            menuSample.layoutParams = FrameLayout.LayoutParams(d, d, Gravity.CENTER)
+            menuSample.alpha = Prefs.alphaFor(p.controllerTransparency)
+        }
+        paintMenu()
         addView(fieldLabel("떠 있는 메뉴 크기"))
-        addView(slider(Prefs.SCALE_MIN, Prefs.SCALE_MAX, p.controllerScale, { "$it%" }) { p.controllerScale = it; later() }, lp(MATCH, WRAP))
+        addView(slider(Prefs.SCALE_MIN, Prefs.SCALE_MAX, p.controllerScale, { "$it%" }) { p.controllerScale = it; paintMenu(); later() }, lp(MATCH, WRAP))
         addView(fieldLabel("떠 있는 메뉴 투명도"))
-        addView(slider(0, 100, p.controllerTransparency, { "$it%" }) { p.controllerTransparency = it; later() }, lp(MATCH, WRAP))
-        addView(label("100%로 해도 흐릿하게 보이도록 남겨 둡니다. 메뉴가 떠 있으면 바로 바뀝니다.", 12f, Palette.TEXT2).apply { setPadding(0, dp(4), 0, 0) })
+        addView(slider(0, 100, p.controllerTransparency, { "$it%" }) { p.controllerTransparency = it; paintMenu(); later() }, lp(MATCH, WRAP))
+        addView(menuBox, lp(MATCH, dp(54 * Prefs.SCALE_MAX / 100f)).apply { topMargin = dp(4) })
     }
 
     private fun aboutCard() = card().apply {
-        addView(label("앱 이용 약관에 따라 자동 조작이 금지될 수 있습니다. 사용 책임은 본인에게 있습니다.", 11f, Palette.TEXT2))
+        addView(label("이 앱 사용으로 발생하는 모든 책임은 사용자 본인에게 있습니다.", 12f, Palette.TEXT2))
     }
 
     // endregion
@@ -873,7 +885,7 @@ class MainActivity : Activity() {
             order.forEachIndexed { i, k ->
                 orderBox.addView(hbox(6).apply {
                     gravity = Gravity.CENTER_VERTICAL
-                    background = roundRect(Palette.SOFT, dp(12).toFloat())
+                    background = roundRect(Palette.CARD, dp(12).toFloat())
                     setPadding(dp(12), dp(8), 0, dp(8))
                     addView(label("${i + 1}. ${Ranking.KEYS.getValue(k)}", 15f, Palette.TEXT, BOLD), lp(0, WRAP, 1f))
                     // 이동 단추: 오른쪽 끝에 붙여 크게 (선우)
@@ -909,6 +921,8 @@ class MainActivity : Activity() {
                 else sectionTitle(title, action, 15f, onAction).apply { (getChildAt(0) as? android.widget.TextView)?.setTextColor(Palette.ACCENT) }, lp(MATCH, WRAP))
             body()
         }
+        // 항목 이름은 체크박스 줄과 같게 크고 굵게 (선우)
+        fun fieldLabel(text: String) = label(text, 15f, Palette.TEXT, BOLD).apply { setPadding(0, dp(10), 0, dp(4)) }
         val box = vbox(10).apply {
             setPadding(dp(16), dp(4), dp(16), dp(8))
             addView(group("1. 콜 고르기", 0xFFFBE3DF.toInt()) {
@@ -950,10 +964,19 @@ class MainActivity : Activity() {
                 addView(fieldLabel("자동 닫기"))
                 addView(unitRow(closeSec, "초"), lp(MATCH, WRAP))
                 addView(realSwitchRow("자동 복귀", autoReturn, "콜 대기 화면이면 콜 리스트로 들어갑니다") { autoReturn = it }, lp(MATCH, WRAP))
-                addView(fieldLabel("새로고침 앱"))
+                addView(fieldLabel("새로고침"))
                 addView(appGroup, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
         }
+        // 입력 칸 바탕은 모두 흰색 (선우)
+        fun whiten(v: View) {
+            if (v is EditText) {
+                v.background = roundRect(Palette.CARD, dp(14).toFloat())
+                v.setPadding(dp(14), dp(10), dp(14), dp(10))
+                v.minHeight = dp(48)
+            } else if (v is android.view.ViewGroup) for (i in 0 until v.childCount) whiten(v.getChildAt(i))
+        }
+        whiten(box)
         AlertDialog.Builder(this)
             .setTitle("기본설정")
             .setView(ScrollView(this).apply { addView(box) })
