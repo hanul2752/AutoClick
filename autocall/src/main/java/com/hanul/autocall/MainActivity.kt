@@ -281,6 +281,26 @@ class MainActivity : Activity() {
     }
 
     /** 스위치 한 줄: 제목, 아래 줄에 작은 회색 설명 ([sub]). */
+    /** 진짜 스위치 줄 (자동 복귀만, 선우가 그대로 두라고 함). */
+    private fun realSwitchRow(text: String, checked: Boolean, sub: String, onChange: (Boolean) -> Unit) = Switch(this).apply {
+        isChecked = checked
+        this.text = android.text.SpannableStringBuilder(text).apply {
+            append("\n")
+            val start = length
+            append(sub)
+            setSpan(android.text.style.AbsoluteSizeSpan(13, true), start, length, 0)
+            setSpan(android.text.style.ForegroundColorSpan(Palette.TEXT2), start, length, 0)
+            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, length, 0)
+        }
+        setLineSpacing(0f, 1.2f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        setTextColor(Palette.TEXT)
+        typeface = BOLD
+        minHeight = dp(48)
+        warmStyle()
+        setOnCheckedChangeListener { _, v -> onChange(v) }
+    }
+
     /** 켜고 끄는 줄: 스위치 대신 오른쪽 체크박스 (선우). */
     private fun switchRow(text: String, checked: Boolean, sub: String? = null, onChange: (Boolean) -> Unit) =
         excludeRow(text, checked, sub, "", onChange)
@@ -320,7 +340,7 @@ class MainActivity : Activity() {
             "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
             "추가 요금" to "${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
             "제휴콜" to (if (c.excludeAffiliate) "제외" else "일반 콜과 같게"),
-            "자동 복귀" to if (c.autoReturn) "사용" else "안 함",
+            "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
             "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
             "새로고침 앱" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
             "콜 제외" to listOfNotNull("티맵콜".takeIf { c.excludeTmap }, "오픈콜".takeIf { c.excludeOpen }, "제휴콜".takeIf { c.excludeAffiliate }).joinToString(", ").ifEmpty { "없음" },
@@ -848,7 +868,7 @@ class MainActivity : Activity() {
             addView(excludeRow("업단가", upOn, "비·눈 올 때. 1분 ${Config.UP_FARE}원 더함 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
             addView(section("5. 제휴콜·콜 앱 설정"))
             addView(label("제휴콜·경유콜도 일반 콜과 같게 판단해요. 단, 제휴와 경유가 둘 다 있는 콜은 조건이 맞아도 수락하지 않고 자동 닫기 시간만큼 열어 두었다가 닫아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(switchRow("자동 복귀", autoReturn, "찾는 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 수락 뒤 콜 대기 화면으로 돌아오면 다시 시작할지 물음 ('운행 완료'를 누르면 스위치와 상관없이 물어요)") { autoReturn = it }, lp(MATCH, WRAP))
+            addView(realSwitchRow("자동 복귀", autoReturn, "찾는 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 수락 뒤 콜 대기 화면으로 돌아오면 다시 시작할지 물음 ('운행 완료'를 누르면 스위치와 상관없이 물어요)") { autoReturn = it }, lp(MATCH, WRAP))
             addView(switchRow("귀가지원콜 수락", homeCall, "켜면 일반 콜처럼 판단해 '자동 수락'을 누름 (안 맞으면 거절). 끄면 아무것도 안 누르고 기다림") { homeCall = it }, lp(MATCH, WRAP))
             addView(excludeRow("티맵콜", exTmap, "'티맵콜'이라고 써 있는 콜") { exTmap = it }, lp(MATCH, WRAP))
             addView(excludeRow("오픈콜", exOpen, "'오픈콜'이라고 써 있는 콜") { exOpen = it }, lp(MATCH, WRAP))
