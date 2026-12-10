@@ -11,7 +11,11 @@ class DislikeTest {
 
     @Test fun setPrice() {
         // 운행 10분 최소 수락 요금 14,400원, 용암동 설정 금액 20,000원
-        assertEquals(Verdict.SKIP, v(cfg(20000), "청주시 상당구 용암동 123", 19900))
+        // 계산 금액(14,400원)은 넘고 설정 금액 미만 → 수락하지 않고 열어 둠 (선우: 율량동→용암동 15,200원)
+        assertEquals(Verdict.OPEN, v(cfg(20000), "청주시 상당구 용암동 123", 19900))
+        assertEquals(Verdict.OPEN, v(cfg(20000), "청주시 상당구 용암동 123", 15200))
+        // 계산 금액도 안 되면 안 잡음
+        assertEquals(Verdict.SKIP, v(cfg(20000), "청주시 상당구 용암동 123", 14300))
         assertEquals(Verdict.GRAB, v(cfg(20000), "청주시 상당구 용암동 123", 20000))
         // 다른 동은 최소 수락 요금
         assertEquals(Verdict.GRAB, v(cfg(20000), "청주시 상당구 금천동 12", 14400))
@@ -29,5 +33,18 @@ class DislikeTest {
         assertEquals("내수읍, 미원면", l[1].places); assertEquals(25000, l[1].price)
         assertEquals("금천동", l[2].places); assertEquals(18000, l[2].price)
         assertEquals("상당구 용암동 20000\n내수읍, 미원면 25000\n금천동 18000", Config.dislikesText(l))
+    }
+
+    @Test fun defaultDislikeOnce() {
+        // 한 번만 더하고, 이미 있으면 다시 안 더함 (업데이트 때 v14 미만이면 부름)
+        val c = Config.defaults()
+        Config.addDefaultDislike(c)
+        assertEquals(1, c.dislikes.size)
+        assertEquals(20000, c.dislikes[0].price)
+        Config.addDefaultDislike(c)
+        assertEquals(1, c.dislikes.size)
+        // 용암동 15,200원(계산 14,400원) → 열어 두기, 효촌리도 비선호
+        assertEquals(Verdict.OPEN, Judge.judge(null, Call(1.0, 10, 15200, "율량동", "청주시 상당구 용암동 1", "용암동"), c, true).verdict)
+        assertEquals(Verdict.OPEN, Judge.judge(null, Call(1.0, 10, 15200, "율량동", "청주시 상당구 남일면 효촌리 1", "효촌리"), c, true).verdict)
     }
 }

@@ -355,8 +355,8 @@ object CallReader {
 /** 판정 결과. MAYBE는 목록에서 '열어 봐야 알 수 있음'. */
 enum class Verdict(val label: String) { GRAB("잡기"), OPEN("열기만"), SKIP("안 잡음"), MAYBE("열어서 확인") }
 
-/** [holdSec]: 열기만 할 때 상세를 열어 둘 시간(초). null이면 보통 시간. */
-class Judgement(val verdict: Verdict, val reason: String, val holdSec: Int? = null)
+/** 열기만 할 때 상세를 열어 두는 시간은 모두 자동 닫기 시간 (선우: 일괄 같게). */
+class Judgement(val verdict: Verdict, val reason: String)
 
 /** 규칙으로 콜을 판정한다. final=true는 상세 화면(최종 결정), false는 목록·팝업(1차 거르기). */
 object Judge {
@@ -461,15 +461,21 @@ object Judge {
         val dis = dislike(context, c.dest, cfg)
         val need = maxOf(base + extra, dis?.price ?: 0)
         val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") +
-            (far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: "") +
-            (dis?.takeIf { it.price > base + extra }?.let { " → 비선호 '${it.name}' 설정 금액" } ?: "")
-        if (c.price < need) return Judgement(Verdict.SKIP, "운행 ${c.minutes}분$plus → %,d원 미만".format(need))
+            (far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: "")
+        if (c.price < base + extra) return Judgement(Verdict.SKIP, "운행 ${c.minutes}분$plus → %,d원 미만".format(base + extra))
+        // 비선호지역: 계산 금액은 넘지만 설정 금액(예: 2만원) 미만이면 수락하지 않고 상세를 열어 둔다 (선우).
+        if (dis != null && c.price < dis.price) {
+            val why = "운행 ${c.minutes}분$plus %,d원 이상 · 비선호 '${dis.name}' %,d원 미만".format(base + extra, dis.price)
+            return if (final || !(c.dest.endsWith("…") || c.dest.endsWith("...")))
+                Judgement(Verdict.OPEN, "$why → ${cfg.closeSec}초 열어 두고 수락은 직접")
+            else Judgement(Verdict.MAYBE, "도착지가 잘림")
+        }
         // 목록에서 도착지가 잘렸으면 운행하지 않는 지역이 가려졌을 수 있어 열어서 본다.
         if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
-        val label = "운행 ${c.minutes}분$plus %,d원 이상".format(need)
+        val label = "운행 ${c.minutes}분$plus %,d원 이상".format(need) + (dis?.takeIf { it.price > base + extra }?.let { " (비선호 '${it.name}' 설정 금액)" } ?: "")
         // 군·읍·면: 설정 금액 미만이면 조건이 맞아도 수락은 직접 (설정한 시간 열어 둠).
         ruralWait(context, c, cfg)?.let { r ->
-            return Judgement(Verdict.OPEN, "$label · 군·읍·면 '$r' %,d원 미만 → ${cfg.ruralSec}초 열어 두고 수락은 직접".format(cfg.ruralPrice), cfg.ruralSec)
+            return Judgement(Verdict.OPEN, "$label · 군·읍·면 '$r' %,d원 미만 → ${cfg.closeSec}초 열어 두고 수락은 직접".format(cfg.ruralPrice))
         }
         val open = openWord(c)
         return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
@@ -521,7 +527,7 @@ object Judge {
         val up = cfg.upFor(c.minutes)
         if (up > 0) out += "· 업단가: 운행 ${c.minutes}분 × ${Config.UP_FARE}원 = ${won(up)} 더함"
         val dis = if (c.dest.isBlank()) null else dislike(context, c.dest, cfg)
-        if (dis != null) out += "· 비선호지역 '${dis.name}' 설정 금액 ${won(dis.price)}: 이 금액 이상만 잡음"
+        if (dis != null) out += "· 비선호지역 '${dis.name}' 설정 금액 ${won(dis.price)}: 이 금액 이상만 수락 (계산 금액은 넘고 이 금액 미만이면 ${cfg.closeSec}초 열어 두고 수락은 직접)"
         val far = ruralFare(context, c, cfg)
         if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${Config.RURAL_FARE}원 = ${won(far.second)} 더함"
         val need = cfg.needPrice(c.minutes)?.plus(up + (far?.second ?: 0))?.let { maxOf(it, dis?.price ?: 0) }
@@ -529,14 +535,15 @@ object Judge {
             need == null -> "· 운행 시간 못 읽음 → 금액 계산 못 함"
             c.price == null -> "· 운행 ${c.minutes}분 → ${won(need)} 이상 필요 (금액 못 읽음)"
             c.price >= need -> "✓ 운행 ${c.minutes}분 → ${won(need)} 이상"
+            dis != null && c.price >= (cfg.needPrice(c.minutes)!! + up + (far?.second ?: 0)) -> "· 운행 ${c.minutes}분 계산 금액은 넘음, 비선호 ${won(dis.price)} 미만 → 열어 두고 수락은 직접"
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
         }
         if (cfg.ruralOn && c.dest.isNotBlank()) rural(context, c.dest)?.let { r ->
-            out += if (c.price != null && c.price < cfg.ruralPrice) "· 군·읍·면 '$r': ${won(cfg.ruralPrice)} 미만 → 조건이 맞아도 ${cfg.ruralSec}초 열어 두고 수락은 직접"
+            out += if (c.price != null && c.price < cfg.ruralPrice) "· 군·읍·면 '$r': ${won(cfg.ruralPrice)} 미만 → 조건이 맞아도 ${cfg.closeSec}초 열어 두고 수락은 직접"
             else "✓ 군·읍·면 '$r': ${won(cfg.ruralPrice)} 이상이라 보통대로"
         }
         if (affiliate(c)) out += "· 제휴 콜: 일반 콜과 같게"
-        openWord(c)?.let { out += "· '$it' → 조건이 맞아도 열기만 (자동 닫기 시간, 최소 5초 뒤 닫음)" }
+        openWord(c)?.let { out += "· '$it' → 조건이 맞아도 열기만 (자동 닫기 시간 뒤 닫음)" }
         return out
     }
 

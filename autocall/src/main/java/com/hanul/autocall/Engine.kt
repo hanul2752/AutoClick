@@ -317,7 +317,7 @@ class Engine(
                 if (q == null) {
                     if (cfg.practice || (tmap && cfg.tmapPractice)) {
                         val why = if (cfg.practice) "테스트 모드" else "티맵테스트모드"
-                        hold(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · $why: 수락 안 누름)"), call, s, close, now, accept.pkg)
+                        hold(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · $why: 수락 안 누름)"), call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
                     } else {
                         click(accept)
                         val t = SystemClock.uptimeMillis()
@@ -337,7 +337,7 @@ class Engine(
                 Verdict.GRAB -> if (cfg.practice || (tmap && cfg.tmapPractice)) {
                     // 테스트 모드: 수락은 안 누르고, 직접 수락할 시간을 준 뒤 닫고 계속 찾는다.
                     val why = if (cfg.practice) "테스트 모드" else "티맵테스트모드"
-                    hold(Judgement(Verdict.GRAB, j.reason + " ($why: 수락 안 누름)"), call, s, close, now, accept.pkg)
+                    hold(Judgement(Verdict.GRAB, j.reason + " ($why: 수락 안 누름)"), call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
                 } else {
                     click(accept)
                     val t = SystemClock.uptimeMillis()
@@ -345,8 +345,8 @@ class Engine(
                     onWatch(target, false)
                     stop()
                 }
-                // 열기만(제휴·경유)·직접 판단: 수락은 직접. 자동 닫기 시간(최소 5초) 안에 수락하지 않으면 닫고 콜 대기로 돌아간다.
-                Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now, accept.pkg, j.holdSec?.let { it * 1000L } ?: maxOf(HOLD_MS, cfg.closeSec * 1000L))
+                // 열기만(제휴·경유·군·읍·면·비선호)·직접 판단: 수락은 직접. 자동 닫기 시간 안에 수락하지 않으면 닫고 콜 대기로 돌아간다.
+                Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
                 // 안 맞는 콜: 바로 닫지 않고 자동 닫기 시간(설정, 기본 3초) 보여 준 뒤 닫는다.
                 Verdict.SKIP -> hold(j, call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
             }
@@ -595,7 +595,7 @@ class Engine(
      * 수락은 직접: 처음 보면 기록·알림하고 [ms] 기다린다. 그 안에 수락하지 않으면(배정 화면이 안 뜨면) 닫는다.
      * 안 잡을 콜도 바로 닫지 않고 이렇게 잠깐 보여 준 뒤 닫는다.
      */
-    private fun hold(j: Judgement, call: Call, s: Snapshot, close: Node?, now: Long, pkg: String?, ms: Long = HOLD_MS) {
+    private fun hold(j: Judgement, call: Call, s: Snapshot, close: Node?, now: Long, pkg: String?, ms: Long) {
         // 상세 화면을 계속 보고 있는 동안은 한 번만 센다 (글자를 다시 읽다 조금 달라져도).
         val fresh = holdKey.isEmpty() || now - holdSeen > 1500
         holdSeen = now
@@ -739,8 +739,6 @@ class Engine(
         /** 콜 앱을 열고 목록 화면까지 기다리는 시간. */
         private const val NAV_MS = 15_000L
         private const val NAV_WORD = "콜 리스트"
-        /** 직접 수락할 콜을 열어 두는 시간. */
-        private const val HOLD_MS = 5000L
         private const val REJECT_MS = 90_000L
         private const val OPENED_MS = 20_000L
         private const val POPUP_AGAIN_MS = 10_000L

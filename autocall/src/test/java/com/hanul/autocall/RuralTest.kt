@@ -27,10 +27,9 @@ class RuralTest {
     }
 
     @Test fun waitUnderPrice() {
-        // 운행 10분 최소 수락 요금 14,400원: 조건은 맞지만 20,000원 미만이라 열기만 (5초)
+        // 운행 10분 최소 수락 요금 14,400원: 조건은 맞지만 20,000원 미만이라 열기만 (자동 닫기 시간)
         val a = j("청주시 청원구 오창읍 양청리 1", 15000)
         assertEquals(Verdict.OPEN, a.verdict)
-        assertEquals(5, a.holdSec)
         // 20,000원 이상이면 보통대로 수락
         assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 20000).verdict)
         // 조건이 안 맞으면 그대로 안 잡음

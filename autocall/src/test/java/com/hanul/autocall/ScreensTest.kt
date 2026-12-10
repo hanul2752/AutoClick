@@ -154,9 +154,9 @@ class ScreensTest {
         assertEquals(Verdict.GRAB, judge(c, true))
         // 내수읍을 운행하지 않는 지역으로 → 안 잡음
         assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 청원구 내수읍" }, true).verdict)
-        // 비선호지역 설정 금액 25,000 > 24,000 → 안 잡음, 24,000이면 잡음, 10,000이면 최소 수락 요금(16,000)으로
+        // 비선호지역 설정 금액 25,000 > 24,000 (계산 16,000은 넘음) → 수락 안 하고 열어 둠, 24,000이면 잡음, 10,000이면 최소 수락 요금(16,000)으로
         fun dis(p: Int) = Config.defaults().apply { dislikes += FixedArea(name = "내수", places = "충청북도 청주시 청원구", price = p) }
-        assertEquals(Verdict.SKIP, Judge.judge(null, c, dis(25000), true).verdict)
+        assertEquals(Verdict.OPEN, Judge.judge(null, c, dis(25000), true).verdict)
         assertEquals(Verdict.GRAB, Judge.judge(null, c, dis(24000), true).verdict)
         assertEquals(Verdict.GRAB, Judge.judge(null, c, dis(10000), true).verdict)
     }
