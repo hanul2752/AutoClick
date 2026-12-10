@@ -346,7 +346,7 @@ class MainActivity : Activity() {
                 "기본요금" to "기본 시간까지는 정한 기본요금 이상이면 잡습니다.",
                 "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더합니다. (예: 5분 12,000원, 2분마다 800원 → 8분 운행은 13,600원 이상)",
                 "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 총 운행 시간 1분당 150원을 추가합니다.",
-                "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 전체 운행 시간 1분당 150원씩 추가합니다.",
+                "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 150원씩 추가합니다.",
                 null to "(시외 할증과 업단가를 둘 다 켜면 둘 다 더해서 1분당 300원입니다.)",
                 "비선호지역" to "정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액보다 적으면 잡지 않습니다.",
             ),
@@ -956,7 +956,7 @@ class MainActivity : Activity() {
                 addView(pickLink("선호도착지 고르기 ›") { pick("선호도착지", preferred) })
             }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
             addView(section("4. 업단가 설정"))
-            addView(excludeRow("업단가", upOn, "비·눈 올 때. 1분 ${Config.UP_FARE}원 더함 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
+            addView(excludeRow("업단가", upOn, "비·눈 올 때. 총 운행 시간 1분당 ${Config.UP_FARE}원 추가 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
             addView(section("5. 제휴콜·콜 앱 설정"))
             addView(realSwitchRow("자동 복귀", autoReturn, "찾는 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 수락 뒤 콜 대기 화면으로 돌아오면 다시 시작할지 물음 ('운행 완료'를 누르면 스위치와 상관없이 묻습니다)") { autoReturn = it }, lp(MATCH, WRAP))
             addView(excludeRow("귀가지원콜 수락", homeCall, null, "적용") { homeCall = it }, lp(MATCH, WRAP))
