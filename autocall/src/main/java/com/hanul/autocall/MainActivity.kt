@@ -272,7 +272,7 @@ class MainActivity : Activity() {
     }
 
     /** 업단가 요약. */
-    private fun upSummary(c: Config): String = if (c.upOn) "운행 1분당 +${Config.UP_FARE}원" else "꺼짐"
+    private fun upSummary(c: Config): String = if (c.upOn) "운행 1분당 +${Config.UP_FARE}원" else "안 함"
 
     private fun unitRow(field: View, unit: String) = hbox(10).apply {
         gravity = Gravity.CENTER_VERTICAL
@@ -281,35 +281,20 @@ class MainActivity : Activity() {
     }
 
     /** 스위치 한 줄: 제목, 아래 줄에 작은 회색 설명 ([sub]). */
-    private fun switchRow(text: String, checked: Boolean, sub: String? = null, onChange: (Boolean) -> Unit) = Switch(this).apply {
-        isChecked = checked
-        this.text = if (sub == null) text else android.text.SpannableStringBuilder(text).apply {
-            append("\n")
-            val start = length
-            append(sub)
-            setSpan(android.text.style.AbsoluteSizeSpan(13, true), start, length, 0)
-            setSpan(android.text.style.ForegroundColorSpan(Palette.TEXT2), start, length, 0)
-            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, length, 0)
-        }
-        setLineSpacing(0f, 1.2f)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-        setTextColor(Palette.TEXT)
-        typeface = BOLD
-        minHeight = dp(48)
-        warmStyle()
-        setOnCheckedChangeListener { _, v -> onChange(v) }
-    }
+    /** 켜고 끄는 줄: 스위치 대신 오른쪽 체크박스 (선우). */
+    private fun switchRow(text: String, checked: Boolean, sub: String? = null, onChange: (Boolean) -> Unit) =
+        excludeRow(text, checked, sub, "", onChange)
 
     /** 왼쪽에 이름·설명, 오른쪽에 '제외' 체크박스. */
-    private fun excludeRow(text: String, checked: Boolean, sub: String, onChange: (Boolean) -> Unit) = hbox(8).apply {
+    private fun excludeRow(text: String, checked: Boolean, sub: String?, box: String = "제외", onChange: (Boolean) -> Unit) = hbox(8).apply {
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(48)
         addView(vbox(0).apply {
             addView(label(text, 15f, Palette.TEXT, BOLD))
-            addView(label(sub, 13f, Palette.TEXT2))
+            if (!sub.isNullOrEmpty()) addView(label(sub, 13f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
         }, lp(0, WRAP, 1f))
         addView(CheckBox(context).apply {
-            this.text = "제외"
+            this.text = box
             isChecked = checked
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setTextColor(Palette.TEXT)
@@ -331,10 +316,11 @@ class MainActivity : Activity() {
             "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
             "군·읍·면 대기" to "%,d원 미만 ${c.closeSec}초 열어 둠".format(c.ruralPrice),
             "업단가" to upSummary(c),
-            "시외 할증" to (if (c.ruralFareOn) "군·읍·면 운행 1분당 +150원" else "꺼짐"),
-            "요금 계산 방법" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice) + "\n그 뒤 ${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
+            "시외 할증" to (if (c.ruralFareOn) "군·읍·면 운행 1분당 +150원" else "적용 안 함"),
+            "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
+            "추가 요금" to "${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
             "제휴콜" to (if (c.excludeAffiliate) "제외" else "일반 콜과 같게"),
-            "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
+            "자동 복귀" to if (c.autoReturn) "사용" else "안 함",
             "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
             "새로고침 앱" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
             "콜 제외" to listOfNotNull("티맵콜".takeIf { c.excludeTmap }, "오픈콜".takeIf { c.excludeOpen }, "제휴콜".takeIf { c.excludeAffiliate }).joinToString(", ").ifEmpty { "없음" },
@@ -346,7 +332,7 @@ class MainActivity : Activity() {
             "팝업" to "확인 눌러 상세에서 판정",
             "운행하지 않는 지역" to "${c.noGo.size}곳",
             "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
-            "귀환모드" to "${c.fixedAreas.count { it.enabled }}개 켜짐",
+            "귀환모드" to "${c.fixedAreas.count { it.enabled }}개 사용",
         )
         rows.forEachIndexed { i, (k, v) ->
             if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
@@ -376,9 +362,9 @@ class MainActivity : Activity() {
         val w = Text.words(f.places).map { if (dislike) Korea.short(it) else it }
         if (!dislike) texts.addView(label(if (w.isEmpty()) "지역 없음" else "${w.size}곳 · " + w.joinToString(", "), 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
         addView(texts, lp(0, WRAP, 1f))
-        addView(Switch(context).apply {
+        addView(CheckBox(context).apply {
             isChecked = f.enabled
-            warmStyle()
+            buttonTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
             setOnCheckedChangeListener { _, v -> f.enabled = v; save(); render(); onChange() }
         })
         setOnClickListener { editFixed(f, onChange) }
@@ -617,14 +603,14 @@ class MainActivity : Activity() {
             .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), dp(4), dp(4), 0) })
         content.addView(View(this), lp(MATCH, dp(12)))
         treeSection("noGo", "운행하지 않는 지역",
-            "체크한 지역으로 가는 콜은 안 잡아요. 나머지 지역은 모두 요금 계산 방법(운행 시간)으로 판단해요. " +
+            "체크한 지역으로 가는 콜은 안 잡아요. 나머지 지역은 모두 기본요금·추가 요금(운행 시간)으로 판단해요. " +
                 "도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼쳐요. 충북·충남·세종은 동·리까지 있어요. 다 고른 뒤 '저장'을 누르세요.",
             { c.noGo }) { c.noGo.clear(); c.noGo += it }
         content.addView(View(this), lp(MATCH, dp(12)))
         // 비선호지역: 칸마다 지역명(쉼표로 여러 개) + 설정 금액. '+ 칸 추가'로 늘리고 칸마다 삭제.
         content.addView(header("비선호지역"))
         content.addView(label("칸마다 지역명과 설정 금액을 넣어요. 그 지역으로 가는 콜은 설정 금액 이상만 잡아요. " +
-            "요금 계산 방법으로 계산한 금액이 더 크면 그 금액을 써요. 여러 칸에 들면 가장 큰 금액을 써요.", 12f, Palette.TEXT2)
+            "기본요금·추가 요금으로 계산한 금액이 더 크면 그 금액을 써요. 여러 칸에 들면 가장 큰 금액을 써요.", 12f, Palette.TEXT2)
             .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), dp(6)) })
         val rows = dislikeRows ?: vbox(8).also { box ->
             dislikeRows = box
@@ -819,12 +805,12 @@ class MainActivity : Activity() {
             addView(section("1. 최대 출발지 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
             addView(label("모든 콜에 적용돼요 (귀환모드 포함).", 12f, Palette.TEXT2))
-            addView(section("2. 요금 계산 방법"))
+            addView(section("2. 기본요금"))
             addView(label("운행 시간에 따라 필요한 금액을 자동으로 계산해요.", 12f, Palette.TEXT2))
             addView(fieldLabel("기본: 운행 시간이 이만큼까지는"))
             addView(baseMinRow, lp(MATCH, WRAP))
             addView(unitRow(basePrice, "원 이상이면 수락"), lp(MATCH, WRAP))
-            addView(fieldLabel("그 뒤: 운행 시간이 이만큼 늘 때마다"))
+            addView(fieldLabel("추가 요금: 운행 시간이 이만큼 늘 때마다"))
             addView(hbox(8).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(stepMinField, lp(0, WRAP, 1f))
@@ -837,7 +823,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("안 맞는 콜 자동 닫기"))
             addView(unitRow(closeSec, "초 보여 준 뒤 닫기"), lp(MATCH, WRAP))
             addView(label("상세 화면을 바로콜이 열었든 직접 열었든, 조건이 맞으면 바로 수락하고 안 맞으면 이 시간 뒤에 닫아요 (1~30초).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(switchRow("시외 할증", ruralFareOn, "출발지나 도착지가 군·읍·면(리 포함)이면 운행 1분당 150원을 더해서 판단 (예: 15분 → +2,250원)") { ruralFareOn = it }, lp(MATCH, WRAP))
+            addView(excludeRow("시외 할증", ruralFareOn, "출발·도착이 군·읍·면이면 1분 150원 더함", "적용") { ruralFareOn = it }, lp(MATCH, WRAP))
             addView(fieldLabel("군·읍·면 대기"))
             addView(label("도착지가 군·읍·면(리 포함)이고 20,000원 미만이면 조건이 맞아도 수락은 누르지 않고 자동 닫기 시간만큼 열어 둬요. 그동안 직접 수락하지 않으면 닫아요. 귀환모드는 상관없이 금액만 봐요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("3. 우선순위 설정"))
@@ -859,7 +845,7 @@ class MainActivity : Activity() {
                 addView(unitRow(prefKm, "km 멀어도"), lp(MATCH, WRAP))
             }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
             addView(section("4. 업단가 설정"))
-            addView(switchRow("업단가", upOn, "비·눈 올 때처럼 카카오가 단가를 올려 줄 때 켜요. 운행 1분당 ${Config.UP_FARE}원을 더해서 판단 (예: 15분 → +2,250원). 귀환모드는 더하지 않아요") { upOn = it }, lp(MATCH, WRAP))
+            addView(excludeRow("업단가", upOn, "비·눈 올 때. 1분 ${Config.UP_FARE}원 더함 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
             addView(section("5. 제휴콜·콜 앱 설정"))
             addView(label("제휴콜·경유콜도 일반 콜과 같게 판단해요. 단, 제휴와 경유가 둘 다 있는 콜은 조건이 맞아도 수락하지 않고 자동 닫기 시간만큼 열어 두었다가 닫아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(switchRow("자동 복귀", autoReturn, "찾는 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 수락 뒤 콜 대기 화면으로 돌아오면 다시 시작할지 물음 ('운행 완료'를 누르면 스위치와 상관없이 물어요)") { autoReturn = it }, lp(MATCH, WRAP))
