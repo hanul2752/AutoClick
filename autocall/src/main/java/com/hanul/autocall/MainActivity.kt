@@ -420,11 +420,10 @@ class MainActivity : Activity() {
         alpha = if (f.enabled) 1f else 0.5f
         val texts = vbox(2)
         texts.addView(hbox(6).apply {
-            addView(label(if (dislike) Text.words(f.places).joinToString(", ") { Korea.short(it) } else f.name, 15f, Palette.TEXT, BOLD).apply { maxLines = 2 }, lp(0, WRAP, 1f))
+            // 귀환모드도 이름 대신 넣은 글자를 굵게 (선우: 이름 글자 삭제)
+            addView(label(Text.words(f.places).joinToString(", ") { if (dislike) Korea.short(it) else it }.ifEmpty { "지역 없음" }, 15f, Palette.TEXT, BOLD).apply { maxLines = 3 }, lp(0, WRAP, 1f))
             addView(label("%,d원 이상".format(f.price), 12f, Palette.ACCENT, HEAVY))
         }, lp(MATCH, WRAP))
-        val w = Text.words(f.places).map { if (dislike) Korea.short(it) else it }
-        if (!dislike) texts.addView(label(if (w.isEmpty()) "지역 없음" else "${w.size}곳 · " + w.joinToString(", "), 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
         addView(texts, lp(0, WRAP, 1f))
         addView(CheckBox(context).apply {
             isChecked = f.enabled
@@ -437,13 +436,10 @@ class MainActivity : Activity() {
 
     private fun editFixed(f: FixedArea?, onChange: () -> Unit = {}) {
         val item = f ?: FixedArea()
-        val name = textField(item.name, "이름")
         val places = textField(item.places, "예: 청주시, 세종시", multi = true)
         val price = numberField(item.price.toLong(), "0")
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
-            addView(fieldLabel("이름"))
-            addView(name, lp(MATCH, WRAP))
             addView(fieldLabel("도착지에 이 글자가 있으면 · 쉼표로 여러 개"))
             addView(places, lp(MATCH, WRAP))
             addView(pickLink("지역에서 고르기 ›") { pick("귀환모드", places, eupOnly = true) })
@@ -455,7 +451,7 @@ class MainActivity : Activity() {
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("저장") { _, _ ->
                 item.places = places.text.toString().trim()
-                item.name = name.text.toString().trim().ifEmpty { Text.words(item.places).firstOrNull() ?: "지역" }
+                item.name = Text.words(item.places).firstOrNull() ?: "지역"
                 item.price = price.longValue(0, 0, 10_000_000).toInt()
                 if (f == null) cfg.fixedAreas += item
                 save()
@@ -465,7 +461,7 @@ class MainActivity : Activity() {
             .setNegativeButton("취소", null)
         if (f != null) b.setNeutralButton("삭제") { _, _ ->
             AlertDialog.Builder(this)
-                .setTitle("'${f.name}'을(를) 삭제할까요?")
+                .setTitle("'${Text.words(f.places).joinToString(", ").ifEmpty { f.name }}'을(를) 삭제할까요?")
                 .setPositiveButton("삭제") { _, _ -> cfg.fixedAreas.remove(f); save(); render(); onChange() }
                 .setNegativeButton("취소", null)
                 .showTinted()
