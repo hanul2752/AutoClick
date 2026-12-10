@@ -141,7 +141,7 @@ class Config(
 
     companion object {
         /** 탈출 모드: 기본 시간 뒤 1분당 금액. */
-        const val ESCAPE_FARE = 200
+        const val ESCAPE_FARE = 300
         /** 업단가: 운행 1분당 더하는 금액. */
         const val UP_FARE = 150
         /** 시외 할증: 운행 1분당 더하는 금액. */
