@@ -436,7 +436,7 @@ class MainActivity : Activity() {
 
     private fun editFixed(f: FixedArea?, onChange: () -> Unit = {}) {
         val item = f ?: FixedArea()
-        val name = textField(item.name, "이름 (예: 청주 귀환)")
+        val name = textField(item.name, "이름")
         val places = textField(item.places, "예: 청주시, 세종시", multi = true)
         val price = numberField(item.price.toLong(), "0")
         val box = vbox(2).apply {
