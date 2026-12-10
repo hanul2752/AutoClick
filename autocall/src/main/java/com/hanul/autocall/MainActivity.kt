@@ -321,7 +321,7 @@ class MainActivity : Activity() {
             "선호도착지 범위" to "%,d원 싸도 · ${Text.km(c.prefKmMargin)}km 멀어도".format(c.prefPriceMargin),
             "팝업" to "확인 눌러 상세에서 판정",
             "운행하지 않는 지역" to "${c.noGo.size}곳",
-            "비선호지역" to (c.dislikes.firstOrNull { it.enabled }?.let { "${Text.words(it.places).size}곳 +%,d원".format(it.price) } ?: "없음"),
+            "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
             "고정 금액 지역" to "${c.fixedAreas.count { it.enabled }}개 켜짐",
             "테스트 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
         )
@@ -347,11 +347,11 @@ class MainActivity : Activity() {
         alpha = if (f.enabled) 1f else 0.5f
         val texts = vbox(2)
         texts.addView(hbox(6).apply {
-            addView(label(f.name, 15f, Palette.TEXT, BOLD).apply { maxLines = 2 }, lp(0, WRAP, 1f))
-            addView(label(if (dislike) "+%,d원".format(f.price) else "%,d원 이상".format(f.price), 12f, Palette.ACCENT, HEAVY))
+            addView(label(if (dislike) Text.words(f.places).joinToString(", ") { Korea.short(it) } else f.name, 15f, Palette.TEXT, BOLD).apply { maxLines = 2 }, lp(0, WRAP, 1f))
+            addView(label("%,d원 이상".format(f.price), 12f, Palette.ACCENT, HEAVY))
         }, lp(MATCH, WRAP))
         val w = Text.words(f.places).map { if (dislike) Korea.short(it) else it }
-        texts.addView(label(if (w.isEmpty()) "지역 없음" else "${w.size}곳 · " + w.joinToString(", "), 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+        if (!dislike) texts.addView(label(if (w.isEmpty()) "지역 없음" else "${w.size}곳 · " + w.joinToString(", "), 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
         addView(texts, lp(0, WRAP, 1f))
         addView(Switch(context).apply {
             isChecked = f.enabled
@@ -490,7 +490,7 @@ class MainActivity : Activity() {
     private val trees = HashMap<String, CheckTree>()
     private val treeSave = HashMap<String, android.widget.TextView>()
     private val treeSaved = HashMap<String, () -> List<String>>()
-    private var dislikePriceField: EditText? = null
+    private var dislikeField: EditText? = null
 
     private fun showTreeSave(key: String, extraDirty: Boolean = false) {
         val b = treeSave[key] ?: return
@@ -545,26 +545,37 @@ class MainActivity : Activity() {
                 "도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼쳐요. 충북·충남·세종은 동·리까지 있어요. 다 고른 뒤 '저장'을 누르세요.",
             { c.noGo }) { c.noGo.clear(); c.noGo += it }
         content.addView(View(this), lp(MATCH, dp(12)))
-        val first = c.dislikes.firstOrNull()
-        val price = dislikePriceField ?: numberField((first?.price ?: 0).toLong(), "0").also { dislikePriceField = it }
-        val priceRow = vbox(2).apply {
-            addView(fieldLabel("추가 금액 (체크한 곳 모두)"))
-            (price.parent as? android.view.ViewGroup)?.removeView(price)
-            addView(unitRow(price, "원 더함"), lp(MATCH, WRAP))
-        }
-        fun priceNow() = price.longValue(0, 0, 10_000_000).toInt()
-        price.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-            override fun afterTextChanged(e: android.text.Editable?) { showTreeSave("dislike", priceNow() != (cfg.dislikes.firstOrNull()?.price ?: 0)) }
-        })
-        treeSection("dislike", "비선호지역",
-            "체크한 지역으로 가는 콜은 최소 수락 요금(운행 시간)에 아래 금액을 더해서, 그 이상이면 잡아요.",
-            { c.dislikes.filter { it.enabled }.flatMap { Text.words(it.places) }.distinct() },
-            extra = priceRow, extraDirty = { priceNow() != (cfg.dislikes.firstOrNull()?.price ?: 0) }) { tokens ->
-            c.dislikes.clear()
-            if (tokens.isNotEmpty()) c.dislikes += FixedArea(name = "비선호지역", places = tokens.joinToString(", "), price = priceNow())
-        }
+        // 비선호지역: 글자로 써서 넣기 (한 줄에 '지역명 금액'). 복사·붙여넣기로 한 번에 옮길 수 있게.
+        content.addView(header("비선호지역"))
+        content.addView(label("한 줄에 '지역명 설정금액'으로 써요. 그 지역으로 가는 콜은 설정 금액 이상만 잡아요. " +
+            "운행 시간으로 계산한 최소 수락 요금이 더 크면 그 금액을 써요. 여러 곳에 들면 가장 큰 설정 금액을 써요.\n" +
+            "예)\n용암동 20000\n내수읍, 미원면 25000", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), dp(6)) })
+        val saved = Config.dislikesText(c.dislikes)
+        val box = dislikeField ?: textField(saved, "용암동 20000", multi = true).apply { minLines = 4; gravity = Gravity.TOP or Gravity.START }
+            .also { dislikeField = it }
+        (box.parent as? android.view.ViewGroup)?.removeView(box)
+        content.addView(card().apply { addView(box, lp(MATCH, WRAP)) })
+        content.addView(hbox(8).apply {
+            addView(pillButton("복사", Palette.CARD, Palette.TEXT, heightDp = 52) {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("비선호지역", box.text.toString()))
+                Toast.makeText(this@MainActivity, "복사했어요", Toast.LENGTH_SHORT).show()
+            }, lp(0, WRAP, 1f))
+            addView(pillButton("붙여넣기", Palette.CARD, Palette.TEXT, heightDp = 52) {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()
+                if (t.isNullOrBlank()) Toast.makeText(this@MainActivity, "복사한 글자가 없어요", Toast.LENGTH_SHORT).show()
+                else box.setText(t.trim())
+            }, lp(0, WRAP, 1f))
+            addView(pillButton("저장", Palette.ACCENT, Palette.CARD, heightDp = 52) {
+                val list = Config.parseDislikes(box.text.toString())
+                val bad = box.text.toString().lines().count { it.isNotBlank() } - list.size
+                c.dislikes.clear(); c.dislikes += list
+                save()
+                box.setText(Config.dislikesText(c.dislikes))
+                Toast.makeText(this@MainActivity, "비선호지역 ${list.size}줄 저장" + (if (bad > 0) " (금액 없는 ${bad}줄은 버림)" else ""), Toast.LENGTH_LONG).show()
+            }, lp(0, WRAP, 1f))
+        }, lp(MATCH, WRAP))
     }
 
     /** 분 → '5분' (예전에 초까지 넣은 값은 가까운 분으로). */

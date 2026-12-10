@@ -22,7 +22,7 @@ class UpTier(
 /**
  * 금액을 정한 지역 묶음.
  * 고정 금액 지역: 이 지역으로 가는 콜은 [price]원 이상이면 수락.
- * 비선호지역: 이 지역(전국 칸 글자, [Korea])으로 가는 콜은 필요한 금액에 [price]원을 더한다.
+ * 비선호지역: 이 지역(써서 넣은 지역명)으로 가는 콜은 [price]원(설정 금액) 이상만 잡는다 (최소 수락 요금이 더 크면 그 금액).
  */
 class FixedArea(
     val id: String = UUID.randomUUID().toString(),
@@ -129,11 +129,11 @@ class Config(
     val cells: MutableSet<String> = linkedSetOf()
     /** 칸을 저장한 적이 있는지. 없으면 기본 칠하기(assets/default_cells.txt)를 넣는다. */
     var cellsSaved: Boolean = false
-    /** 비선호지역: 이 지역으로 가는 콜은 필요한 금액에 정한 금액을 더한다. */
+    /** 비선호지역: 이 지역으로 가는 콜은 설정 금액 이상만 잡는다. */
     val dislikes: MutableList<FixedArea> = mutableListOf()
 
     fun toJson(): JSONObject = JSONObject()
-        .put("v", 10)
+        .put("v", 11)
         .put("maxStartKm", maxStartKm).put("never", never)
         .put("refreshText", refreshText)
         .put("practice", practice).put("preferred", preferred).put("order", order)
@@ -160,6 +160,22 @@ class Config(
             if (Text.words(list).any { Text.norm(it) == Text.norm(w) }) list
             else listOf(list.trim().trimEnd(','), w).filter { it.isNotBlank() }.joinToString(", ")
 
+        /**
+         * 비선호지역 글자 → 목록. 한 줄에 '지역명 금액' (예: '용암동 20000', '용암동, 금천동 20,000원').
+         * 금액이 없거나 지역명이 없는 줄은 버린다.
+         */
+        fun parseDislikes(text: String): List<FixedArea> = text.lines().mapNotNull { line ->
+            val m = Regex("""(\d[\d,]*)\s*원?\s*$""").find(line.trim()) ?: return@mapNotNull null
+            val price = m.groupValues[1].replace(",", "").toLongOrNull()?.coerceAtMost(10_000_000)?.toInt() ?: return@mapNotNull null
+            val places = Text.words(line.trim().substring(0, m.range.first).replace(Regex("\\s{2,}"), " "))
+            if (places.isEmpty() || price <= 0) null
+            else FixedArea(name = places.joinToString(", "), places = places.joinToString(", "), price = price)
+        }
+
+        /** 목록 → 글자 (한 줄에 '지역명 금액'). 복사·붙여넣기용. */
+        fun dislikesText(list: List<FixedArea>): String =
+            list.filter { it.enabled }.joinToString("\n") { "${Text.words(it.places).joinToString(", ")} ${it.price}" }
+
         private fun JSONObject.dbl(key: String, def: Double) = optDouble(key, def).takeIf { !it.isNaN() } ?: def
 
         fun fromJson(o: JSONObject): Config {
@@ -183,7 +199,8 @@ class Config(
             o.optJSONArray("noGo")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { c.noGo += it } }
             c.cellsSaved = o.has("cells")
             o.optJSONArray("cells")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.contains(':') }?.let { c.cells += it } }
-            o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
+            // v11부터 비선호지역 금액은 '더하는 금액'이 아니라 '설정 금액'. 예전 것은 뜻이 달라 버린다.
+            if (o.optInt("v", 0) >= 11) o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
             c.excludeTmap = o.optBoolean("excludeTmap", false)
             c.excludeOpen = o.optBoolean("excludeOpen", false)
