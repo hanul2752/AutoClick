@@ -468,45 +468,44 @@ class MainActivity : Activity() {
     }
 
     /** 지역 설정 탭: 운행하지 않는 지역, 비선호지역. */
+    /** 운행하지 않는 지역 체크 목록 (다시 그려도 체크한 것이 남게 화면에 하나만 둔다). */
+    private var noGoTree: CheckTree? = null
+    private var noGoSave: android.widget.TextView? = null
+
+    private fun noGoDirty(): Boolean = noGoTree?.tokens()?.toSet() != cfg.noGo.toSet()
+
+    private fun showNoGoSave() {
+        val b = noGoSave ?: return
+        val n = noGoTree?.tokens()?.size ?: 0
+        b.text = if (noGoDirty()) "저장 (${n}곳)" else "저장됨 (${n}곳)"
+        b.alpha = if (noGoDirty()) 1f else 0.5f
+    }
+
     private fun areaTab() {
         val c = cfg
-        content.addView(sectionTitle("운행하지 않는 지역", "+ 추가", 24f) { pickNoGo() })
-        content.addView(label("여기 넣은 지역으로 가는 콜은 안 잡아요. 나머지 지역은 모두 최소 수락 요금(운행 시간)으로 판단해요. " +
-            "도·시·군·구·읍으로 고를 수 있고, 도를 고르면 그 안 전부가 빠져요.", 12f, Palette.TEXT2)
+        content.addView(header("운행하지 않는 지역"))
+        content.addView(label("체크한 지역으로 가는 콜은 안 잡아요. 나머지는 모두 최소 수락 요금(운행 시간)으로 판단해요. " +
+            "도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼쳐요. 다 고른 뒤 '저장'을 누르세요.", 12f, Palette.TEXT2)
             .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
-        content.addView(card().apply {
-            if (c.noGo.isEmpty()) addView(label("아직 없어요. '+ 추가'로 골라요.", 13f, Palette.TEXT2))
-            c.noGo.forEachIndexed { i, t ->
-                if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
-                addView(hbox(8).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    minimumHeight = dp(48)
-                    addView(label(Korea.short(t), 15f, Palette.TEXT, BOLD), lp(0, WRAP, 1f))
-                    addView(label("✕", 16f, Palette.TEXT2, BOLD).apply {
-                        gravity = Gravity.CENTER
-                        isClickable = true
-                        background = pressable(oval(0))
-                        contentDescription = "${Korea.short(t)} 빼기"
-                        setOnClickListener { c.noGo.remove(t); save(); render() }
-                    }, lp(dp(44), dp(44)))
-                }, lp(MATCH, WRAP))
-            }
-        })
+        val tree = noGoTree ?: CheckTree(this, Korea.roots(this), c.noGo) { showNoGoSave() }.also { noGoTree = it }
+        (tree.view.parent as? android.view.ViewGroup)?.removeView(tree.view)
+        val saveBtn = pillButton("저장", Palette.ACCENT, Palette.CARD, heightDp = 52) {
+            val t = noGoTree ?: return@pillButton
+            c.noGo.clear()
+            c.noGo += t.tokens()
+            save()
+            Toast.makeText(this, "운행하지 않는 지역 ${c.noGo.size}곳 저장", Toast.LENGTH_SHORT).show()
+            showNoGoSave()
+        }
+        noGoSave = saveBtn.getChildAt(saveBtn.childCount - 1) as? android.widget.TextView
+        content.addView(card().apply { addView(tree.view, lp(MATCH, WRAP)) })
+        content.addView(saveBtn)
+        showNoGoSave()
         content.addView(sectionTitle("비선호지역", "+ 추가", 24f) { editDislike(null) }, lp(MATCH, WRAP).apply { topMargin = dp(12) })
         content.addView(label("여기 넣은 지역으로 가는 콜은 최소 수락 요금(운행 시간)에 정한 금액을 더해서, 그 이상이면 잡아요.", 12f, Palette.TEXT2)
             .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
         if (c.dislikes.isEmpty()) content.addView(card().apply { addView(label("아직 없어요.", 13f, Palette.TEXT2)) })
         c.dislikes.forEach { content.addView(fixedRow(it, Palette.CARD, dislike = true) {}) }
-    }
-
-    private fun pickNoGo() {
-        val c = cfg
-        RegionPicker(this, "운행하지 않는 지역", c.noGo, { words ->
-            c.noGo.clear()
-            c.noGo += words.distinct()
-            save()
-            render()
-        }, eupOnly = true, tree = Korea.roots(this)).show()
     }
 
     private fun editDislike(f: FixedArea?) {
