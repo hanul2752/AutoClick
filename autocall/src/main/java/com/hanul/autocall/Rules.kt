@@ -92,7 +92,7 @@ class Config(
     var excludeTmap: Boolean = false
     var excludeOpen: Boolean = false
     var excludeAffiliate: Boolean = false
-    /** 티맵 연습 모드: 티맵 콜은 잡을 콜이어도 콜수락을 누르지 않는다 (티맵 화면 읽기를 맞출 때까지). */
+    /** 티맵확인모드: 티맵 콜은 잡을 콜이어도 콜수락을 누르지 않는다 (티맵 화면 읽기를 맞출 때까지). */
     var tmapPractice: Boolean = true
     /** 자동 복귀: 실행 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 운행이 끝나면 다시 시작할지 묻는다. */
     var autoReturn: Boolean = true

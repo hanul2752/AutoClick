@@ -297,7 +297,7 @@ class Engine(
                 val q = Judge.quick(ctx, src, call, cfg)
                 if (q == null) {
                     if (cfg.practice || (tmap && cfg.tmapPractice)) {
-                        val why = if (cfg.practice) "연습 모드" else "티맵 연습 모드"
+                        val why = if (cfg.practice) "연습 모드" else "티맵확인모드"
                         hold(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · $why: 수락 안 누름)"), call, s, close, now, accept.pkg)
                     } else {
                         click(accept)
@@ -317,7 +317,7 @@ class Engine(
             when (j.verdict) {
                 Verdict.GRAB -> if (cfg.practice || (tmap && cfg.tmapPractice)) {
                     // 연습 모드: 수락은 안 누르고, 직접 수락할 시간을 준 뒤 닫고 계속 찾는다.
-                    val why = if (cfg.practice) "연습 모드" else "티맵 연습 모드"
+                    val why = if (cfg.practice) "연습 모드" else "티맵확인모드"
                     hold(Judgement(Verdict.GRAB, j.reason + " ($why: 수락 안 누름)"), call, s, close, now, accept.pkg)
                 } else {
                     click(accept)

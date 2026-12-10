@@ -781,7 +781,7 @@ class MainActivity : Activity() {
             addView(label("콜의 운행 시간이 든 단계 하나의 금액을 최소 수락 요금(운행 시간)에 더해서, 그 이상이면 수락해요. 체크를 끈 단계는 안 더해요. 운행 시간을 못 읽으면 켠 단계 중 가장 큰 금액을 더해요. 고정 금액 지역은 더하지 않아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("6. 제휴콜·콜 앱 설정"))
             addView(label("제휴콜·경유콜도 일반 콜과 같게 판단해요. 단, 제휴와 경유가 둘 다 있는 콜은 조건이 맞아도 수락하지 않고 5초 열어 두었다가 닫아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(switchRow("티맵 연습 모드", tmapPractice, "티맵 콜은 잡을 콜이어도 콜수락을 누르지 않음") { tmapPractice = it }, lp(MATCH, WRAP))
+            addView(switchRow("티맵확인모드", tmapPractice, "티맵 콜은 잡을 콜이어도 콜수락을 누르지 않음") { tmapPractice = it }, lp(MATCH, WRAP))
             addView(switchRow("자동 복귀", autoReturn, "찾는 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 운행이 끝나면 다시 시작할지 물음") { autoReturn = it }, lp(MATCH, WRAP))
             addView(switchRow("귀가지원콜 수락", homeCall, "켜면 일반 콜처럼 판단해 '자동 수락'을 누름 (안 맞으면 거절). 끄면 아무것도 안 누르고 기다림") { homeCall = it }, lp(MATCH, WRAP))
             addView(label("티맵 화면 읽기가 맞는지 기록으로 확인할 때까지 켜 두세요.", 12f, Palette.TEXT2))
