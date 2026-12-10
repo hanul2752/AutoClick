@@ -54,7 +54,8 @@ class Config(
     var never: String = "",
     /** 맞는 콜이 없을 때 누를 버튼 글자와 간격. */
     var refreshText: String = "새로고침",
-    var refreshMs: Long = 2000,
+    /** 새로고침 간격은 3초로 고정 (설정에서 바꾸지 않음). */
+    var refreshMs: Long = REFRESH_MS,
     /** 탐지 방지: 새로고침 간격을 간격~간격+1초 사이 무작위로, 누르는 위치도 흔든다. */
     var jitter: Boolean = true,
     /** 선호 도착지: 맞는 콜이 여럿이면 이 지역으로 가는 콜부터 연다 (쉼표로 여러 개). */
@@ -136,7 +137,7 @@ class Config(
     fun toJson(): JSONObject = JSONObject()
         .put("v", 9)
         .put("maxStartKm", maxStartKm).put("never", never)
-        .put("refreshText", refreshText).put("refreshMs", refreshMs).put("jitter", jitter)
+        .put("refreshText", refreshText).put("jitter", jitter)
         .put("practice", practice).put("preferred", preferred).put("order", order)
         .put("prefPriceMargin", prefPriceMargin).put("prefKmMargin", prefKmMargin)
         .put("basePrice", basePrice).put("baseMinutes", baseMinutes).put("stepMinutes", stepMinutes).put("stepPrice", stepPrice)
@@ -152,6 +153,8 @@ class Config(
     companion object {
         /** 업단가 단계는 최대 이만큼까지 추가할 수 있다. */
         const val UP_MAX = 10
+        /** 새로고침 간격 (고정). */
+        const val REFRESH_MS = 3000L
 
         private fun JSONObject.dbl(key: String, def: Double) = optDouble(key, def).takeIf { !it.isNaN() } ?: def
 
@@ -160,7 +163,7 @@ class Config(
                 o.dbl("maxStartKm", 3.0).takeIf { it > 0 } ?: 3.0,
                 o.optString("never", ""),
                 o.optString("refreshText", "새로고침").ifBlank { "새로고침" },
-                o.optLong("refreshMs", 2000).coerceAtLeast(500),
+                REFRESH_MS,
                 o.optBoolean("jitter", true),
                 preferred = o.optString("preferred", ""),
                 order = o.optString("order", "price,near"),

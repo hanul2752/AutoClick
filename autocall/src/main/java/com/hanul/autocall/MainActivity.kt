@@ -621,7 +621,6 @@ class MainActivity : Activity() {
         val c = cfg
         val km = decimalField(c.maxStartKm)
         val never = textField(c.never, "예: 예약, 대리운전 아님")
-        val interval = TimeField(this, c.refreshMs, listOf(TimeUnitChoice.SEC, TimeUnitChoice.MS))
         var jitter = c.jitter
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         val prefPrice = numberField(c.prefPriceMargin.toLong(), "0")
@@ -793,9 +792,8 @@ class MainActivity : Activity() {
             addView(fieldLabel("새로고침을 누를 앱"))
             addView(appGroup, lp(MATCH, WRAP))
             addView(label("폴드폰에 카카오와 티맵을 같이 띄웠을 때 어느 앱의 새로고침을 누를지 골라요. 둘 다면 왼쪽 것을 누르고 0.2초 뒤 오른쪽 것을 눌러요. 티맵만·둘 다를 고르면 티맵 콜도 판단해요 (콜수락·거절).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(fieldLabel("새로고침 간격"))
-            addView(interval.view, lp(MATCH, WRAP))
-            addView(switchRow("탐지 방지", jitter, "간격~간격+1초 무작위 (2초면 2~3초), 누르는 위치 ±30%") { jitter = it }, lp(MATCH, WRAP))
+            addView(label("새로고침 간격은 3초로 정해져 있어요.", 12f, Palette.TEXT2))
+            addView(switchRow("탐지 방지", jitter, "3~4초 사이 무작위, 누르는 위치 ±30%") { jitter = it }, lp(MATCH, WRAP))
             addView(sectionTitle("8. 고정 금액 지역", "+ 추가", 16f) { editFixed(null) { drawFixed() } }, lp(MATCH, WRAP).apply { topMargin = dp(14) })
             addView(fixedBox, lp(MATCH, WRAP))
         }
@@ -805,7 +803,6 @@ class MainActivity : Activity() {
             .setPositiveButton("저장") { _, _ ->
                 c.maxStartKm = km.text.toString().trim().toDoubleOrNull()?.takeIf { it > 0 }?.coerceAtMost(1000.0) ?: c.maxStartKm
                 c.never = never.text.toString().trim()
-                c.refreshMs = interval.valueMs(2000, 500, 600_000)
                 c.jitter = jitter
                 c.preferred = preferred.text.toString().trim()
                 c.order = order.joinToString(",")
