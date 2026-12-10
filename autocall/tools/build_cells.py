@@ -1,7 +1,7 @@
 # 위치정보요약DB(entrc, UTF-8) → 바로콜 지도 칸 자료 (cells.tsv, cellnames.tsv)
 import sys, collections, math
 from pyproj import Transformer
-LAT0, LON0, DLAT, DLON = 36.0, 126.5, 0.0045, 0.0056
+LAT0, LON0, DLAT, DLON = 36.0, 126.5, 0.00225, 0.0028
 AREAS = ("청주시", "진천군", "음성군", "증평군")
 tr = Transformer.from_crs("EPSG:5179", "EPSG:4326", always_xy=True)
 src, out_dir = sys.argv[1], sys.argv[2]
@@ -42,10 +42,10 @@ for (sgg, road), lst in sorted(by_road.items()):
             lines.append(f"{sgg}\t{road}\t{s}\t{e}\t{cell}"); s = e = num; cell = c
     lines.append(f"{sgg}\t{road}\t{s}\t{e}\t{cell}")
 open(f"{out_dir}/cells.tsv", "w", encoding="utf-8").write("\n".join(lines) + "\n")
-# 건물 이름: 여러 곳(5칸 넘게)에 흩어진 흔한 이름은 뺀다
+# 건물 이름: 여러 곳(250m 칸 20개 넘게)에 흩어진 흔한 이름은 뺀다
 nl = []
 for (sgg, nm), c in sorted(name_cells.items()):
-    if len(name_places[nm]) > 5:
+    if len(name_places[nm]) > 20:
         continue
     nl.append(f"{sgg}\t{nm}\t{c.most_common(1)[0][0]}")
 open(f"{out_dir}/cellnames.tsv", "w", encoding="utf-8").write("\n".join(nl) + "\n")

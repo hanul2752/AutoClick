@@ -22,7 +22,7 @@ class UpTier(
 /**
  * 금액을 정한 지역 묶음.
  * 고정 금액 지역: 이 지역으로 가는 콜은 [price]원 이상이면 수락.
- * 비선호지역: 이 지역(전국 칸 글자, [Korea])으로 가는 콜은 필요한 금액에 [price]원을 더한다.
+ * 비선호지역: 이 지역(써서 넣은 지역명)으로 가는 콜은 [price]원(설정 금액) 이상만 잡는다 (최소 수락 요금이 더 크면 그 금액).
  */
 class FixedArea(
     val id: String = UUID.randomUUID().toString(),
@@ -56,8 +56,6 @@ class Config(
     var refreshText: String = "새로고침",
     /** 새로고침 간격은 3초로 고정 (설정에서 바꾸지 않음). */
     var refreshMs: Long = REFRESH_MS,
-    /** 탐지 방지: 새로고침 간격을 간격~간격+1초 사이 무작위로, 누르는 위치도 흔든다. */
-    var jitter: Boolean = true,
     /** 선호 도착지: 맞는 콜이 여럿이면 이 지역으로 가는 콜부터 연다 (쉼표로 여러 개). */
     var preferred: String = "",
     /** 잡는 순서: price(금액)·near(가까운 순)을 쉼표로. */
@@ -66,14 +64,14 @@ class Config(
     var prefPriceMargin: Int = 1000,
     /** 우선 선택 선호도착지 범위: 1등 콜보다 출발지가 이만큼 멀어도(km) 선호도착지를 먼저 잡는다. */
     var prefKmMargin: Double = 1.0,
-    /** 연습 모드: 잡을 콜이어도 '수락'은 누르지 않고 멈춘다 (기록만). */
+    /** 테스트 모드: 잡을 콜이어도 '수락'은 누르지 않고 멈춘다 (기록만). */
     var practice: Boolean = true,
     /** 최소 수락 요금: 운행 [baseMinutes]분까지는 이 금액 이상이면 수락. */
     var basePrice: Int = 12_000,
-    /** 분 단위, 소수 가능 (5.5 = 5분 30초). */
+    /** 분 단위 (화면에서는 분만 넣음). */
     var baseMinutes: Double = 5.0,
-    /** 그 뒤 [stepMinutes]분마다(소수 가능, 1.5 = 1분 30초) [stepPrice]원씩 오름. */
-    var stepMinutes: Double = 1.5,
+    /** 그 뒤 [stepMinutes]분마다 [stepPrice]원씩 오름. */
+    var stepMinutes: Double = 2.0,
     var stepPrice: Int = 800,
     /** 바로콜 끄기: ▶를 누르면 콜 판단 없이 새로고침만 누른다. */
     var refreshOnly: Boolean = false,
@@ -93,7 +91,7 @@ class Config(
     var excludeTmap: Boolean = false
     var excludeOpen: Boolean = false
     var excludeAffiliate: Boolean = false
-    /** 티맵확인모드: 티맵 콜은 잡을 콜이어도 콜수락을 누르지 않는다 (티맵 화면 읽기를 맞출 때까지). */
+    /** 티맵테스트모드: 티맵 콜은 잡을 콜이어도 콜수락을 누르지 않는다 (티맵 화면 읽기를 맞출 때까지). */
     var tmapPractice: Boolean = true
     /** 자동 복귀: 실행 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 운행이 끝나면 다시 시작할지 묻는다. */
     var autoReturn: Boolean = true
@@ -124,30 +122,25 @@ class Config(
 
     /** 고정 금액 지역 목록. */
     val fixedAreas: MutableList<FixedArea> = mutableListOf()
-    /** 고정 금액 지역에서 제휴+경유 콜도 수락 (끄면 지금처럼 열기만). */
-    var fixedAffVia: Boolean = false
-    /** 고정 금액 지역에서 경유 콜도 수락 (끄면 일반 계산으로 판단). */
-    var fixedVia: Boolean = false
 
     /** 운행하지 않는 지역 (전국 칸 글자: '전라남도', '충청북도 청주시 청원구 오창읍'). 이 안으로 가는 콜은 안 잡음. */
     val noGo: MutableList<String> = mutableListOf()
-    /** 지도 칸(500m, [Grid])에서 칠한 칸 = 가는 곳. 칠한 칸이 있는 시·군은 칠한 칸으로 가는 콜만. */
+    /** 지도 칸(250m, [Grid])에서 칠한 칸 = 가는 곳. 칠한 칸이 있는 시·군은 칠한 칸으로 가는 콜만. */
     val cells: MutableSet<String> = linkedSetOf()
     /** 칸을 저장한 적이 있는지. 없으면 기본 칠하기(assets/default_cells.txt)를 넣는다. */
     var cellsSaved: Boolean = false
-    /** 비선호지역: 이 지역으로 가는 콜은 필요한 금액에 정한 금액을 더한다. */
+    /** 비선호지역: 이 지역으로 가는 콜은 설정 금액 이상만 잡는다. */
     val dislikes: MutableList<FixedArea> = mutableListOf()
 
     fun toJson(): JSONObject = JSONObject()
-        .put("v", 10)
+        .put("v", 12)
         .put("maxStartKm", maxStartKm).put("never", never)
-        .put("refreshText", refreshText).put("jitter", jitter)
+        .put("refreshText", refreshText)
         .put("practice", practice).put("preferred", preferred).put("order", order)
         .put("prefPriceMargin", prefPriceMargin).put("prefKmMargin", prefKmMargin)
         .put("basePrice", basePrice).put("baseMinutes", baseMinutes).put("stepMinutes", stepMinutes).put("stepPrice", stepPrice)
         .put("refreshOnly", refreshOnly)
         .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
-        .put("fixedAffVia", fixedAffVia).put("fixedVia", fixedVia)
         .put("noGo", JSONArray().apply { noGo.forEach { put(it) } })
         .put("cells", JSONArray().apply { cells.forEach { put(it) } })
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
@@ -167,6 +160,22 @@ class Config(
             if (Text.words(list).any { Text.norm(it) == Text.norm(w) }) list
             else listOf(list.trim().trimEnd(','), w).filter { it.isNotBlank() }.joinToString(", ")
 
+        /**
+         * 비선호지역 글자 → 목록. 한 줄에 '지역명 금액' (예: '용암동 20000', '용암동, 금천동 20,000원').
+         * 금액이 없거나 지역명이 없는 줄은 버린다.
+         */
+        fun parseDislikes(text: String): List<FixedArea> = text.lines().mapNotNull { line ->
+            val m = Regex("""(\d[\d,]*)\s*원?\s*$""").find(line.trim()) ?: return@mapNotNull null
+            val price = m.groupValues[1].replace(",", "").toLongOrNull()?.coerceAtMost(10_000_000)?.toInt() ?: return@mapNotNull null
+            val places = Text.words(line.trim().substring(0, m.range.first).replace(Regex("\\s{2,}"), " "))
+            if (places.isEmpty() || price <= 0) null
+            else FixedArea(name = places.joinToString(", "), places = places.joinToString(", "), price = price)
+        }
+
+        /** 목록 → 글자 (한 줄에 '지역명 금액'). 복사·붙여넣기용. */
+        fun dislikesText(list: List<FixedArea>): String =
+            list.filter { it.enabled }.joinToString("\n") { "${Text.words(it.places).joinToString(", ")} ${it.price}" }
+
         private fun JSONObject.dbl(key: String, def: Double) = optDouble(key, def).takeIf { !it.isNaN() } ?: def
 
         fun fromJson(o: JSONObject): Config {
@@ -175,25 +184,29 @@ class Config(
                 o.optString("never", "").let { if (o.optInt("v", 0) < 10) addWord(it, DEFAULT_NEVER) else it },
                 o.optString("refreshText", "새로고침").ifBlank { "새로고침" },
                 REFRESH_MS,
-                o.optBoolean("jitter", true),
                 preferred = o.optString("preferred", ""),
                 order = o.optString("order", "price,near"),
                 prefPriceMargin = o.optInt("prefPriceMargin", 1000).coerceAtLeast(0),
                 prefKmMargin = o.dbl("prefKmMargin", 1.0).coerceAtLeast(0.0),
                 practice = o.optBoolean("practice", true),
                 basePrice = o.optInt("basePrice", 12_000).coerceAtLeast(0),
-                baseMinutes = o.dbl("baseMinutes", 5.0).coerceAtLeast(0.0),
-                stepMinutes = o.dbl("stepMinutes", 1.5).coerceAtLeast(0.0),
+                baseMinutes = Math.round(o.dbl("baseMinutes", 5.0).coerceAtLeast(0.0)).toDouble(),
+                stepMinutes = Math.round(o.dbl("stepMinutes", 2.0).coerceAtLeast(0.0)).toDouble(),
                 stepPrice = o.optInt("stepPrice", 800).coerceAtLeast(0),
                 refreshOnly = o.optBoolean("refreshOnly", false),
             )
             o.optJSONArray("fixed")?.let { f -> for (i in 0 until f.length()) c.fixedAreas += FixedArea.fromJson(f.getJSONObject(i)) }
-            c.fixedAffVia = o.optBoolean("fixedAffVia", false)
-            c.fixedVia = o.optBoolean("fixedVia", false)
             o.optJSONArray("noGo")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { c.noGo += it } }
             c.cellsSaved = o.has("cells")
-            o.optJSONArray("cells")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.contains(':') }?.let { c.cells += it } }
-            o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
+            // v12부터 칸이 250m. 예전(500m) 칸은 4칸으로 나눠 그대로 칠한다.
+            val half = o.optInt("v", 0) < 12
+            o.optJSONArray("cells")?.let { a ->
+                for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.contains(':') }?.let { id ->
+                    if (half) runCatching { c.cells += Grid.split(id) } else c.cells += id
+                }
+            }
+            // v11부터 비선호지역 금액은 '더하는 금액'이 아니라 '설정 금액'. 예전 것은 뜻이 달라 버린다.
+            if (o.optInt("v", 0) >= 11) o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
             c.excludeTmap = o.optBoolean("excludeTmap", false)
             c.excludeOpen = o.optBoolean("excludeOpen", false)

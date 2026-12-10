@@ -115,7 +115,7 @@ class Engine(
         val cfg = ConfigStore.get(ctx)
         var d = if (refreshOnly) REFRESH_ONLY_MS else cfg.refreshMs
         // 탐지 방지: 정한 간격 ~ 간격+1초 사이에서 무작위 (2초면 2~3초).
-        if (cfg.jitter) d += Random.nextLong(0, 1001)
+        d += Random.nextLong(0, 1001)
         return d.coerceAtLeast(500)
     }
 
@@ -185,7 +185,7 @@ class Engine(
             return
         }
         val head = headsUp(words)
-        val how = if (head != null) { tap(head, cfg.jitter); "알림 누름" } else {
+        val how = if (head != null) { tap(head); "알림 누름" } else {
             val ok = runCatching { n?.contentIntent?.send(); n?.contentIntent != null }.getOrDefault(false)
             if (ok) "알림 열기" else "열 수 없음"
         }
@@ -308,7 +308,7 @@ class Engine(
                 val q = Judge.quick(ctx, src, call, cfg)
                 if (q == null) {
                     if (cfg.practice || (tmap && cfg.tmapPractice)) {
-                        val why = if (cfg.practice) "연습 모드" else "티맵확인모드"
+                        val why = if (cfg.practice) "테스트 모드" else "티맵테스트모드"
                         hold(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · $why: 수락 안 누름)"), call, s, close, now, accept.pkg)
                     } else {
                         click(accept)
@@ -327,8 +327,8 @@ class Engine(
             }
             when (j.verdict) {
                 Verdict.GRAB -> if (cfg.practice || (tmap && cfg.tmapPractice)) {
-                    // 연습 모드: 수락은 안 누르고, 직접 수락할 시간을 준 뒤 닫고 계속 찾는다.
-                    val why = if (cfg.practice) "연습 모드" else "티맵확인모드"
+                    // 테스트 모드: 수락은 안 누르고, 직접 수락할 시간을 준 뒤 닫고 계속 찾는다.
+                    val why = if (cfg.practice) "테스트 모드" else "티맵테스트모드"
                     hold(Judgement(Verdict.GRAB, j.reason + " ($why: 수락 안 누름)"), call, s, close, now, accept.pkg)
                 } else {
                     click(accept)
@@ -360,12 +360,12 @@ class Engine(
                 val why = if (never != null) "콜 제외 단어 '$never' → 넘기기" else "상세에서 안 잡은 콜 → 넘기기"
                 if (pk != lastPopupKey) record(Judgement(Verdict.SKIP, why), call, s, "팝업", notify = false, pkg = pass.pkg)
                 lastPopupKey = pk
-                tap(pass, cfg.jitter)
+                tap(pass)
                 settle(600)
                 return
             }
             ok.pkg?.let { if (it != target) popupPkgs += it }
-            tap(ok, cfg.jitter)
+            tap(ok)
             val first = pk != lastPopupKey
             lastPopupKey = pk
             opened = call
@@ -399,7 +399,7 @@ class Engine(
             if (never != null || c.key in rejected) {
                 if (card.close != null && cardKey != c.key) {
                     cardKey = c.key
-                    tap(card.close, cfg.jitter)
+                    tap(card.close)
                     val why = if (never != null) "콜카드: 콜 제외 단어 '$never' → 안 누르고 X로 지움" else "상세에서 안 잡은 콜카드 → X로 지움"
                     CallLog.add(ctx, "콜카드", why, c.describe(), appWhere(pkg, app, "콜카드"), "")
                     settle(600)
@@ -481,8 +481,8 @@ class Engine(
      */
     private fun refresh(s: Snapshot, words: List<String>, cfg: Config) {
         val btns = CallApps.pick(s, words, cfg.refreshApps)
-        btns.firstOrNull()?.let { tap(it, cfg.jitter) }
-        btns.drop(1).forEachIndexed { i, b -> handler.postDelayed({ if (running) tap(b, cfg.jitter) }, 200L * (i + 1)) }
+        btns.firstOrNull()?.let { tap(it) }
+        btns.drop(1).forEachIndexed { i, b -> handler.postDelayed({ if (running) tap(b) }, 200L * (i + 1)) }
         onRefresh(btns.isNotEmpty())
     }
 
@@ -635,15 +635,15 @@ class Engine(
 
     private fun sec(ms: Long) = "%.2f".format(ms / 1000.0)
 
-    /** 손가락 터치처럼: 버튼 안쪽 가운데 부근 한 점을 잠깐 누른다. 흔들기가 켜져 있으면 위치·누르는 시간을 조금씩 바꾼다. */
-    private fun tap(n: Node, jitter: Boolean) {
+    /** 손가락 터치처럼: 버튼 안쪽 가운데 부근 한 점을 잠깐 누른다. 탐지 방지(항상)로 위치·누르는 시간을 조금씩 바꾼다. */
+    private fun tap(n: Node) {
         val b = n.bounds
-        // 글자 가운데 기준, 탐지 방지가 켜져 있으면 글자 크기의 ±30% 안에서 조금씩 벗어난다.
-        val dx = if (jitter) (Random.nextDouble(-0.3, 0.3) * (b.right - b.left)).toFloat() else 0f
-        val dy = if (jitter) (Random.nextDouble(-0.3, 0.3) * (b.bottom - b.top)).toFloat() else 0f
+        // 글자 가운데 기준, 글자 크기의 ±30% 안에서 조금씩 벗어난다.
+        val dx = (Random.nextDouble(-0.3, 0.3) * (b.right - b.left)).toFloat()
+        val dy = (Random.nextDouble(-0.3, 0.3) * (b.bottom - b.top)).toFloat()
         val path = Path().apply { moveTo(b.centerX() + dx, b.centerY() + dy) }
         onTap(b.centerX() + dx, b.centerY() + dy)
-        val ms = if (jitter) Random.nextLong(60, 121) else 80L
+        val ms = Random.nextLong(60, 121)
         // 터치가 취소되거나 못 보내면 버튼(누를 수 있는 부모)을 직접 누른다.
         val fallback = { runCatching { clickable(n.info)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) } }
         if (covered(b.centerX() + dx, b.centerY() + dy)) {

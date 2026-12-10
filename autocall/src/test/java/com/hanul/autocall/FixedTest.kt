@@ -26,16 +26,10 @@ class FixedTest {
         assertEquals(Verdict.SKIP, v(call("세종 조치원읍", 29000)))
     }
 
-    @Test fun via_switch() {
-        assertEquals(Verdict.SKIP, v(call("세종 조치원읍", 30000, extra = "경유")))
-        assertEquals(Verdict.GRAB, v(call("세종 조치원읍", 30000, extra = "경유"), cfg().apply { fixedVia = true }))
-    }
-
-    @Test fun affVia_switch() {
-        assertEquals(Verdict.SKIP, v(call("세종 조치원읍", 30000, extra = "제휴 경유")))
-        assertEquals(Verdict.GRAB, v(call("세종 조치원읍", 30000, extra = "제휴 경유"), cfg().apply { fixedAffVia = true }))
-        // 경유 스위치만 켜면 제휴+경유는 아님
-        assertEquals(Verdict.SKIP, v(call("세종 조치원읍", 30000, extra = "제휴 경유"), cfg().apply { fixedVia = true }))
+    @Test fun viaAndAffiliate_priceOnly() {
+        // 고정 금액 지역은 제휴·경유와 상관없이 금액만 맞으면 수락
+        assertEquals(Verdict.GRAB, v(call("세종 조치원읍", 30000, extra = "경유")))
+        assertEquals(Verdict.GRAB, v(call("세종 조치원읍", 30000, extra = "제휴 경유")))
     }
 
     @Test fun affiliateOnly_noExtra() = assertEquals(Verdict.GRAB, v(call("세종 조치원읍", 30000, extra = "제휴")))

@@ -383,9 +383,14 @@ object Judge {
         return if (found == null) dest else "$dest $found"
     }
 
-    /** 도착지가 든 비선호지역과 그 금액 (여럿이면 가장 큰 금액). */
+    /** 도착지가 든 비선호지역과 그 설정 금액 (여럿이면 가장 큰 금액). */
     fun dislike(context: android.content.Context?, dest: String, cfg: Config): FixedArea? =
-        cfg.dislikes.filter { it.enabled && it.price > 0 && Korea.match(context, dest, Text.words(it.places)) != null }.maxByOrNull { it.price }
+        cfg.dislikes.filter { it.enabled && it.price > 0 }.filter { d ->
+            val w = Text.words(d.places)
+            // 써서 넣은 지역명(예: 오창읍, 청원구)은 글자로, 예전 체크 목록 이름은 지역 표로 맞춘다.
+            place(dest, w) != null || Korea.match(context, dest, w) != null ||
+                withDong(context, dest).let { it != dest && place(it, w) != null }
+        }.maxByOrNull { it.price }
 
     private fun later(final: Boolean, why: String) =
         if (final) Judgement(Verdict.OPEN, "$why → 직접 판단") else Judgement(Verdict.MAYBE, why)
@@ -410,11 +415,12 @@ object Judge {
         }
         if (c.price == null) return later(final, "금액을 못 읽음")
         val base = cfg.needPrice(c.minutes) ?: return later(final, "운행 시간을 못 읽음")
-        // 최소 수락 요금(운행 시간별) + 업단가 + 비선호지역 금액.
+        // 최소 수락 요금(운행 시간별) + 업단가. 비선호지역이면 설정 금액이 더 크면 그 금액.
         val up = cfg.upFor(c.minutes)
         val dis = dislike(context, c.dest, cfg)
-        val need = base + up + (dis?.price ?: 0)
-        val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") + (dis?.let { " + 비선호 '${it.name}' %,d원".format(it.price) } ?: "")
+        val need = maxOf(base + up, dis?.price ?: 0)
+        val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") +
+            (dis?.takeIf { it.price > base + up }?.let { " → 비선호 '${it.name}' 설정 금액" } ?: "")
         if (c.price < need) return Judgement(Verdict.SKIP, "운행 ${c.minutes}분$plus → %,d원 미만".format(need))
         // 목록에서 도착지가 잘렸으면 운행하지 않는 지역이 가려졌을 수 있어 열어서 본다.
         if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
@@ -464,8 +470,8 @@ object Judge {
         val up = cfg.upFor(c.minutes)
         if (up > 0) out += "· 업단가 ${c.minutes?.let { "${cfg.upStep(it)}단계(운행 ${it}분)" } ?: "(운행 시간 모름 → 가장 큰 단계)"} ${won(up)}: 필요한 금액에 더함"
         val dis = if (c.dest.isBlank()) null else dislike(context, c.dest, cfg)
-        if (dis != null) out += "· 비선호지역 '${dis.name}' ${won(dis.price)}: 필요한 금액에 더함"
-        val need = cfg.needPrice(c.minutes)?.plus(up + (dis?.price ?: 0))
+        if (dis != null) out += "· 비선호지역 '${dis.name}' 설정 금액 ${won(dis.price)}: 이 금액 이상만 잡음"
+        val need = cfg.needPrice(c.minutes)?.plus(up)?.let { maxOf(it, dis?.price ?: 0) }
         out += when {
             need == null -> "· 운행 시간 못 읽음 → 금액 계산 못 함"
             c.price == null -> "· 운행 ${c.minutes}분 → ${won(need)} 이상 필요 (금액 못 읽음)"
@@ -479,7 +485,7 @@ object Judge {
 
     /**
      * 고정 금액 지역에 드는 콜이면 (그 지역, 금액 이상이라 수락하는지). 안 들면 null.
-     * 제휴+경유·경유 콜은 설정에서 켰을 때만 고정 금액 지역으로 본다. 금액이 모자라면 일반 판단으로 넘어간다.
+     * 제휴·경유와 상관없이 금액만 본다. 금액이 모자라면 일반 판단으로 넘어간다.
      */
     fun fixed(c: Call, cfg: Config, context: android.content.Context? = null): Pair<FixedArea, Boolean>? {
         if (c.dest.isBlank()) return null
@@ -488,7 +494,6 @@ object Judge {
         val a = on.firstOrNull { place(c.dest, Text.words(it.places)) != null }
             ?: withDong(context, c.dest).takeIf { it != c.dest }?.let { d -> on.firstOrNull { place(d, Text.words(it.places)) != null } }
             ?: return null
-        if (via(c) && !(if (affiliate(c)) cfg.fixedAffVia else cfg.fixedVia)) return null
         return a to (c.price != null && c.price >= a.price)
     }
 

@@ -180,7 +180,7 @@ class MainActivity : Activity() {
         val state = when {
             svc == null -> "접근성 서비스가 꺼져 있어요"
             svc.running && svc.refreshOnly -> "바로콜 꺼짐 · 새로고침만 누르는 중"
-            svc.running -> if (cfg.practice) "연습 모드로 콜 찾는 중" else "콜 찾는 중"
+            svc.running -> if (cfg.practice) "테스트 모드로 콜 찾는 중" else "콜 찾는 중"
             svc.showing -> "메뉴가 떠 있어요"
             else -> "대기 중"
         }
@@ -211,7 +211,7 @@ class MainActivity : Activity() {
             render()
         }.apply { setPadding(dp(8), dp(4), dp(8), 0) }, lp(MATCH, WRAP))
         addView(label(
-            if (cfg.practice) "연습 모드 · 수락은 누르지 않아요" else "실전 · 맞는 콜은 수락까지 눌러요",
+            if (cfg.practice) "테스트 모드 · 수락은 누르지 않아요" else "실전 · 맞는 콜은 수락까지 눌러요",
             13f, if (cfg.practice) Palette.TEXT2 else Palette.ACCENT, HEAVY,
         ).apply {
             gravity = Gravity.CENTER
@@ -315,15 +315,15 @@ class MainActivity : Activity() {
             "새로고침 앱" to when (c.refreshApps) { "tmap" -> "티맵만"; "both" -> "카카오·티맵 둘 다"; else -> "카카오만" },
             "콜 제외" to listOfNotNull("티맵콜".takeIf { c.excludeTmap }, "오픈콜".takeIf { c.excludeOpen }, "제휴콜".takeIf { c.excludeAffiliate }).joinToString(", ").ifEmpty { "없음" },
             "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
-            "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else (if (c.jitter) "${Text.km(c.refreshMs / 1000.0)}~${Text.km((c.refreshMs + 1000) / 1000.0)}초 무작위" else "${Text.km(c.refreshMs / 1000.0)}초마다")),
+            "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}~${Text.km((c.refreshMs + 1000) / 1000.0)}초 무작위"),
             "잡는 순서" to Ranking.label(c),
             "우선 선택 선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
             "선호도착지 범위" to "%,d원 싸도 · ${Text.km(c.prefKmMargin)}km 멀어도".format(c.prefPriceMargin),
             "팝업" to "확인 눌러 상세에서 판정",
             "운행하지 않는 지역" to "${c.noGo.size}곳",
-            "비선호지역" to (c.dislikes.firstOrNull { it.enabled }?.let { "${Text.words(it.places).size}곳 +%,d원".format(it.price) } ?: "없음"),
+            "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
             "고정 금액 지역" to "${c.fixedAreas.count { it.enabled }}개 켜짐",
-            "연습 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
+            "테스트 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
         )
         rows.forEachIndexed { i, (k, v) ->
             if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
@@ -347,11 +347,11 @@ class MainActivity : Activity() {
         alpha = if (f.enabled) 1f else 0.5f
         val texts = vbox(2)
         texts.addView(hbox(6).apply {
-            addView(label(f.name, 15f, Palette.TEXT, BOLD).apply { maxLines = 2 }, lp(0, WRAP, 1f))
-            addView(label(if (dislike) "+%,d원".format(f.price) else "%,d원 이상".format(f.price), 12f, Palette.ACCENT, HEAVY))
+            addView(label(if (dislike) Text.words(f.places).joinToString(", ") { Korea.short(it) } else f.name, 15f, Palette.TEXT, BOLD).apply { maxLines = 2 }, lp(0, WRAP, 1f))
+            addView(label("%,d원 이상".format(f.price), 12f, Palette.ACCENT, HEAVY))
         }, lp(MATCH, WRAP))
         val w = Text.words(f.places).map { if (dislike) Korea.short(it) else it }
-        texts.addView(label(if (w.isEmpty()) "지역 없음" else "${w.size}곳 · " + w.joinToString(", "), 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+        if (!dislike) texts.addView(label(if (w.isEmpty()) "지역 없음" else "${w.size}곳 · " + w.joinToString(", "), 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
         addView(texts, lp(0, WRAP, 1f))
         addView(Switch(context).apply {
             isChecked = f.enabled
@@ -418,8 +418,10 @@ class MainActivity : Activity() {
                 }
             })
         }, lp(MATCH, WRAP))
-        if (log.isNotEmpty()) addView(pillButton("기록 보내기", Palette.ACCENT, Palette.CARD, heightDp = 44) { shareLog() }
-            .apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) })
+        if (log.isNotEmpty()) addView(hbox(8).apply {
+            addView(pillButton("기록 보내기", Palette.ACCENT, Palette.CARD, heightDp = 44) { shareLog() }, lp(0, WRAP, 1f))
+            addView(pillButton("기록 저장 (txt)", Palette.CARD, Palette.TEXT, heightDp = 44) { saveLog() }, lp(0, WRAP, 1f))
+        }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
         if (log.isEmpty()) {
             addView(label("아직 없어요.", 13f, Palette.TEXT2).apply { setPadding(0, dp(6), 0, 0) })
             return@apply
@@ -448,6 +450,22 @@ class MainActivity : Activity() {
         }
     }
 
+    /** 기록을 휴대폰 '다운로드' 폴더에 텍스트 파일(바로콜기록_날짜_시간.txt)로 저장한다. 권한 필요 없음 (안드로이드 10+). */
+    private fun saveLog() {
+        val name = "바로콜기록_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.KOREA).format(java.util.Date()) + ".txt"
+        val ok = runCatching {
+            val file = CallLog.export(this)
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+            }
+            val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("no uri")
+            contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+        }.isSuccess
+        Toast.makeText(this, if (ok) "다운로드 폴더에 저장했어요: $name" else "기록을 저장하지 못했어요", Toast.LENGTH_LONG).show()
+    }
+
     /** 기록(설정·판정·화면 글자)을 파일 하나로 만들어 카톡·메일 등으로 보낸다. */
     private fun shareLog() {
         val file = runCatching { CallLog.export(this) }.getOrNull()
@@ -472,7 +490,7 @@ class MainActivity : Activity() {
     private val trees = HashMap<String, CheckTree>()
     private val treeSave = HashMap<String, android.widget.TextView>()
     private val treeSaved = HashMap<String, () -> List<String>>()
-    private var dislikePriceField: EditText? = null
+    private var dislikeRows: LinearLayout? = null
 
     private fun showTreeSave(key: String, extraDirty: Boolean = false) {
         val b = treeSave[key] ?: return
@@ -514,7 +532,7 @@ class MainActivity : Activity() {
     private fun areaTab() {
         val c = cfg
         content.addView(header("지도에서 가는 곳 칠하기"))
-        content.addView(label("지도 위 500m 칸을 눌러 가는 곳을 빨갛게 칠해요. 칠한 칸이 있는 시·군에서는 칠한 칸으로 가는 콜만 잡고, " +
+        content.addView(label("지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠해요. 칠한 칸이 있는 시·군에서는 칠한 칸으로 가는 콜만 잡고, " +
             "나머지는 열어서 3초 보여 준 뒤 닫아요. 지도를 볼 때만 인터넷을 써요.", 12f, Palette.TEXT2)
             .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
         content.addView(pillButton(if (c.cells.isEmpty()) "지도 열기 (칠한 칸 없음)" else "지도 열기 (가는 곳 ${c.cells.size}칸)",
@@ -527,53 +545,73 @@ class MainActivity : Activity() {
                 "도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼쳐요. 충북·충남·세종은 동·리까지 있어요. 다 고른 뒤 '저장'을 누르세요.",
             { c.noGo }) { c.noGo.clear(); c.noGo += it }
         content.addView(View(this), lp(MATCH, dp(12)))
-        val first = c.dislikes.firstOrNull()
-        val price = dislikePriceField ?: numberField((first?.price ?: 0).toLong(), "0").also { dislikePriceField = it }
-        val priceRow = vbox(2).apply {
-            addView(fieldLabel("추가 금액 (체크한 곳 모두)"))
-            (price.parent as? android.view.ViewGroup)?.removeView(price)
-            addView(unitRow(price, "원 더함"), lp(MATCH, WRAP))
+        // 비선호지역: 칸마다 지역명(쉼표로 여러 개) + 설정 금액. '+ 칸 추가'로 늘리고 칸마다 삭제.
+        content.addView(header("비선호지역"))
+        content.addView(label("칸마다 지역명과 설정 금액을 넣어요. 그 지역으로 가는 콜은 설정 금액 이상만 잡아요. " +
+            "운행 시간으로 계산한 최소 수락 요금이 더 크면 그 금액을 써요. 여러 칸에 들면 가장 큰 금액을 써요.", 12f, Palette.TEXT2)
+            .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), dp(6)) })
+        val rows = dislikeRows ?: vbox(8).also { box ->
+            dislikeRows = box
+            c.dislikes.forEach { addDislikeRow(box, Text.words(it.places).joinToString(", "), it.price) }
+            if (c.dislikes.isEmpty()) addDislikeRow(box, "", 0)
         }
-        fun priceNow() = price.longValue(0, 0, 10_000_000).toInt()
-        price.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
-            override fun afterTextChanged(e: android.text.Editable?) { showTreeSave("dislike", priceNow() != (cfg.dislikes.firstOrNull()?.price ?: 0)) }
-        })
-        treeSection("dislike", "비선호지역",
-            "체크한 지역으로 가는 콜은 최소 수락 요금(운행 시간)에 아래 금액을 더해서, 그 이상이면 잡아요.",
-            { c.dislikes.filter { it.enabled }.flatMap { Text.words(it.places) }.distinct() },
-            extra = priceRow, extraDirty = { priceNow() != (cfg.dislikes.firstOrNull()?.price ?: 0) }) { tokens ->
-            c.dislikes.clear()
-            if (tokens.isNotEmpty()) c.dislikes += FixedArea(name = "비선호지역", places = tokens.joinToString(", "), price = priceNow())
-        }
+        (rows.parent as? android.view.ViewGroup)?.removeView(rows)
+        content.addView(rows, lp(MATCH, WRAP))
+        content.addView(hbox(8).apply {
+            addView(pillButton("+ 칸 추가", Palette.CARD, Palette.TEXT, heightDp = 52) { addDislikeRow(rows, "", 0) }, lp(0, WRAP, 1f))
+            addView(pillButton("저장", Palette.ACCENT, Palette.CARD, heightDp = 52) {
+                val list = (0 until rows.childCount).mapNotNull { i ->
+                    val (places, price) = rows.getChildAt(i).tag as Pair<*, *>
+                    val w = Text.words((places as EditText).text.toString())
+                    val p = (price as EditText).longValue(0, 0, 10_000_000).toInt()
+                    if (w.isEmpty() || p <= 0) null else FixedArea(name = w.joinToString(", "), places = w.joinToString(", "), price = p)
+                }
+                c.dislikes.clear(); c.dislikes += list
+                save()
+                Toast.makeText(this@MainActivity, "비선호지역 ${list.size}칸 저장", Toast.LENGTH_SHORT).show()
+            }, lp(0, WRAP, 1f))
+        }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
     }
 
-    /** 분(소수) → '5분', '1분 30초'. */
-    private fun minSec(m: Double): String {
-        val total = Math.round(m * 60).toInt()
-        val mm = total / 60
-        val ss = total % 60
-        return when {
-            ss == 0 -> "${mm}분"
-            mm == 0 -> "${ss}초"
-            else -> "${mm}분 ${ss}초"
+    /** 비선호지역 한 칸: 지역명(쉼표로 여러 개, 길게 눌러 복사·붙여넣기) + 금액 + 삭제. */
+    private fun addDislikeRow(box: LinearLayout, places: String, price: Int) {
+        // 넣은 지역명이 가려지지 않게: 줄을 바꿔 가며 칸이 늘어난다 (옆으로 밀리거나 잘리지 않음).
+        val pf = textField(places, "예: 용암동, 용정동, 금천동", multi = true).apply {
+            maxLines = Int.MAX_VALUE
+            setHorizontallyScrolling(false)
+            isVerticalScrollBarEnabled = false
         }
+        val mf = numberField(price.toLong(), "0")
+        val row = card().apply {
+            addView(hbox().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(fieldLabel("지역명 · 쉼표로 여러 개"), lp(0, WRAP, 1f))
+                addView(label("삭제", 14f, Palette.TEXT2, BOLD).apply {
+                    minHeight = dp(44); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(4), 0)
+                    isClickable = true
+                    setOnClickListener { (this@apply.parent?.parent as? View)?.let { box.removeView(it) } }
+                })
+            }, lp(MATCH, WRAP))
+            addView(pf, lp(MATCH, WRAP))
+            addView(fieldLabel("금액"))
+            addView(unitRow(mf, "원 이상만 잡음"), lp(MATCH, WRAP))
+            tag = pf to mf
+        }
+        box.addView(row, lp(MATCH, WRAP))
     }
 
-    /** 분·초 입력 두 칸 (값은 분, 소수). 돌려주는 함수로 지금 값을 읽는다. */
+    /** 분 → '5분' (예전에 초까지 넣은 값은 가까운 분으로). */
+    private fun minSec(m: Double): String = "${Math.round(m)}분"
+
+    /** 분 입력 한 칸 (초는 안 받음). 돌려주는 함수로 지금 값을 읽는다. */
     private fun minSecRow(m: Double, suffix: String): Pair<View, () -> Double> {
-        val total = Math.round(m * 60)
-        val mf = numberField(total / 60, "0")
-        val sf = numberField(total % 60, "0")
+        val mf = numberField(Math.round(m), "0")
         val row = hbox(8).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(mf, lp(0, WRAP, 1f))
-            addView(label("분", 15f, Palette.TEXT, BOLD))
-            addView(sf, lp(0, WRAP, 1f))
-            addView(label("초 $suffix", 15f, Palette.TEXT, BOLD))
+            addView(label("분 $suffix", 15f, Palette.TEXT, BOLD))
         }
-        return row to { mf.longValue(0, 0, 10_000) + sf.longValue(0, 0, 59) / 60.0 }
+        return row to { mf.longValue(0, 0, 10_000).toDouble() }
     }
 
     /** 떠 있는 메뉴·누르는 자리 동그라미의 크기와 투명도 (오토클릭과 같은 방식). 바꾸면 바로 적용. */
@@ -618,7 +656,6 @@ class MainActivity : Activity() {
         val c = cfg
         val km = decimalField(c.maxStartKm)
         val never = textField(c.never, "예: 예약, 대리운전 아님")
-        var jitter = c.jitter
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         val prefPrice = numberField(c.prefPriceMargin.toLong(), "0")
         var upOn = c.upOn
@@ -727,16 +764,14 @@ class MainActivity : Activity() {
         fun drawFixed() {
             fixedBox.removeAllViews()
             fixedBox.addView(label("여기 넣은 지역으로 가는 콜은 동·읍·면·리와 상관없이 정한 금액 이상이면 무조건 수락해요. " +
-                "최대 출발지 거리만 지키고, 다른 조건(콜 제외 단어·운행하지 않는 지역·비선호지역)은 보지 않아요. " +
+                "최대 출발지 거리만 지키고, 다른 조건(제휴·경유, 콜 제외 단어·운행하지 않는 지역·비선호지역)은 보지 않아요. " +
                 "금액이 모자라면 일반 콜처럼 판단해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            fixedBox.addView(switchRow("제휴+경유 콜도 수락", c.fixedAffVia, "끄면 고정 금액 지역이어도 지금처럼 열기만 해요") { v -> c.fixedAffVia = v; save() }, lp(MATCH, WRAP))
-            fixedBox.addView(switchRow("경유 콜도 수락", c.fixedVia, "끄면 고정 금액 지역이어도 일반 콜처럼 계산해요") { v -> c.fixedVia = v; save() }, lp(MATCH, WRAP))
             c.fixedAreas.forEach { fixedBox.addView(fixedRow(it, Palette.BG) { drawFixed() }) }
         }
         drawFixed()
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
-            addView(switchRow("연습 모드", practice, "수락은 누르지 않아요") { practice = it }, lp(MATCH, WRAP))
+            addView(switchRow("테스트 모드", practice, "수락은 누르지 않아요") { practice = it }, lp(MATCH, WRAP))
             addView(label("켜 두면 잡을 콜을 찾아 상세 화면까지 열고 멈춰요. 기록으로 판정이 맞는지 본 뒤 끄세요.", 12f, Palette.TEXT2))
             addView(section("1. 최소 수락 요금"))
             addView(label("운행 시간에 따라 필요한 금액을 자동으로 계산해요.", 12f, Palette.TEXT2))
@@ -746,7 +781,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("그 뒤: 운행 시간이 이만큼 늘 때마다"))
             addView(stepMinRow, lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
-            addView(label("예: 5분까지 12,000원, 1분 30초마다 800원이면 운행 8분은 13,600원 이상이어야 잡아요. 운행 시간이 '1시간 20분'처럼 나오면 80분으로 계산해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(label("예: 5분까지 12,000원, 2분마다 800원이면 운행 8분은 13,600원 이상이어야 잡아요. 운행 시간이 '1시간 20분'처럼 나오면 80분으로 계산해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("2. 최대 출발지 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
             addView(label("모든 콜에 적용돼요 (고정 금액 지역 포함).", 12f, Palette.TEXT2))
@@ -777,7 +812,7 @@ class MainActivity : Activity() {
             addView(label("콜의 운행 시간이 든 단계 하나의 금액을 최소 수락 요금(운행 시간)에 더해서, 그 이상이면 수락해요. 체크를 끈 단계는 안 더해요. 운행 시간을 못 읽으면 켠 단계 중 가장 큰 금액을 더해요. 고정 금액 지역은 더하지 않아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("6. 제휴콜·콜 앱 설정"))
             addView(label("제휴콜·경유콜도 일반 콜과 같게 판단해요. 단, 제휴와 경유가 둘 다 있는 콜은 조건이 맞아도 수락하지 않고 5초 열어 두었다가 닫아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(switchRow("티맵확인모드", tmapPractice, "티맵 콜은 잡을 콜이어도 콜수락을 누르지 않음") { tmapPractice = it }, lp(MATCH, WRAP))
+            addView(switchRow("티맵테스트모드", tmapPractice, "티맵 콜은 잡을 콜이어도 콜수락을 누르지 않음") { tmapPractice = it }, lp(MATCH, WRAP))
             addView(switchRow("자동 복귀", autoReturn, "찾는 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 운행이 끝나면 다시 시작할지 물음") { autoReturn = it }, lp(MATCH, WRAP))
             addView(switchRow("귀가지원콜 수락", homeCall, "켜면 일반 콜처럼 판단해 '자동 수락'을 누름 (안 맞으면 거절). 끄면 아무것도 안 누르고 기다림") { homeCall = it }, lp(MATCH, WRAP))
             addView(label("티맵 화면 읽기가 맞는지 기록으로 확인할 때까지 켜 두세요.", 12f, Palette.TEXT2))
@@ -789,8 +824,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("새로고침을 누를 앱"))
             addView(appGroup, lp(MATCH, WRAP))
             addView(label("폴드폰에 카카오와 티맵을 같이 띄웠을 때 어느 앱의 새로고침을 누를지 골라요. 둘 다면 왼쪽 것을 누르고 0.2초 뒤 오른쪽 것을 눌러요. 티맵만·둘 다를 고르면 티맵 콜도 판단해요 (콜수락·거절).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(label("새로고침 간격은 3초로 정해져 있어요.", 12f, Palette.TEXT2))
-            addView(switchRow("탐지 방지", jitter, "3~4초 사이 무작위, 누르는 위치 ±30%") { jitter = it }, lp(MATCH, WRAP))
+            addView(label("새로고침은 3~4초 사이 무작위로 누르고, 누르는 위치도 조금씩 달라요 (탐지 방지, 항상 켜짐).", 12f, Palette.TEXT2))
             addView(sectionTitle("8. 고정 금액 지역", "+ 추가", 16f) { editFixed(null) { drawFixed() } }, lp(MATCH, WRAP).apply { topMargin = dp(14) })
             addView(fixedBox, lp(MATCH, WRAP))
         }
@@ -800,7 +834,6 @@ class MainActivity : Activity() {
             .setPositiveButton("저장") { _, _ ->
                 c.maxStartKm = km.text.toString().trim().toDoubleOrNull()?.takeIf { it > 0 }?.coerceAtMost(1000.0) ?: c.maxStartKm
                 c.never = never.text.toString().trim()
-                c.jitter = jitter
                 c.preferred = preferred.text.toString().trim()
                 c.order = order.joinToString(",")
                 c.prefPriceMargin = prefPrice.longValue(0, 0, 1_000_000).toInt()

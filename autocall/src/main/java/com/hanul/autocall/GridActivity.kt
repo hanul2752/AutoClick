@@ -8,7 +8,7 @@ import android.webkit.WebView
 import android.widget.Toast
 import org.json.JSONArray
 
-/** 지도 칸 칠하기: 오픈스트리트맵 위 500m 칸을 눌러 가는 곳을 칠하고 저장한다 (지도를 볼 때만 인터넷). */
+/** 지도 칸 칠하기: 오픈스트리트맵 위 250m 칸을 눌러 가는 곳을 칠하고 저장한다 (지도를 볼 때만 인터넷). */
 class GridActivity : Activity() {
     private lateinit var web: WebView
 
