@@ -236,9 +236,10 @@ object CallReader {
      * 티맵 상세의 '콜수락' 버튼. 화면에 하나뿐일 때만 (목록 줄마다 콜수락이 있으면 상세가 아니다).
      */
     fun tmapAccept(s: Snapshot): Node? {
-        val w = Text.norm("콜수락")
-        val btns = s.nodes.filter { it.clickable && Text.norm(it.all) == w }
-        val list = btns.ifEmpty { s.nodes.filter { !it.clickable && Text.norm(it.text) == w } }
+        // 버튼 이름: '콜수락' 또는 '콜 수락하기' (2.8.1 선우 화면).
+        val ws = setOf(Text.norm("콜수락"), Text.norm("콜수락하기"))
+        val btns = s.nodes.filter { it.clickable && Text.norm(it.all) in ws }
+        val list = btns.ifEmpty { s.nodes.filter { !it.clickable && Text.norm(it.text) in ws } }
         return list.singleOrNull()
     }
 

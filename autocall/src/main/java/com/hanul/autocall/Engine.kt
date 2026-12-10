@@ -301,7 +301,8 @@ class Engine(
         val accept = s.button("수락") ?: homeBtn ?: CallReader.tmapAccept(s)
         val tmap = isTmap(accept?.pkg)
         val home = homeBtn != null && accept === homeBtn
-        val close = if (tmap || home) s.only(accept?.pkg).button("거절") else s.button("닫기")
+        // 티맵 상세는 '닫기'·'콜 수락하기' (예전 모양은 '거절'·'콜수락').
+        val close = if (tmap || home) s.only(accept?.pkg).let { it.button("거절") ?: it.button("닫기") } else s.button("닫기")
         val dw = if (home) "귀가지원콜" else "상세"
         if (accept != null) {
             if (opened != null && detailSeenAt == 0L && now - openedAt < OPENED_MS) detailSeenAt = now
