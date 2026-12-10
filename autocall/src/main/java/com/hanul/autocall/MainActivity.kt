@@ -317,7 +317,7 @@ class MainActivity : Activity() {
             "제휴콜" to (if (c.excludeAffiliate) "제외" else "일반 콜과 같게"),
             "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
             "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
-            "새로고침 앱" to when (c.refreshApps) { "tmap" -> "티맵만"; "both" -> "카카오·티맵 둘 다"; else -> "카카오만" },
+            "새로고침 앱" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
             "콜 제외" to listOfNotNull("티맵콜".takeIf { c.excludeTmap }, "오픈콜".takeIf { c.excludeOpen }, "제휴콜".takeIf { c.excludeAffiliate }).joinToString(", ").ifEmpty { "없음" },
             "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}~${Text.km((c.refreshMs + 1000) / 1000.0)}초 무작위"),
@@ -739,21 +739,28 @@ class MainActivity : Activity() {
         var autoReturn = c.autoReturn
         val closeSec = numberField(c.closeSec.toLong(), "3")
         var homeCall = c.homeCall
-        val appChoices = listOf("kakao" to "카카오만", "tmap" to "티맵만", "both" to "둘 다 (0.2초 차이로 하나씩)")
-        val appGroup = android.widget.RadioGroup(this).apply {
-            orientation = android.widget.RadioGroup.VERTICAL
-            appChoices.forEachIndexed { i, (key, text) ->
-                addView(android.widget.RadioButton(context).apply {
-                    id = 1000 + i
+        // 새로고침 앱: 카카오·티맵 체크박스 (둘 다 체크 = 0.2초 차이로 하나씩). 둘 다 끄면 마지막 것을 다시 켬
+        val appBoxes = mutableListOf<CheckBox>()
+        fun syncApps(changed: CheckBox) {
+            val k = appBoxes[0].isChecked; val t = appBoxes[1].isChecked
+            if (!k && !t) { changed.isChecked = true; return }
+            refreshApps = if (k && t) "both" else if (t) "tmap" else "kakao"
+        }
+        val appGroup = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            listOf("카카오" to (refreshApps != "tmap"), "티맵" to (refreshApps != "kakao")).forEach { (text, on) ->
+                val cb = CheckBox(context).apply {
                     this.text = text
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                     setTextColor(Palette.TEXT)
                     buttonTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
                     minHeight = dp(44)
-                    isChecked = key == refreshApps
-                })
+                    isChecked = on
+                }
+                cb.setOnCheckedChangeListener { v, _ -> syncApps(v as CheckBox) }
+                appBoxes += cb
+                addView(cb, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             }
-            setOnCheckedChangeListener { _, id -> appChoices.getOrNull(id - 1000)?.let { refreshApps = it.first } }
         }
         val order = Ranking.order(c).toMutableList()
         val orderBox = vbox(4)
@@ -847,7 +854,7 @@ class MainActivity : Activity() {
             addView(section("6. 새로고침"))
             addView(fieldLabel("새로고침을 누를 앱"))
             addView(appGroup, lp(MATCH, WRAP))
-            addView(label("폴드폰에 카카오와 티맵을 같이 띄웠을 때 어느 앱의 새로고침을 누를지 골라요. 둘 다면 왼쪽 것을 누르고 0.2초 뒤 오른쪽 것을 눌러요. 티맵만·둘 다를 고르면 티맵 콜도 판단해요 (콜수락·거절).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(label("둘 다 체크하면 왼쪽 앱부터 0.2초 차이로 눌러요. 티맵을 체크하면 티맵 콜도 판단해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(label("새로고침은 3~4초 사이 무작위로 누르고, 누르는 위치도 조금씩 달라요 (탐지 방지, 항상 켜짐).", 12f, Palette.TEXT2))
             addView(sectionTitle("7. 고정 금액 지역", "+ 추가", 16f) { editFixed(null) { drawFixed() } }, lp(MATCH, WRAP).apply { topMargin = dp(14) })
             addView(fixedBox, lp(MATCH, WRAP))
