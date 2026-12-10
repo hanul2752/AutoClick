@@ -91,6 +91,8 @@ class CallService : AccessibilityService() {
     private fun onClicked(e: AccessibilityEvent) {
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) return
+        // 대리 콜 앱에서 누른 것만 (다른 앱의 '운행 시작'·'수락' 글자는 무시).
+        if (pkg != prefs.callApp && !CallApps.isCallName(pkg) && engine?.watches(pkg) != true) return
         val words = clickWords(e)
         val now = android.os.SystemClock.uptimeMillis()
         when (TripButton.of(words)) {
@@ -115,8 +117,6 @@ class CallService : AccessibilityService() {
             }
             TripButton.ACCEPT -> {
                 // 카카오든 티맵이든 한쪽에서 콜을 잡으면 바로 멈추고 ⏸ — 다른 앱 콜을 또 잡지 않게 (선우).
-                val low = pkg.lowercase()
-                if (pkg != prefs.callApp && "kakao" !in low && "tmap" !in low) return
                 if (now - lastAcceptSeen < 3000) return
                 lastAcceptSeen = now
                 val was = running

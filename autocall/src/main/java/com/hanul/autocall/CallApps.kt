@@ -19,14 +19,19 @@ object CallApps {
 
     /**
      * 콜 앱(카카오·티맵 대리)인지: 앱 이름에 kakao(카카오톡 빼고)·tmap·driver가 있거나,
-     * 그 밖의 앱은 화면에 콜 앱 글자('콜 리스트'·'콜카드'·'오픈콜'·'콜 찾기')가 있을 때만.
+     * 그 밖의 앱은 화면에 콜 앱 글자('콜 리스트'·'콜카드'·'오픈콜'·'콜 찾기', 팝업 '넘기기'·'콜 수락' 버튼)가 있을 때만.
      */
     fun isCallApp(pkg: String, s: Snapshot): Boolean {
+        if (isCallName(pkg)) return true
         val p = pkg.lowercase()
-        if ("kakao.talk" in p) return false
-        if ("kakao" in p || "tmap" in p || "driver" in p) return true
         if (NOT_CALL.any { it in p }) return false
-        return s.only(pkg).nodes.any { n -> Text.norm(n.text).let { it.contains("콜리스트") || it.contains("콜카드") || it.contains("오픈콜") || it.contains("콜찾기") } }
+        return s.only(pkg).nodes.any { n -> Text.norm(n.text).let { it.contains("콜리스트") || it.contains("콜카드") || it.contains("오픈콜") || it.contains("콜찾기") || it == "넘기기" || it == "콜수락" || it == "콜수락하기" } }
+    }
+
+    /** 앱 이름만으로 대리 콜 앱인지 (kakao(카카오톡 빼고)·tmap·driver). */
+    fun isCallName(pkg: String): Boolean {
+        val p = pkg.lowercase()
+        return "kakao.talk" !in p && ("kakao" in p || "tmap" in p || "driver" in p)
     }
 
     /** 콜 앱마다 화면에 보이는 새로고침 글자 노드 (아이콘의 숨은 이름표는 빼고, 맨 아래 것). 콜 앱이 아닌 앱은 빼고. */

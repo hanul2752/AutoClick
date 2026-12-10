@@ -88,7 +88,7 @@ class Engine(
     fun start() {
         if (running) return
         running = true
-        val first = Snapshot.read(service)
+        val first = callOnly(Snapshot.read(service))
         target = startTarget ?: refreshPackage(first, Text.words(ConfigStore.get(ctx).refreshText)) ?: first.packages.firstOrNull { CallApps.isCallApp(it, first) }
         nextRefreshAt = SystemClock.uptimeMillis() + refreshDelay()
         waitUntil = 0L
@@ -237,6 +237,12 @@ class Engine(
     }
 
     /** 이 앱 창이 바뀌면 알려 달라는 것인지 (콜 앱만). 모르면(시작 직후) 전부. */
+    /** 대리 콜 앱(과 그 앱의 팝업 창)만 남긴 화면. */
+    private fun callOnly(s: Snapshot): Snapshot {
+        val keep = s.packages.filter { it == target || it in popupPkgs || CallApps.isCallApp(it, s) }.toSet()
+        return if (keep.size == s.packages.size) s else Snapshot(s.nodes.filter { it.pkg in keep }, keep)
+    }
+
     fun watches(pkg: String): Boolean = callPkgs.isEmpty() || pkg in callPkgs || pkg in popupPkgs
 
     private fun loop() {
@@ -248,8 +254,10 @@ class Engine(
         // 팝업은 다른 창으로 뜰 수 있어 가끔(1초마다)은 모든 앱 창을 읽고, 그 사이에는 콜 앱 창만 읽는다.
         // 목록·새로고침은 시작한 앱에서만 누른다.
         val full = !locked || navUntil > 0 || callPkgs.isEmpty() || now - lastFullRead >= FULL_READ_MS
-        val raw = runCatching { if (full) Snapshot.read(service) else Snapshot.read(service, callPkgs + popupPkgs) }
+        val read = runCatching { if (full) Snapshot.read(service) else Snapshot.read(service, callPkgs + popupPkgs) }
             .getOrElse { Snapshot(emptyList(), emptySet()) }
+        // 대리 콜 앱 화면만 본다 (선우): 같이 띄운 채팅·브라우저 등의 글자는 읽지도 누르지도 않는다.
+        val raw = callOnly(read)
         fixTarget(raw, Text.words(cfg.refreshText))
         if (full) {
             lastFullRead = now
