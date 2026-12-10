@@ -917,7 +917,6 @@ class MainActivity : Activity() {
         val fixedBox = vbox(2)
         fun drawFixed() {
             fixedBox.removeAllViews()
-            fixedBox.addView(label("도착지에 넣은 글자(예: 청주시)가 있고 금액 이상이면 무조건 수락. 출발지 거리만 봐요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             c.fixedAreas.forEach { fixedBox.addView(fixedRow(it, Palette.BG) { drawFixed() }) }
         }
         drawFixed()
