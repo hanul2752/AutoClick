@@ -399,7 +399,6 @@ class MainActivity : Activity() {
             "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}~${Text.km((c.refreshMs + 1000) / 1000.0)}초 무작위"),
             "콜 우선순위" to Ranking.label(c),
-            "선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
             "팝업" to "확인 눌러 상세에서 판정",
             "운행 제외 지역" to "${c.noGo.size}곳",
             "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
@@ -728,6 +727,22 @@ class MainActivity : Activity() {
                 "도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼칩니다. 충북·충남·세종은 동·리까지 있습니다. 다 고른 뒤 '저장'을 누르십시오.",
             { c.noGo }) { c.noGo.clear(); c.noGo += it }
         content.addView(View(this), lp(MATCH, dp(12)))
+        // 선호도착지 (선우: 지역 설정에서 비선호지역 위에)
+        content.addView(header("선호도착지"))
+        content.addView(label("출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다립니다. 수락은 직접 누릅니다.", 12f, Palette.TEXT2)
+            .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), dp(6)) })
+        val prefField = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
+        content.addView(card().apply {
+            addView(fieldLabel("지역명 · 쉼표로 여러 개"))
+            addView(prefField, lp(MATCH, WRAP))
+            addView(pickLink("선호도착지 고르기 ›") { pick("선호도착지", prefField) })
+        }, lp(MATCH, WRAP))
+        content.addView(pillButton("저장", Palette.ACCENT, Palette.CARD, heightDp = 52) {
+            c.preferred = prefField.text.toString().trim()
+            save()
+            Toast.makeText(this@MainActivity, "선호도착지를 저장했습니다", Toast.LENGTH_SHORT).show()
+        }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
+        content.addView(View(this), lp(MATCH, dp(12)))
         // 비선호지역: 칸마다 지역명(쉼표로 여러 개) + 설정 금액. '+ 칸 추가'로 늘리고 칸마다 삭제.
         content.addView(header("비선호지역"))
         content.addView(label("칸마다 지역명과 설정 금액을 넣습니다. 그 지역으로 가는 콜은 설정 금액 이상만 잡습니다. " +
@@ -845,7 +860,6 @@ class MainActivity : Activity() {
         val c = cfg
         val km = decimalField(c.maxStartKm)
         val never = textField(c.never, "예: 예약, 대리운전 아님")
-        val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         var upOn = c.upOn
         var ruralFareOn = c.ruralFareOn
         val basePrice = numberField(c.basePrice.toLong(), "0")
@@ -950,10 +964,6 @@ class MainActivity : Activity() {
                 setPadding(dp(14), dp(4), dp(14), dp(14))
                 addView(fieldLabel("콜 우선순위"))
                 addView(orderBox, lp(MATCH, WRAP))
-                addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1).apply { topMargin = dp(10) })
-                addView(fieldLabel("선호도착지"))
-                addView(preferred, lp(MATCH, WRAP))
-                addView(pickLink("선호도착지 고르기 ›") { pick("선호도착지", preferred) })
             }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
             addView(section("4. 업단가 설정"))
             addView(excludeRow("업단가", upOn, "비·눈 올 때. 총 운행 시간 1분당 ${Config.UP_FARE}원 추가 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
@@ -980,7 +990,6 @@ class MainActivity : Activity() {
             .setPositiveButton("저장") { _, _ ->
                 c.maxStartKm = km.text.toString().trim().toDoubleOrNull()?.takeIf { it > 0 }?.coerceAtMost(1000.0) ?: c.maxStartKm
                 c.never = never.text.toString().trim()
-                c.preferred = preferred.text.toString().trim()
                 c.order = order.joinToString(",")
                 c.upOn = upOn
                 c.ruralFareOn = ruralFareOn
