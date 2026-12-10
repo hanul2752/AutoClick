@@ -513,6 +513,15 @@ class MainActivity : Activity() {
     /** 지역 설정 탭: 운행하지 않는 지역, 비선호지역. 모두 바로 체크하고 저장. */
     private fun areaTab() {
         val c = cfg
+        content.addView(header("지도에서 가는 곳 칠하기"))
+        content.addView(label("지도 위 500m 칸을 눌러 가는 곳을 빨갛게 칠해요. 칠한 칸이 있는 시·군에서는 칠한 칸으로 가는 콜만 잡고, " +
+            "나머지는 열어서 3초 보여 준 뒤 닫아요. 지도를 볼 때만 인터넷을 써요.", 12f, Palette.TEXT2)
+            .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
+        content.addView(pillButton(if (c.cells.isEmpty()) "지도 열기 (칠한 칸 없음)" else "지도 열기 (가는 곳 ${c.cells.size}칸)",
+            Palette.CARD, Palette.TEXT, heightDp = 52) {
+            startActivity(android.content.Intent(this, GridActivity::class.java))
+        })
+        content.addView(View(this), lp(MATCH, dp(12)))
         treeSection("noGo", "운행하지 않는 지역",
             "체크한 지역으로 가는 콜은 안 잡아요. 나머지 지역은 모두 최소 수락 요금(운행 시간)으로 판단해요. " +
                 "도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼쳐요. 충북·충남·세종은 동·리까지 있어요. 다 고른 뒤 '저장'을 누르세요.",

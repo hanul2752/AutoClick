@@ -32,6 +32,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".GridActivity"
+            android:exported="false"
+            android:label="가는 곳 칠하기" />
+
         <service
             android:name=".CallService"
             android:exported="true"

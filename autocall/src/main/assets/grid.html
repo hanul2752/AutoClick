@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>가는 곳 칠하기</title>
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<style>
+/* 바로콜 디자인 C(웜 소프트): 바탕 #F5F2EC, 카드 흰색, 글자 #24211D, 포인트 파랑. 칠한 칸 = 빨강(가는 곳). */
+html,body{margin:0;height:100%;background:#F5F2EC;color:#24211D;font:15px/1.4 system-ui,sans-serif}
+#map{position:absolute;inset:0 0 118px 0}
+#bar{position:absolute;left:0;right:0;bottom:0;height:118px;background:#F5F2EC;padding:8px 10px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px}
+.row{display:flex;gap:8px}
+button{flex:1;font:inherit;font-weight:700;border:0;border-radius:999px;min-height:44px;background:#fff;color:#24211D;box-shadow:0 1px 2px #0002}
+button.on{background:#24211D;color:#fff}
+button.save{background:#2F6FB5;color:#fff}
+button.save.done{opacity:.5}
+#info{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:1000;background:#fff;border-radius:999px;padding:6px 14px;font-weight:700;box-shadow:0 1px 3px #0003;white-space:nowrap}
+#hint{position:absolute;top:48px;left:50%;transform:translateX(-50%);z-index:1000;background:#24211Dcc;color:#fff;border-radius:12px;padding:6px 12px;font-size:13px;display:none}
+</style></head><body>
+<div id="map"></div>
+<div id="info">가는 곳 0칸</div>
+<div id="hint">더 크게 확대하면 칸이 보여요</div>
+<div id="bar">
+  <div class="row">
+    <button id="mMove" class="on">지도 움직이기</button>
+    <button id="mPaint">칠하기</button>
+    <button id="mErase">지우기</button>
+  </div>
+  <div class="row">
+    <button id="close">닫기</button>
+    <button id="save" class="save done">저장됨</button>
+  </div>
+</div>
+<script src="leaflet/leaflet.js"></script>
+<script>
+// Grid.kt와 같은 셈: 칸 이름 "줄:칸"
+const LAT0=36.0, LON0=126.5, DLAT=0.0045, DLON=0.0056;
+const cellOf=(lat,lon)=>Math.floor((lat-LAT0)/DLAT)+':'+Math.floor((lon-LON0)/DLON);
+const boundsOf=id=>{const [r,c]=id.split(':').map(Number);return [[LAT0+r*DLAT,LON0+c*DLON],[LAT0+(r+1)*DLAT,LON0+(c+1)*DLON]]};
+
+let saved=new Set(), cells=new Set();
+try{ (JSON.parse(window.Android?Android.load():'[]')||[]).forEach(id=>{saved.add(id);cells.add(id)}) }catch(e){}
+
+const map=L.map('map',{zoomControl:true,attributionControl:true}).setView([36.635,127.47],13);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+
+const paint=L.layerGroup().addTo(map), lines=L.layerGroup().addTo(map);
+const rects=new Map();
+function draw(id){ if(rects.has(id))return; const r=L.rectangle(boundsOf(id),{color:'#E0242E',weight:0,fillColor:'#E0242E',fillOpacity:.38,interactive:false}); r.addTo(paint); rects.set(id,r) }
+function undraw(id){ const r=rects.get(id); if(r){paint.removeLayer(r);rects.delete(id)} }
+cells.forEach(draw);
+
+function grid(){
+  lines.clearLayers();
+  const z=map.getZoom(); document.getElementById('hint').style.display=z<12?'block':'none';
+  if(z<12) return;
+  const b=map.getBounds(), st={color:'#2F6FB5',weight:1,opacity:.7,interactive:false};
+  const r0=Math.floor((b.getSouth()-LAT0)/DLAT), r1=Math.ceil((b.getNorth()-LAT0)/DLAT);
+  const c0=Math.floor((b.getWest()-LON0)/DLON), c1=Math.ceil((b.getEast()-LON0)/DLON);
+  for(let r=r0;r<=r1;r++){const lat=LAT0+r*DLAT; L.polyline([[lat,LON0+c0*DLON],[lat,LON0+c1*DLON]],st).addTo(lines)}
+  for(let c=c0;c<=c1;c++){const lon=LON0+c*DLON; L.polyline([[LAT0+r0*DLAT,lon],[LAT0+r1*DLAT,lon]],st).addTo(lines)}
+}
+map.on('moveend zoomend',grid); grid();
+
+function dirty(){ if(cells.size!==saved.size)return true; for(const id of cells) if(!saved.has(id))return true; return false }
+function show(){
+  document.getElementById('info').textContent='가는 곳 '+cells.size+'칸';
+  const s=document.getElementById('save'); const d=dirty();
+  s.textContent=d?'저장 ('+cells.size+'칸)':'저장됨'; s.classList.toggle('done',!d);
+}
+function set(id,on){ if(on){ if(!cells.has(id)){cells.add(id);draw(id)} } else if(cells.has(id)){cells.delete(id);undraw(id)} }
+
+// 모드: 움직이기(누르면 칸 하나 칠/지움), 칠하기·지우기(손가락으로 쓸면 계속)
+let mode='move';
+function setMode(m){ mode=m;
+  ['mMove','mPaint','mErase'].forEach(k=>document.getElementById(k).classList.toggle('on',k==={move:'mMove',paint:'mPaint',erase:'mErase'}[m]));
+  if(m==='move'){map.dragging.enable()} else {map.dragging.disable()}
+}
+document.getElementById('mMove').onclick=()=>setMode('move');
+document.getElementById('mPaint').onclick=()=>setMode('paint');
+document.getElementById('mErase').onclick=()=>setMode('erase');
+
+map.on('click',e=>{ if(map.getZoom()<12)return; if(mode!=='move')return; const id=cellOf(e.latlng.lat,e.latlng.lng); set(id,!cells.has(id)); show() });
+
+const el=map.getContainer(); let down=false;
+function at(ev){ const t=ev.touches?ev.touches[0]:ev; const r=el.getBoundingClientRect(); return map.containerPointToLatLng([t.clientX-r.left,t.clientY-r.top]) }
+function stroke(ev){ if(!down||mode==='move'||map.getZoom()<12)return; const p=at(ev); set(cellOf(p.lat,p.lng),mode==='paint'); show(); ev.preventDefault() }
+el.addEventListener('touchstart',ev=>{ if(mode!=='move'&&ev.touches.length===1){down=true;stroke(ev)} },{passive:false});
+el.addEventListener('touchmove',stroke,{passive:false});
+el.addEventListener('touchend',()=>down=false);
+el.addEventListener('mousedown',ev=>{ if(mode!=='move'){down=true;stroke(ev)} });
+el.addEventListener('mousemove',stroke);
+el.addEventListener('mouseup',()=>down=false);
+
+document.getElementById('save').onclick=()=>{ if(!dirty())return; const a=[...cells]; if(window.Android)Android.save(JSON.stringify(a)); saved=new Set(a); show() };
+function leave(){ if(window.Android)Android.close() }
+document.getElementById('close').onclick=()=>window.appBack();
+window.appBack=()=>{ if(dirty()&&!confirm('저장하지 않은 칸이 있어요. 저장하지 않고 닫을까요?'))return; leave() };
+show();
+</script>
+</body></html>

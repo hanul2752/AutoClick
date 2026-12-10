@@ -402,6 +402,12 @@ object Judge {
         if (c.dest.isBlank()) return later(final, "도착지를 못 읽음")
         // 운행하지 않는 지역 (도·시·군·구·읍).
         Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행하지 않는 지역 '${Korea.short(it)}'") }
+        // 지도 칸: 칠한 칸이 있는 시·군에서는 칠한 칸(가는 곳)만.
+        when (CellBook.judge(context, c.dest, cfg.cells)) {
+            null, "" -> {}
+            "?" -> return if (final) Judgement(Verdict.SKIP, "지도 칸을 몰라 안 잡음") else Judgement(Verdict.MAYBE, "지도 칸을 모름")
+            else -> return Judgement(Verdict.SKIP, "칠하지 않은 칸")
+        }
         if (c.price == null) return later(final, "금액을 못 읽음")
         val base = cfg.needPrice(c.minutes) ?: return later(final, "운행 시간을 못 읽음")
         // 최소 수락 요금(운행 시간별) + 업단가 + 비선호지역 금액.
@@ -448,6 +454,12 @@ object Judge {
             }
             val no = Korea.match(context, c.dest, cfg.noGo)
             out += if (no != null) "✗ 운행하지 않는 지역 '${Korea.short(no)}'" else "✓ 운행하지 않는 지역 아님"
+            if (cfg.cells.isNotEmpty()) out += when (CellBook.judge(context, c.dest, cfg.cells)) {
+                null -> "· 지도 칸: 칠한 칸이 없는 지역 (또는 칸 자료 없음)"
+                "" -> "✓ 지도 칸: 칠한 칸(가는 곳)"
+                "?" -> "✗ 지도 칸을 몰라 안 잡음"
+                else -> "✗ 지도 칸: 칠하지 않은 칸"
+            }
         }
         val up = cfg.upFor(c.minutes)
         if (up > 0) out += "· 업단가 ${c.minutes?.let { "${cfg.upStep(it)}단계(운행 ${it}분)" } ?: "(운행 시간 모름 → 가장 큰 단계)"} ${won(up)}: 필요한 금액에 더함"
