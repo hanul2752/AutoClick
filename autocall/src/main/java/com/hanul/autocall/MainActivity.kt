@@ -412,11 +412,6 @@ class MainActivity : Activity() {
                 addView(label(v, 13f, Palette.TEXT, BOLD).apply { gravity = Gravity.END }, lp(0, WRAP, 1f))
             }, lp(MATCH, WRAP))
         }
-        // 설정 공유하기 / 가져오기 (선우): 설정 전체를 파일 하나로 주고받는다.
-        addView(hbox(8).apply {
-            addView(pillButton("설정 공유하기", Palette.ACCENT, Palette.CARD, heightDp = 44) { shareSettings() }, lp(0, WRAP, 1f))
-            addView(pillButton("설정 가져오기", Palette.BG, Palette.TEXT, heightDp = 44) { pickSettingsFile() }, lp(0, WRAP, 1f))
-        }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
         isClickable = true
         background = pressable(roundRect(Palette.CARD, dp(22).toFloat()))
         setOnClickListener { editCommon() }
@@ -553,6 +548,10 @@ class MainActivity : Activity() {
             Toast.makeText(this, "칸이 들어 있는 파일이 아닙니다", Toast.LENGTH_LONG).show()
             return
         }
+        confirmCells(list)
+    }
+
+    private fun confirmCells(list: List<String>) {
         AlertDialog.Builder(this)
             .setTitle("칸을 파일로 바꾸시겠습니까?")
             .setMessage("지금 앱의 칸 ${cfg.cells.size}칸을 파일의 ${list.size}칸으로 바꿉니다.")
@@ -625,6 +624,9 @@ class MainActivity : Activity() {
     private fun importSettings(uri: android.net.Uri) {
         val text = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
         val got = text?.let { SettingsFile.parse(it) }
+        // 설정 파일이 아니면 PC에서 칠한 칸 파일(barocall_cells.txt)인지 본다.
+        val cells = if (got == null && text != null) runCatching { Grid.parseFile(text) }.getOrElse { emptyList() } else emptyList()
+        if (got == null && cells.isNotEmpty()) { confirmCells(cells); return }
         if (got == null) {
             Toast.makeText(this, "바로콜 설정 파일이 아닙니다", Toast.LENGTH_LONG).show()
             return
@@ -714,12 +716,12 @@ class MainActivity : Activity() {
             Palette.CARD, Palette.TEXT, heightDp = 52) {
             startActivity(android.content.Intent(this, GridActivity::class.java))
         })
-        // PC에서 칠한 칸 파일로 덮어쓰기 / 앱의 칸을 파일로 내보내기 (PC 칠하기 페이지에서 이어서 고칠 수 있게).
+        // 설정 공유하기 / 가져오기 (선우: 칸 파일 버튼 대신, 지도·지역·요금 등 설정 전체를 파일 하나로)
         content.addView(hbox(8).apply {
-            addView(pillButton("칸 파일 가져오기", Palette.CARD, Palette.TEXT, heightDp = 48) { pickCellsFile() }, lp(0, WRAP, 1f))
-            addView(pillButton("칸 파일 내보내기", Palette.CARD, Palette.TEXT, heightDp = 48) { exportCells() }, lp(0, WRAP, 1f))
+            addView(pillButton("설정 공유하기", Palette.ACCENT, Palette.CARD, heightDp = 48) { shareSettings() }, lp(0, WRAP, 1f))
+            addView(pillButton("설정 가져오기", Palette.CARD, Palette.TEXT, heightDp = 48) { pickSettingsFile() }, lp(0, WRAP, 1f))
         }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
-        content.addView(label("PC에서 칠한 파일(barocall_cells.txt)을 가져오면 앱의 칸이 그 파일로 바뀝니다.", 12f, Palette.TEXT2)
+        content.addView(label("콜수락지도·지역·요금 등 설정 전체를 파일 하나로 주고받습니다. PC에서 칠한 칸 파일도 가져올 수 있습니다.", 12f, Palette.TEXT2)
             .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), dp(4), dp(4), 0) })
         content.addView(View(this), lp(MATCH, dp(12)))
         treeSection("noGo", "운행 제외 지역",
