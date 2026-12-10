@@ -432,7 +432,7 @@ private class SwitchTrack(private val c: Context) : Drawable() {
         val b = bounds
         rect.set(b)
         val r = b.height() / 2f
-        bg.color = if (on) Palette.ACCENT else SWITCH_OFF
+        bg.color = if (on) SWITCH_ON else SWITCH_OFF
         bg.alpha = a
         canvas.drawRoundRect(rect, r, r, bg)
         val knob = b.height().toFloat()
@@ -452,5 +452,8 @@ private class SwitchTrack(private val c: Context) : Drawable() {
 /** 스위치 손잡이 테두리: 진한 글자색. */
 private const val SWITCH_KNOB_EDGE = 0xFF24211D.toInt()
 
-/** 꺼진 스위치 바탕색: 흰 카드 위에서도 또렷한 진한 회색. */
-private const val SWITCH_OFF = 0xFFA39B8F.toInt()
+/** 켜진 스위치 바탕색: 녹색. */
+private const val SWITCH_ON = 0xFF2E9E5B.toInt()
+
+/** 꺼진 스위치 바탕색: 빨간색. */
+private const val SWITCH_OFF = 0xFFD64541.toInt()
