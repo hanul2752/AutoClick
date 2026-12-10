@@ -136,10 +136,22 @@ object CallReader {
     /** 거리: '1.2km' 또는 '850m'·'1,200m' (m는 km로 바꿔 쓴다). */
     private val KM = Regex("""(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(km|m)(?![a-z])""", RegexOption.IGNORE_CASE)
     private val PRICE = Regex("""(?<![\d.])(\d{1,3}(?:,\d{3})+)(?![\d,])""")
-    private val RIDE_MIN = Regex("""(\d+)\s*분\s*운행""")
-    private val PIPE_MIN = Regex("""\|\s*(?:약\s*)?(\d+)\s*분""")
-    /** '16분'처럼 분만 따로 있는 글자 (도보 시간은 제외). */
-    private val ALONE_MIN = Regex("""^\s*(?:약\s*)?(\d+)\s*분\s*$""")
+    /** 운행 시간: '24분', '1시간 20분', '1시간' (시간은 분으로 바꿔 계산). */
+    private const val HM = """(?:(\d+)\s*시간\s*)?(?:(\d+)\s*분)?"""
+    private val RIDE_MIN = Regex(HM + """\s*운행""")
+    private val PIPE_MIN = Regex("""\|\s*(?:약\s*)?""" + HM + """(?!\s*후)""")
+    /** '16분'·'1시간 5분'처럼 시간만 따로 있는 글자 (도보 시간은 제외). */
+    private val ALONE_MIN = Regex("""^\s*(?:약\s*)?""" + HM + """\s*$""")
+
+    /** 시간·분 묶음을 분으로 (둘 다 없으면 null). */
+    private fun hm(m: MatchResult): Int? {
+        val h = m.groupValues[1].toIntOrNull()
+        val mi = m.groupValues[2].toIntOrNull()
+        if (h == null && mi == null) return null
+        return (h ?: 0) * 60 + (mi ?: 0)
+    }
+
+    private fun Regex.minutesIn(t: String): Int? = findAll(t).firstNotNullOfOrNull { hm(it) }
     /** 주소처럼 보이는 글자: 시·군·구 뒤에 이어지는 글자, 또는 동·읍·면·리로 끝나는 낱말, 또는 ○○로/길 번지. */
     private val ADDRESS = Regex("""[가-힣]+(시|군|구)\s*[가-힣]|[가-힣0-9]+(동|읍|면|리)(?![가-힣])|[가-힣0-9]+(로|길)\s*\d""")
 
@@ -165,9 +177,9 @@ object CallReader {
         texts.flatMap { t -> PRICE.findAll(t).mapNotNull { it.groupValues[1].replace(",", "").toIntOrNull() }.toList() }.maxOrNull()
 
     fun minutes(texts: List<String>): Int? {
-        texts.firstNotNullOfOrNull { RIDE_MIN.find(it) }?.let { return it.groupValues[1].toIntOrNull() }
-        texts.firstNotNullOfOrNull { PIPE_MIN.find(it) }?.let { return it.groupValues[1].toIntOrNull() }
-        return texts.filter { !it.contains("도보") }.firstNotNullOfOrNull { ALONE_MIN.find(it) }?.groupValues?.get(1)?.toIntOrNull()
+        texts.firstNotNullOfOrNull { RIDE_MIN.minutesIn(it) }?.let { return it }
+        texts.firstNotNullOfOrNull { PIPE_MIN.minutesIn(it) }?.let { return it }
+        return texts.filter { !it.contains("도보") }.firstNotNullOfOrNull { ALONE_MIN.minutesIn(it) }
     }
 
     /** '도보 1.1km'처럼 출발지까지 거리를 알려 주는 글자의 km. */
@@ -323,12 +335,10 @@ object Judge {
             return if (final) Judgement(Verdict.OPEN, "도착지를 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "도착지를 못 읽음")
         }
         val cut = !final && (c.dest.endsWith("…") || c.dest.endsWith("..."))
-        // 제휴 콜은 일반 콜과 같게 보되, 추가 금액을 켜면 필요한 금액에 더한다.
-        // 업단가는 모든 콜(고정 금액 지역 빼고)에 더하고, 제휴 추가 금액은 제휴 콜에만 더한다.
-        val aff = if (affiliate(c) && cfg.affiliateOn) cfg.affiliateExtra else 0
+        // 제휴 콜도 일반 콜과 같게 본다. 업단가는 모든 콜(고정 금액 지역 빼고)에 더한다.
         val up = cfg.upFor(c.minutes)
-        val extra = aff + up
-        val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") + (if (aff > 0) " + 제휴 %,d원".format(aff) else "")
+        val extra = up
+        val plus = if (up > 0) " + 업단가 %,d원".format(up) else ""
         // 내 위치 금액표: 금액을 정한 도착지면 그 금액으로만 판단 (콜 선택 지역과 상관없이).
         val spot = cfg.spot()
         // 1동·2동으로 나눈 동이면 어느 쪽인지 (주소표로).
@@ -390,7 +400,6 @@ object Judge {
         val label = when {
             need == null -> return if (final) Judgement(Verdict.OPEN, "운행 시간을 못 읽음 → 직접 판단") else Judgement(Verdict.MAYBE, "운행 시간을 못 읽음")
             c.price < need -> return Judgement(Verdict.SKIP, "운행 ${c.minutes}분$plus → %,d원 미만".format(need))
-            short(c, cfg) -> return Judgement(Verdict.SKIP, "단거리(운행 ${c.minutes}분) 출발지 ${Text.km(c.startKm!!)}km (${Text.km(cfg.baseMaxKm)}km 초과)")
             else -> "운행 ${c.minutes}분$plus %,d원 이상".format(need)
         }
         val open = openWord(c, cfg)
@@ -425,7 +434,7 @@ object Judge {
         }
         // 업단가, 그리고 제휴 콜이고 추가 금액을 켰으면 그 금액을 필요한 금액에 더해서 보여 준다.
         val upNow = cfg.upFor(c.minutes)
-        val ex = (if (affiliate(c) && cfg.affiliateOn) cfg.affiliateExtra else 0) + upNow
+        val ex = upNow
         if (upNow > 0) out += "· 업단가 ${c.minutes?.let { "${cfg.upStep(it)}단계(운행 ${it}분)" } ?: "(운행 시간 모름 → 가장 큰 단계)"} ${won(upNow)}: 필요한 금액에 더함"
         // 동 찾기 (도착지에 동이 없을 때 주소표)
         var found: String? = null
@@ -464,15 +473,8 @@ object Judge {
             c.price >= need -> "✓ 운행 ${c.minutes}분 → ${won(need)} 이상"
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
         }
-        // 단거리
-        if (cfg.baseMaxKm > 0) out += when {
-            c.minutes == null || c.minutes > cfg.baseMinutes -> "· 단거리(${Text.km(cfg.baseMinutes)}분 이하) 아님"
-            c.startKm == null -> "· 단거리지만 출발지 거리 못 읽음"
-            c.startKm > cfg.baseMaxKm -> "✗ 단거리: 출발지 ${Text.km(c.startKm)}km > ${Text.km(cfg.baseMaxKm)}km"
-            else -> "✓ 단거리: 출발지 ${Text.km(c.startKm)}km ≤ ${Text.km(cfg.baseMaxKm)}km"
-        }
         // 제휴
-        if (affiliate(c)) out += "· 제휴 콜: 일반 콜과 같게" + (if (cfg.affiliateOn) ", 필요한 금액에 ${won(cfg.affiliateExtra)} 더함" else " (추가 금액 꺼짐)")
+        if (affiliate(c)) out += "· 제휴 콜: 일반 콜과 같게"
         // 열기만
         openWord(c, cfg)?.let { out += "· '$it' → 조건이 맞아도 열기만 (5초 뒤 닫음)" }
         return out
@@ -525,10 +527,6 @@ object Judge {
     /** 조건이 맞아도 수락하지 않고 열기만 할 이유: 제휴+경유 콜, 또는 '열기만 할 글자'. */
     fun openWord(c: Call, cfg: Config): String? =
         if (affiliate(c) && via(c)) "제휴+경유" else Text.containsAny(c.full, Text.words(cfg.openOnly))
-
-    /** 단거리 콜인데 출발지가 [Config.baseMaxKm]보다 먼지. */
-    private fun short(c: Call, cfg: Config) =
-        cfg.baseMaxKm > 0 && c.minutes != null && c.minutes <= cfg.baseMinutes && c.startKm != null && c.startKm > cfg.baseMaxKm
 
     /** 시·군·구 다음에 동·읍·면·리 이름이 있는지. */
     fun hasDong(dest: String): Boolean {

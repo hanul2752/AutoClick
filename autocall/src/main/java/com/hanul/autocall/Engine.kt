@@ -61,9 +61,6 @@ class Engine(
     private var openedFromPopup = ""
     /** 글자를 못 읽은 팝업을 상세에서 안 잡고 닫은 때. */
     private var lastPopupRejectAt = 0L
-    /** 상세 화면을 같은 콜로 여러 번 기록하지 않게. */
-    private var lastDetailKey = ""
-    private var lastDetailAt = 0L
     /** 목록에서 이미 기록한 콜. */
     private val seen = HashSet<String>()
     /** 목록에서 연 콜의 목록 판정 (잡기였으면 상세에서 다시 판정하지 않는다). */
@@ -229,9 +226,6 @@ class Engine(
             if (j.verdict == Verdict.GRAB && call.startKm == null) {
                 j = Judgement(Verdict.OPEN, j.reason + " · 출발지 거리를 몰라 직접 판단")
             }
-            val again = call.key == lastDetailKey && now - lastDetailAt < 15_000
-            lastDetailKey = call.key
-            lastDetailAt = now
             when (j.verdict) {
                 Verdict.GRAB -> if (cfg.practice || (tmap && cfg.tmapPractice)) {
                     // 연습 모드: 수락은 안 누르고, 직접 수락할 시간을 준 뒤 닫고 계속 찾는다.
@@ -246,10 +240,8 @@ class Engine(
                 }
                 // 열기만(제휴·경유)·직접 판단: 수락은 직접. 5초 안에 수락하지 않으면 닫고 콜 대기로 돌아간다.
                 Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now, accept.pkg)
-                Verdict.SKIP -> {
-                    if (!again) record(j, call, s, dw, pkg = accept.pkg)
-                    closeDetail(call, close, now)
-                }
+                // 안 맞는 콜: 바로 닫지 않고 [SKIP_HOLD_MS] 보여 준 뒤 닫는다.
+                Verdict.SKIP -> hold(j, call, s, close, now, accept.pkg, SKIP_HOLD_MS)
             }
             return
         }
@@ -434,15 +426,18 @@ class Engine(
     /** 마지막으로 그 상세 화면을 본 시각 (잠깐 다른 화면이었다 돌아오면 새로 센다). */
     private var holdSeen = 0L
 
-    /** 수락은 직접: 처음 보면 기록·알림하고 [HOLD_MS] 기다린다. 그 안에 수락하지 않으면(배정 화면이 안 뜨면) 닫는다. */
-    private fun hold(j: Judgement, call: Call, s: Snapshot, close: Node?, now: Long, pkg: String?) {
+    /**
+     * 수락은 직접: 처음 보면 기록·알림하고 [ms] 기다린다. 그 안에 수락하지 않으면(배정 화면이 안 뜨면) 닫는다.
+     * 안 잡을 콜도 바로 닫지 않고 이렇게 잠깐 보여 준 뒤 닫는다.
+     */
+    private fun hold(j: Judgement, call: Call, s: Snapshot, close: Node?, now: Long, pkg: String?, ms: Long = HOLD_MS) {
         // 상세 화면을 계속 보고 있는 동안은 한 번만 센다 (글자를 다시 읽다 조금 달라져도).
         val fresh = holdKey.isEmpty() || now - holdSeen > 1500
         holdSeen = now
         if (fresh) {
             holdKey = call.key
-            holdUntil = now + HOLD_MS
-            record(j, call, s, "상세 → ${HOLD_MS / 1000}초 기다림", pkg = pkg)
+            holdUntil = now + ms
+            record(j, call, s, "상세 → ${ms / 1000}초 뒤 닫음", pkg = pkg)
             later(300)
             return
         }
@@ -451,7 +446,7 @@ class Engine(
             return
         }
         holdKey = ""
-        CallLog.add(ctx, "닫음", "${HOLD_MS / 1000}초 동안 수락 안 함 → 닫고 콜 대기", call.describe(), appWhere(pkg, s, "상세"), "")
+        if (j.verdict != Verdict.SKIP) CallLog.add(ctx, "닫음", "${ms / 1000}초 동안 수락 안 함 → 닫고 콜 대기", call.describe(), appWhere(pkg, s, "상세"), "")
         closeDetail(call, close, now)
     }
 
@@ -562,6 +557,8 @@ class Engine(
         private const val NAV_WORD = "콜 리스트"
         /** 직접 수락할 콜을 열어 두는 시간. */
         private const val HOLD_MS = 5000L
+        /** 안 잡을 콜 상세를 닫기 전에 보여 주는 시간. */
+        private const val SKIP_HOLD_MS = 3000L
         private const val REJECT_MS = 90_000L
         private const val OPENED_MS = 20_000L
         private const val POPUP_AGAIN_MS = 10_000L

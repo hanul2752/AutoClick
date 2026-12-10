@@ -70,6 +70,12 @@ object Regions {
         return m.also { index = it }
     }
 
+    /** 이름이 [name]인 지역들 (시·군 아래 단계: 구·동·읍·면·리). 지역 자료를 아직 안 읽었으면 빈 목록. */
+    fun named(name: String): List<Region> {
+        val all = roots ?: return emptyList()
+        return index(all)[Text.norm(name)].orEmpty()
+    }
+
     /** 시·군·구 단위: 구가 있는 시는 구, 아니면 시·군. */
     private fun unit(r: Region): Region {
         val chain = generateSequence(r) { it.parent }.toList().reversed()
