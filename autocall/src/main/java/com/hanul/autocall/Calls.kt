@@ -479,7 +479,7 @@ object Judge {
 
     /**
      * 고정 금액 지역에 드는 콜이면 (그 지역, 금액 이상이라 수락하는지). 안 들면 null.
-     * 제휴+경유·경유 콜은 설정에서 켰을 때만 고정 금액 지역으로 본다. 금액이 모자라면 일반 판단으로 넘어간다.
+     * 제휴·경유와 상관없이 금액만 본다. 금액이 모자라면 일반 판단으로 넘어간다.
      */
     fun fixed(c: Call, cfg: Config, context: android.content.Context? = null): Pair<FixedArea, Boolean>? {
         if (c.dest.isBlank()) return null
@@ -488,7 +488,6 @@ object Judge {
         val a = on.firstOrNull { place(c.dest, Text.words(it.places)) != null }
             ?: withDong(context, c.dest).takeIf { it != c.dest }?.let { d -> on.firstOrNull { place(d, Text.words(it.places)) != null } }
             ?: return null
-        if (via(c) && !(if (affiliate(c)) cfg.fixedAffVia else cfg.fixedVia)) return null
         return a to (c.price != null && c.price >= a.price)
     }
 

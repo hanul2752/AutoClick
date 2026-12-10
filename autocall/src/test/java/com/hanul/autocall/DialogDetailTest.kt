@@ -32,8 +32,9 @@ class DialogDetailTest {
         assertEquals(22400, c.price)
         assertEquals("세종 조치원읍 침산리281-2", c.dest)
         assertTrue(c.full.contains("제휴"))
-        // 세종은 맞는 규칙 없음 → 안 잡음
-        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults(), true).verdict)
+        // 운행 25분 → 20,000원 이상 → 잡음. 기본 금액 15,000원이면 23,000원 필요 → 안 잡음
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults(), true).verdict)
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { basePrice = 15000 }, true).verdict)
     }
 
     @Test fun dumpKeepsWindow() {

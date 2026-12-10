@@ -180,7 +180,7 @@ class MainActivity : Activity() {
         val state = when {
             svc == null -> "접근성 서비스가 꺼져 있어요"
             svc.running && svc.refreshOnly -> "바로콜 꺼짐 · 새로고침만 누르는 중"
-            svc.running -> if (cfg.practice) "연습 모드로 콜 찾는 중" else "콜 찾는 중"
+            svc.running -> if (cfg.practice) "테스트 모드로 콜 찾는 중" else "콜 찾는 중"
             svc.showing -> "메뉴가 떠 있어요"
             else -> "대기 중"
         }
@@ -211,7 +211,7 @@ class MainActivity : Activity() {
             render()
         }.apply { setPadding(dp(8), dp(4), dp(8), 0) }, lp(MATCH, WRAP))
         addView(label(
-            if (cfg.practice) "연습 모드 · 수락은 누르지 않아요" else "실전 · 맞는 콜은 수락까지 눌러요",
+            if (cfg.practice) "테스트 모드 · 수락은 누르지 않아요" else "실전 · 맞는 콜은 수락까지 눌러요",
             13f, if (cfg.practice) Palette.TEXT2 else Palette.ACCENT, HEAVY,
         ).apply {
             gravity = Gravity.CENTER
@@ -315,7 +315,7 @@ class MainActivity : Activity() {
             "새로고침 앱" to when (c.refreshApps) { "tmap" -> "티맵만"; "both" -> "카카오·티맵 둘 다"; else -> "카카오만" },
             "콜 제외" to listOfNotNull("티맵콜".takeIf { c.excludeTmap }, "오픈콜".takeIf { c.excludeOpen }, "제휴콜".takeIf { c.excludeAffiliate }).joinToString(", ").ifEmpty { "없음" },
             "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
-            "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else (if (c.jitter) "${Text.km(c.refreshMs / 1000.0)}~${Text.km((c.refreshMs + 1000) / 1000.0)}초 무작위" else "${Text.km(c.refreshMs / 1000.0)}초마다")),
+            "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}~${Text.km((c.refreshMs + 1000) / 1000.0)}초 무작위"),
             "잡는 순서" to Ranking.label(c),
             "우선 선택 선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
             "선호도착지 범위" to "%,d원 싸도 · ${Text.km(c.prefKmMargin)}km 멀어도".format(c.prefPriceMargin),
@@ -323,7 +323,7 @@ class MainActivity : Activity() {
             "운행하지 않는 지역" to "${c.noGo.size}곳",
             "비선호지역" to (c.dislikes.firstOrNull { it.enabled }?.let { "${Text.words(it.places).size}곳 +%,d원".format(it.price) } ?: "없음"),
             "고정 금액 지역" to "${c.fixedAreas.count { it.enabled }}개 켜짐",
-            "연습 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
+            "테스트 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
         )
         rows.forEachIndexed { i, (k, v) ->
             if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
@@ -567,31 +567,18 @@ class MainActivity : Activity() {
         }
     }
 
-    /** 분(소수) → '5분', '1분 30초'. */
-    private fun minSec(m: Double): String {
-        val total = Math.round(m * 60).toInt()
-        val mm = total / 60
-        val ss = total % 60
-        return when {
-            ss == 0 -> "${mm}분"
-            mm == 0 -> "${ss}초"
-            else -> "${mm}분 ${ss}초"
-        }
-    }
+    /** 분 → '5분' (예전에 초까지 넣은 값은 가까운 분으로). */
+    private fun minSec(m: Double): String = "${Math.round(m)}분"
 
-    /** 분·초 입력 두 칸 (값은 분, 소수). 돌려주는 함수로 지금 값을 읽는다. */
+    /** 분 입력 한 칸 (초는 안 받음). 돌려주는 함수로 지금 값을 읽는다. */
     private fun minSecRow(m: Double, suffix: String): Pair<View, () -> Double> {
-        val total = Math.round(m * 60)
-        val mf = numberField(total / 60, "0")
-        val sf = numberField(total % 60, "0")
+        val mf = numberField(Math.round(m), "0")
         val row = hbox(8).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(mf, lp(0, WRAP, 1f))
-            addView(label("분", 15f, Palette.TEXT, BOLD))
-            addView(sf, lp(0, WRAP, 1f))
-            addView(label("초 $suffix", 15f, Palette.TEXT, BOLD))
+            addView(label("분 $suffix", 15f, Palette.TEXT, BOLD))
         }
-        return row to { mf.longValue(0, 0, 10_000) + sf.longValue(0, 0, 59) / 60.0 }
+        return row to { mf.longValue(0, 0, 10_000).toDouble() }
     }
 
     /** 떠 있는 메뉴·누르는 자리 동그라미의 크기와 투명도 (오토클릭과 같은 방식). 바꾸면 바로 적용. */
@@ -636,7 +623,6 @@ class MainActivity : Activity() {
         val c = cfg
         val km = decimalField(c.maxStartKm)
         val never = textField(c.never, "예: 예약, 대리운전 아님")
-        var jitter = c.jitter
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         val prefPrice = numberField(c.prefPriceMargin.toLong(), "0")
         var upOn = c.upOn
@@ -745,16 +731,14 @@ class MainActivity : Activity() {
         fun drawFixed() {
             fixedBox.removeAllViews()
             fixedBox.addView(label("여기 넣은 지역으로 가는 콜은 동·읍·면·리와 상관없이 정한 금액 이상이면 무조건 수락해요. " +
-                "최대 출발지 거리만 지키고, 다른 조건(콜 제외 단어·운행하지 않는 지역·비선호지역)은 보지 않아요. " +
+                "최대 출발지 거리만 지키고, 다른 조건(제휴·경유, 콜 제외 단어·운행하지 않는 지역·비선호지역)은 보지 않아요. " +
                 "금액이 모자라면 일반 콜처럼 판단해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            fixedBox.addView(switchRow("제휴+경유 콜도 수락", c.fixedAffVia, "끄면 고정 금액 지역이어도 지금처럼 열기만 해요") { v -> c.fixedAffVia = v; save() }, lp(MATCH, WRAP))
-            fixedBox.addView(switchRow("경유 콜도 수락", c.fixedVia, "끄면 고정 금액 지역이어도 일반 콜처럼 계산해요") { v -> c.fixedVia = v; save() }, lp(MATCH, WRAP))
             c.fixedAreas.forEach { fixedBox.addView(fixedRow(it, Palette.BG) { drawFixed() }) }
         }
         drawFixed()
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
-            addView(switchRow("연습 모드", practice, "수락은 누르지 않아요") { practice = it }, lp(MATCH, WRAP))
+            addView(switchRow("테스트 모드", practice, "수락은 누르지 않아요") { practice = it }, lp(MATCH, WRAP))
             addView(label("켜 두면 잡을 콜을 찾아 상세 화면까지 열고 멈춰요. 기록으로 판정이 맞는지 본 뒤 끄세요.", 12f, Palette.TEXT2))
             addView(section("1. 최소 수락 요금"))
             addView(label("운행 시간에 따라 필요한 금액을 자동으로 계산해요.", 12f, Palette.TEXT2))
@@ -764,7 +748,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("그 뒤: 운행 시간이 이만큼 늘 때마다"))
             addView(stepMinRow, lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
-            addView(label("예: 5분까지 12,000원, 1분 30초마다 800원이면 운행 8분은 13,600원 이상이어야 잡아요. 운행 시간이 '1시간 20분'처럼 나오면 80분으로 계산해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(label("예: 5분까지 12,000원, 2분마다 800원이면 운행 8분은 13,600원 이상이어야 잡아요. 운행 시간이 '1시간 20분'처럼 나오면 80분으로 계산해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("2. 최대 출발지 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
             addView(label("모든 콜에 적용돼요 (고정 금액 지역 포함).", 12f, Palette.TEXT2))
@@ -795,7 +779,7 @@ class MainActivity : Activity() {
             addView(label("콜의 운행 시간이 든 단계 하나의 금액을 최소 수락 요금(운행 시간)에 더해서, 그 이상이면 수락해요. 체크를 끈 단계는 안 더해요. 운행 시간을 못 읽으면 켠 단계 중 가장 큰 금액을 더해요. 고정 금액 지역은 더하지 않아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("6. 제휴콜·콜 앱 설정"))
             addView(label("제휴콜·경유콜도 일반 콜과 같게 판단해요. 단, 제휴와 경유가 둘 다 있는 콜은 조건이 맞아도 수락하지 않고 5초 열어 두었다가 닫아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(switchRow("티맵확인모드", tmapPractice, "티맵 콜은 잡을 콜이어도 콜수락을 누르지 않음") { tmapPractice = it }, lp(MATCH, WRAP))
+            addView(switchRow("티맵테스트모드", tmapPractice, "티맵 콜은 잡을 콜이어도 콜수락을 누르지 않음") { tmapPractice = it }, lp(MATCH, WRAP))
             addView(switchRow("자동 복귀", autoReturn, "찾는 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 운행이 끝나면 다시 시작할지 물음") { autoReturn = it }, lp(MATCH, WRAP))
             addView(switchRow("귀가지원콜 수락", homeCall, "켜면 일반 콜처럼 판단해 '자동 수락'을 누름 (안 맞으면 거절). 끄면 아무것도 안 누르고 기다림") { homeCall = it }, lp(MATCH, WRAP))
             addView(label("티맵 화면 읽기가 맞는지 기록으로 확인할 때까지 켜 두세요.", 12f, Palette.TEXT2))
@@ -807,8 +791,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("새로고침을 누를 앱"))
             addView(appGroup, lp(MATCH, WRAP))
             addView(label("폴드폰에 카카오와 티맵을 같이 띄웠을 때 어느 앱의 새로고침을 누를지 골라요. 둘 다면 왼쪽 것을 누르고 0.2초 뒤 오른쪽 것을 눌러요. 티맵만·둘 다를 고르면 티맵 콜도 판단해요 (콜수락·거절).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(label("새로고침 간격은 3초로 정해져 있어요.", 12f, Palette.TEXT2))
-            addView(switchRow("탐지 방지", jitter, "3~4초 사이 무작위, 누르는 위치 ±30%") { jitter = it }, lp(MATCH, WRAP))
+            addView(label("새로고침은 3~4초 사이 무작위로 누르고, 누르는 위치도 조금씩 달라요 (탐지 방지, 항상 켜짐).", 12f, Palette.TEXT2))
             addView(sectionTitle("8. 고정 금액 지역", "+ 추가", 16f) { editFixed(null) { drawFixed() } }, lp(MATCH, WRAP).apply { topMargin = dp(14) })
             addView(fixedBox, lp(MATCH, WRAP))
         }
@@ -818,7 +801,6 @@ class MainActivity : Activity() {
             .setPositiveButton("저장") { _, _ ->
                 c.maxStartKm = km.text.toString().trim().toDoubleOrNull()?.takeIf { it > 0 }?.coerceAtMost(1000.0) ?: c.maxStartKm
                 c.never = never.text.toString().trim()
-                c.jitter = jitter
                 c.preferred = preferred.text.toString().trim()
                 c.order = order.joinToString(",")
                 c.prefPriceMargin = prefPrice.longValue(0, 0, 1_000_000).toInt()

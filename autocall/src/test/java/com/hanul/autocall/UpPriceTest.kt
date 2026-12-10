@@ -12,10 +12,10 @@ class UpPriceTest {
         Judge.judge(null, Call(1.0, min, price, "출발", dest, "$dest $extra"), c, true).verdict
 
     @Test fun timeFare() {
-        // 운행 20분 → 최소 수락 요금 20,000원 + 업단가 800원
+        // 운행 20분 → 최소 수락 요금 18,400원(5분 12,000 + 2분마다 800) + 업단가 800원
         val c = cfg(800)
         val need = c.needPrice(20)!!
-        assertEquals(20_000, need)
+        assertEquals(18_400, need)
         assertEquals(Verdict.SKIP, v(c, "청주시흥덕구 복대동", need))
         assertEquals(Verdict.GRAB, v(c, "청주시흥덕구 복대동", need + 800))
     }
@@ -43,8 +43,8 @@ class UpPriceTest {
         assertEquals(0, c.upFor(10))
         // 판정: 20분 콜은 1단계(+500)
         c.upOn = true
-        assertEquals(Verdict.SKIP, v(c, "청주시흥덕구 가경동", 20_400, min = 20))
-        assertEquals(Verdict.GRAB, v(c, "청주시흥덕구 가경동", 20_500, min = 20))
+        assertEquals(Verdict.SKIP, v(c, "청주시흥덕구 가경동", 18_800, min = 20))
+        assertEquals(Verdict.GRAB, v(c, "청주시흥덕구 가경동", 18_900, min = 20))
     }
 
     @Test fun moreTiers() {
