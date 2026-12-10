@@ -50,6 +50,12 @@ class CallService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         when (event?.eventType) {
             AccessibilityEvent.TYPE_VIEW_CLICKED -> onClicked(event)
+            // 상단에 뜬 콜 알림: 찾는 중이면 눌러서 상세에서 판정한다.
+            AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> {
+                val pkg = event.packageName?.toString() ?: return
+                if (pkg == packageName) return
+                engine?.onNotification(pkg, event.parcelableData as? android.app.Notification, event.text.orEmpty().map { it.toString() })
+            }
             // 콜 앱 화면이 바뀌면 (콜 목록 갱신, 상세·팝업이 뜸) 기다리지 않고 바로 다시 본다.
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 val pkg = event.packageName?.toString() ?: return

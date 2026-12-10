@@ -59,6 +59,8 @@ class Engine(
     private var openedAt = 0L
     /** 팝업에서 연 콜의 팝업 표식 (비었으면 목록에서 연 것이거나 글자를 못 읽은 팝업). */
     private var openedFromPopup = ""
+    /** 상단 알림에서 연 콜인지. */
+    private var openedFromNote = false
     /** 글자를 못 읽은 팝업을 상세에서 안 잡고 닫은 때. */
     private var lastPopupRejectAt = 0L
     /** 목록에서 이미 기록한 콜. */
@@ -133,6 +135,91 @@ class Engine(
         handler.post(tick)
     }
 
+    /** 마지막으로 누른 상단 알림 콜 (같은 알림을 또 누르지 않게)과 그 때. */
+    private var lastNoteKey = ""
+    private var lastNoteAt = 0L
+
+    /**
+     * 상단에 뜬 콜 알림: 콜 앱이 올린 알림이고 콜처럼 보이면(금액·거리·'콜') 눌러서 상세 화면을 연다.
+     * 그다음은 상세 화면 판정 그대로: 조건이 맞으면 수락, 안 맞으면 3초 보여 준 뒤 닫는다.
+     * 상단 알림 창(시스템 화면)에서 그 알림을 찾으면 손가락처럼 누르고, 못 찾으면 알림의 열기 동작을 보낸다.
+     */
+    fun onNotification(pkg: String, n: android.app.Notification?, texts: List<String>) {
+        if (!running || refreshOnly) return
+        val cfg = ConfigStore.get(ctx)
+        val callApp = pkg == target || (cfg.refreshApps != "kakao" && "tmap" in pkg.lowercase())
+        if (!callApp) return
+        if (n != null && (n.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0) return
+        val ex = n?.extras
+        val words = (texts + listOfNotNull(
+            ex?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString(),
+            ex?.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString(),
+            ex?.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT)?.toString(),
+        )).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val all = words.joinToString(" ")
+        if (all.isEmpty()) return
+        val now = SystemClock.uptimeMillis()
+        val key = Text.norm(all)
+        if (key == lastNoteKey && now - lastNoteAt < NOTE_AGAIN_MS) return
+        lastNoteKey = key
+        lastNoteAt = now
+        val looksCall = CallReader.price(words) != null || CallReader.km(all) != null || Text.norm(all).contains("콜")
+        if (!looksCall) {
+            CallLog.add(ctx, "알림", "상단 알림 (콜 아님) → 안 누름", all, "${CallApps.kind(pkg, Snapshot(emptyList(), setOf(pkg))).label} · 상단 알림", "")
+            return
+        }
+        // 이미 상세를 열었거나 기다리는 중이면 그 콜부터 끝낸다.
+        if (now < waitUntil || holdKey.isNotEmpty()) {
+            CallLog.add(ctx, "알림", "상단 알림 콜 (다른 콜을 보는 중이라 안 누름)", all, "상단 알림", "")
+            return
+        }
+        val head = headsUp(words)
+        val how = if (head != null) { tap(head, cfg.jitter); "알림 누름" } else {
+            val ok = runCatching { n?.contentIntent?.send(); n?.contentIntent != null }.getOrDefault(false)
+            if (ok) "알림 열기" else "열 수 없음"
+        }
+        if (how == "열 수 없음") {
+            CallLog.add(ctx, "알림", "상단 알림 콜을 열 수 없음", all, "상단 알림", "")
+            return
+        }
+        opened = Call(CallReader.km(all), CallReader.minutes(words), CallReader.price(words), "", "", all)
+        openedJ = null
+        openedFromPopup = ""
+        openedFromNote = true
+        openedAt = now
+        detailSeenAt = 0L
+        waitUntil = now + WAIT_DETAIL_MS
+        CallLog.add(ctx, Verdict.MAYBE.label, "상단 알림 콜 → $how, 상세에서 판정", all, "상단 알림", "")
+        handler.removeCallbacks(tick)
+        later(WAIT_POLL_MS)
+    }
+
+    /** 상단 알림 창(시스템 화면)에서 그 알림 글자가 든 누를 수 있는 칸. */
+    private fun headsUp(words: List<String>): Node? {
+        val keys = words.map { Text.norm(it) }.filter { it.length >= 2 }
+        if (keys.isEmpty()) return null
+        val roots = runCatching { service.windows.mapNotNull { it.root }.filter { it.packageName?.toString() == "com.android.systemui" } }.getOrDefault(emptyList())
+        for (root in roots) {
+            val hit = find(root) { info -> info.isVisibleToUser && keys.any { k -> Text.norm(info.text?.toString().orEmpty()).let { it.isNotEmpty() && (it.contains(k) || k.contains(it)) } } }
+                ?: continue
+            val target = clickable(hit) ?: hit
+            val r = android.graphics.Rect().also { target.getBoundsInScreen(it) }
+            if (r.isEmpty) continue
+            return Node("com.android.systemui", target, hit.text?.toString().orEmpty(), hit.text?.toString().orEmpty(), Box(r.left, r.top, r.right, r.bottom), true)
+        }
+        return null
+    }
+
+    private fun find(n: AccessibilityNodeInfo, depth: Int = 0, ok: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        if (depth > 30) return null
+        if (ok(n)) return n
+        for (i in 0 until n.childCount) {
+            val c = runCatching { n.getChild(i) }.getOrNull() ?: continue
+            find(c, depth + 1, ok)?.let { return it }
+        }
+        return null
+    }
+
     /** 이 앱 창이 바뀌면 알려 달라는 것인지 (콜 앱만). 모르면(시작 직후) 전부. */
     fun watches(pkg: String): Boolean = callPkgs.isEmpty() || pkg in callPkgs || pkg in popupPkgs
 
@@ -201,7 +288,8 @@ class Engine(
         if (accept != null) {
             if (opened != null && detailSeenAt == 0L && now - openedAt < OPENED_MS) detailSeenAt = now
             var call = CallReader.detail(if (tmap) s.only(accept.pkg) else s)
-            val src = opened?.takeIf { now - openedAt < OPENED_MS && CallReader.sameDest(it.dest, call.dest) }
+            // 상단 알림에서 연 콜은 알림에 도착지가 없을 수 있어 도착지가 같은지 안 본다 (거리만 가져온다).
+            val src = opened?.takeIf { now - openedAt < OPENED_MS && (openedFromNote || CallReader.sameDest(it.dest, call.dest)) }
             if (call.startKm == null && src?.startKm != null) call = call.withStartKm(src.startKm)
             // 목록에서 이미 '잡기'로 본 콜을 방금 눌러 연 것이면, 도착지가 같은지와 목록에 없던 글자만 보고 바로 수락한다.
             val listJ = openedJ
@@ -270,6 +358,7 @@ class Engine(
             opened = call
             openedJ = null
             openedFromPopup = pk
+            openedFromNote = false
             openedAt = now
             detailSeenAt = 0L
             waitUntil = now + WAIT_DETAIL_MS
@@ -313,6 +402,7 @@ class Engine(
             opened = pick
             openedJ = pickJ
             openedFromPopup = ""
+            openedFromNote = false
             openedAt = now
             detailSeenAt = 0L
             waitUntil = now + WAIT_DETAIL_MS
@@ -457,7 +547,7 @@ class Engine(
         if (now - openedAt < OPENED_MS) {
             opened?.let { rejected[it.key] = now }
             if (openedFromPopup.isNotEmpty()) rejected[openedFromPopup] = now
-            else if (openedFromPopup == "" && opened != null && opened?.row == null) lastPopupRejectAt = now
+            else if (!openedFromNote && opened != null && opened?.row == null) lastPopupRejectAt = now
         }
         if (close != null) click(close) else runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
         waitUntil = 0L
@@ -562,6 +652,8 @@ class Engine(
         private const val REJECT_MS = 90_000L
         private const val OPENED_MS = 20_000L
         private const val POPUP_AGAIN_MS = 10_000L
+        /** 같은 상단 알림을 다시 누르지 않는 시간. */
+        private const val NOTE_AGAIN_MS = 30_000L
 
         /** 배정 완료 화면: '밀어서 고객에게 도착알림'. */
         fun assigned(s: Snapshot) = s.nodes.any { Text.norm(it.text).contains("도착알림") }
