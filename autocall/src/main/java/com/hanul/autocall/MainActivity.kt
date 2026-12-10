@@ -219,7 +219,7 @@ class MainActivity : Activity() {
             cfg.tmapPractice = on; save(); render()
         }.apply { setPadding(dp(8), 0, dp(8), 0) }, lp(MATCH, WRAP))
         // 탈출모드: 콜 없는 시외에서 시내로 돌아올 때 (선우). 시내 콜을 수락하면 저절로 꺼짐.
-        addView(switchRow("탈출모드", cfg.escapeOn, "도착지가 '동'인 콜만, %,d원 + 1분당 ${Config.ESCAPE_FARE}원. 시내(칠한 칸) 콜을 수락하면 저절로 꺼지고 켤 때 설정으로 되돌림".format(cfg.basePrice)) { on ->
+        addView(switchRow("탈출모드", cfg.escapeOn, "콜수락지도에 칠한 곳만, 기본요금 + 1분당 ${Config.ESCAPE_FARE}원. 수락하면 꺼지고 설정이 돌아갑니다") { on ->
             // 켤 때 지금 설정을 기억하고, 끌 때(직접 끄거나 시내 콜 수락) 그 설정으로 되돌린다.
             if (on) ConfigStore.escapeStart(this@MainActivity) else ConfigStore.escapeEnd(this@MainActivity)
             render()
