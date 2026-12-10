@@ -4,7 +4,7 @@
 <title>가는 곳 칠하기</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
 <style>
-/* 바로콜 디자인 C(웜 소프트): 바탕 #F5F2EC, 카드 흰색, 글자 #24211D, 포인트 파랑. 칠한 칸 = 녹색(가는 곳, 도로색과 헷갈리지 않게). */
+/* 바로콜 디자인 C(웜 소프트): 바탕 #F5F2EC, 카드 흰색, 글자 #24211D, 포인트 파랑. 칠한 칸 = 빨강(가는 곳, 진한 빨강 테두리). 칸 선 = 진한 회색. */
 html,body{margin:0;height:100%;background:#F5F2EC;color:#24211D;font:15px/1.4 system-ui,sans-serif}
 #map{position:absolute;inset:0 0 64px 0}
 #bar{position:absolute;left:0;right:0;bottom:0;height:64px;background:#F5F2EC;padding:8px 10px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px}
@@ -42,7 +42,7 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribu
 
 const paint=L.layerGroup().addTo(map), lines=L.layerGroup().addTo(map);
 const rects=new Map();
-function draw(id){ if(rects.has(id))return; const r=L.rectangle(boundsOf(id),{color:'#12A150',weight:0,fillColor:'#12A150',fillOpacity:.42,interactive:false}); r.addTo(paint); rects.set(id,r) }
+function draw(id){ if(rects.has(id))return; const r=L.rectangle(boundsOf(id),{color:'#A3121B',weight:1,opacity:.8,fillColor:'#E0242E',fillOpacity:.55,interactive:false}); r.addTo(paint); rects.set(id,r) }
 function undraw(id){ const r=rects.get(id); if(r){paint.removeLayer(r);rects.delete(id)} }
 cells.forEach(draw);
 
@@ -50,7 +50,7 @@ function grid(){
   lines.clearLayers();
   const z=map.getZoom(); document.getElementById('hint').style.display=z<12?'block':'none';
   if(z<12) return;
-  const b=map.getBounds(), st={color:'#2F6FB5',weight:1,opacity:.7,interactive:false};
+  const b=map.getBounds(), st={color:'#333333',weight:1,opacity:.3,interactive:false};
   const r0=Math.floor((b.getSouth()-LAT0)/DLAT), r1=Math.ceil((b.getNorth()-LAT0)/DLAT);
   const c0=Math.floor((b.getWest()-LON0)/DLON), c1=Math.ceil((b.getEast()-LON0)/DLON);
   for(let r=r0;r<=r1;r++){const lat=LAT0+r*DLAT; L.polyline([[lat,LON0+c0*DLON],[lat,LON0+c1*DLON]],st).addTo(lines)}
