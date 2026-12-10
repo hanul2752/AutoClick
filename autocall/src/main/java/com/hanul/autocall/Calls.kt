@@ -11,6 +11,8 @@ data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     fun height() = bottom - top
     val isEmpty get() = right <= left || bottom <= top
     fun contains(o: Box) = !isEmpty && left <= o.left && top <= o.top && right >= o.right && bottom >= o.bottom
+    /** 위아래로 겹치는지 (가로는 안 봄). */
+    fun overlapsRows(o: Box) = top < o.bottom && bottom > o.top
 }
 
 /** 아이콘 글꼴 글자(♥ 등)·깨진 글자는 지운다. */
@@ -255,6 +257,54 @@ object CallReader {
             listOfNotNull(d.text, next).joinToString(" ")
         }.orEmpty()
         return Call(walkKm(all) ?: all.firstNotNullOfOrNull { km(it) }, minutes(all), price(all), start, dest, all.joinToString(" "))
+    }
+
+    /** 콜카드: 콜 리스트 위쪽에 따로 뜨는 카드 (가깝거나 우선배차 콜). [close]는 카드를 지우는 X 버튼 (못 찾으면 null). */
+    class Card(val call: Call, val box: Box, val close: Node?)
+
+    /**
+     * 콜카드 읽기: '출발'·'도착'·'요금' 이름표가 위에서 아래로 같은 열에 있는 카드.
+     * 출발 줄에서 출발지와 거리, 도착 줄에서 도착지, 카드 안에서 운행 시간, 요금 줄에서 금액을 읽는다.
+     * 상세 화면('수락' 버튼이 있는 화면)은 따로 본다.
+     */
+    fun card(s: Snapshot): Card? {
+        val texts = s.nodes.filter { it.text.isNotEmpty() && !it.desc }
+        val st = texts.filter { it.text == "출발" }
+        val de = texts.filter { it.text == "도착" }
+        val pr = texts.filter { it.text == "요금" }
+        for (a in st) {
+            val b = de.filter { it.bounds.top > a.bounds.top && kotlin.math.abs(it.bounds.left - a.bounds.left) < 40 }.minByOrNull { it.bounds.top } ?: continue
+            val c = pr.filter { it.bounds.top > b.bounds.top && kotlin.math.abs(it.bounds.left - a.bounds.left) < 40 }.minByOrNull { it.bounds.top } ?: continue
+            // 카드 범위: 출발 줄 위부터 요금 줄 아래(배지 한 줄)까지, 가로는 화면 끝까지.
+            val h = c.bounds.height().coerceAtLeast(20)
+            val top = a.bounds.top - h
+            val bottom = c.bounds.bottom + h * 2
+            val inCard = texts.filter { it.bounds.top >= top && it.bounds.bottom <= bottom }
+            fun row(l: Node, below: Int) = inCard.filter { it !== l && it.bounds.left >= l.bounds.right - 4 && it.bounds.top >= l.bounds.top - h / 2 && it.bounds.top < below }
+                .sortedWith(compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left }).map { it.text }
+            val startRow = row(a, b.bounds.top - 4)
+            val destRow = row(b, c.bounds.top - 4)
+            val priceRow = row(c, bottom)
+            val start = startRow.firstOrNull { !isInfo(it) }.orEmpty()
+            val dest = destRow.firstOrNull { !isInfo(it) && !it.contains("전화") }.orEmpty()
+            val all = inCard.sortedWith(compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left }).map { it.text }
+            val km = startRow.firstNotNullOfOrNull { km(it) }
+            val price = price(priceRow) ?: return null
+            val box = Box(0, top, Int.MAX_VALUE, bottom)
+            // X 버튼: 카드 위쪽 오른편의 작은 누를 수 있는 칸 (글자 없음·'닫기'·'X').
+            val close = s.nodes.filter { n ->
+                n.clickable && n.bounds.top >= top && n.bounds.bottom <= b.bounds.bottom + h && n.bounds.left > a.bounds.right + 200 &&
+                    (n.bounds.right - n.bounds.left) < 250 && Text.norm(n.all).let { it.isEmpty() || it == "닫기" || it == "x" || it == "X" || it == "✕" }
+            }.maxByOrNull { it.bounds.right }
+            // '확인' 버튼이 있는 콜카드는 그 버튼을, 없으면 카드 아무 곳(카드 칸)을 누른다.
+            val ok = s.nodes.filter { it.clickable && Text.norm(it.all) == "확인" && it.bounds.top >= top && it.bounds.top <= bottom + h * 3 }
+                .minByOrNull { it.bounds.top }
+            val row = ok ?: s.nodes.filter { it.clickable && it.bounds.contains(b.bounds) && it.bounds.contains(c.bounds) }
+                .minByOrNull { (it.bounds.right - it.bounds.left).toLong() * it.bounds.height() }
+                ?: Node(b.pkg, b.info, b.text, b.text, b.bounds, true, b.window)
+            return Card(Call(km, minutes(all), price, start, dest, all.joinToString(" "), row), box, close)
+        }
+        return null
     }
 
     /** '예약콜 리스트' 제목 아래쪽 경계 (없으면 null). 이 아래 줄은 예약콜. */

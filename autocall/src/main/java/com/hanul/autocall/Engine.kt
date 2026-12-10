@@ -90,6 +90,7 @@ class Engine(
         waitUntil = 0L
         rejected.clear()
         holdKey = ""
+        cardKey = ""
         locked = navigate
         navUntil = if (navigate) SystemClock.uptimeMillis() + NAV_MS else 0L
         navTapAt = 0L
@@ -134,6 +135,12 @@ class Engine(
         handler.removeCallbacks(tick)
         handler.post(tick)
     }
+
+    /** X로 지운 콜카드 (한 번만 누르게). */
+    private var cardKey = ""
+    /** 마지막으로 누른 콜카드와 그 때. */
+    private var cardTapKey = ""
+    private var cardTapAt = 0L
 
     /** 마지막으로 누른 상단 알림 콜 (같은 알림을 또 누르지 않게)과 그 때. */
     private var lastNoteKey = ""
@@ -373,13 +380,52 @@ class Engine(
             return
         }
         val refreshWords = Text.words(cfg.refreshText)
+        // 3-1) 콜카드 (목록 위에 따로 뜨는 콜): 카드를 한 번 눌러 상세 화면을 열고, 상세에서 판정한다
+        // (맞으면 수락, 안 맞으면 3초 보여 준 뒤 닫기). 상세를 닫은 뒤에도 카드가 남아 있으면 X로 지운다.
+        val cardPkgs = listOfNotNull(target) + (if (judgeTmap) tmapPkgs else emptySet())
+        var cardBox: Box? = null
+        for (pkg in cardPkgs.ifEmpty { listOf<String?>(null) }) {
+            val app = s.only(pkg)
+            val card = CallReader.card(app) ?: continue
+            cardBox = card.box
+            val c = card.call
+            if (c.key in rejected) {
+                if (card.close != null && cardKey != c.key) {
+                    cardKey = c.key
+                    tap(card.close, cfg.jitter)
+                    CallLog.add(ctx, "콜카드", "상세에서 안 잡은 콜카드 → X로 지움", c.describe(), appWhere(pkg, app, "콜카드"), "")
+                    settle(600)
+                    return
+                }
+                break
+            }
+            // 눌렀는데 상세가 안 뜬 카드는 한동안 다시 누르지 않는다 (계속 누르기 막기).
+            if (c.key == cardTapKey && now - cardTapAt < CARD_AGAIN_MS) break
+            cardTapKey = c.key
+            cardTapAt = now
+            click(c.row!!)
+            opened = c
+            // 카드 글자로는 미리 잡기로 보지 않는다 (상세에서 다시 판정).
+            openedJ = null
+            openedFromPopup = ""
+            openedFromNote = false
+            openedAt = now
+            detailSeenAt = 0L
+            waitUntil = now + WAIT_DETAIL_MS
+            later(WAIT_POLL_MS)
+            record(Judgement(Verdict.MAYBE, "콜카드는 눌러서 상세에서 판정"), c, app, "콜카드 → 누름", notify = false, pkg = pkg)
+            return
+        }
+        val cb = cardBox
+        if (cb == null) cardKey = ""
         val cands = mutableListOf<Pair<Call, Judgement>>()
         // 카카오(시작한 앱)와, 골랐으면 티맵 목록도 본다.
         val listPkgs = listOfNotNull(target) + (if (judgeTmap) tmapPkgs else emptySet())
         for (pkg in listPkgs.ifEmpty { listOf<String?>(null) }) {
             val app = s.only(pkg)
             val where = "목록"
-            val calls = CallReader.list(app, refreshWords)
+            // 콜카드 안 글자는 목록 줄로 보지 않는다.
+            val calls = CallReader.list(app, refreshWords).filter { c -> cb == null || c.row?.bounds?.let { cb.overlapsRows(it) } != true }
             val reservedTop = CallReader.reservedTop(app)
             for (c in calls) {
                 // 예약콜은 검토하지 않는다 (기록에만 한 번).
@@ -654,6 +700,8 @@ class Engine(
         private const val POPUP_AGAIN_MS = 10_000L
         /** 같은 상단 알림을 다시 누르지 않는 시간. */
         private const val NOTE_AGAIN_MS = 30_000L
+        /** 같은 콜카드를 다시 누르지 않는 시간 (상세가 안 떴을 때). */
+        private const val CARD_AGAIN_MS = 10_000L
 
         /** 배정 완료 화면: '밀어서 고객에게 도착알림'. */
         fun assigned(s: Snapshot) = s.nodes.any { Text.norm(it.text).contains("도착알림") }
