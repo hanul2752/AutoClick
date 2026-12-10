@@ -104,8 +104,8 @@ class Config(
         return basePrice + over * ESCAPE_FARE
     }
 
-    /** 선호도착지 열기 (선우): 켜면 선호도착지로 가는 콜은 금액이 모자라도 상세를 열어 두고(자동 닫기 시간) 수락은 직접. */
-    var preferOpen: Boolean = false
+    /** 선호도착지 열기 (선우, 늘 켜짐): 선호도착지로 가는 콜은 금액이 모자라도 상세를 열어 두고(자동 닫기 시간) 수락은 직접. */
+    val preferOpen: Boolean get() = true
 
     /** 업단가: 운행 시간 × [UP_FARE]원 (고정 금액 지역은 빼고). */
     fun upFor(minutes: Int?): Int = if (upOn && minutes != null) minutes * UP_FARE else 0
@@ -135,7 +135,7 @@ class Config(
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
-        .put("upOn", upOn).put("preferOpen", preferOpen).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
+        .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
 
     companion object {
         /** 탈출모드: 기본 시간 뒤 1분당 금액. */
@@ -212,7 +212,6 @@ class Config(
             c.closeSec = o.optInt("closeSec", 3).coerceIn(1, 30)
             c.ruralFareOn = o.optBoolean("ruralFareOn", false)
             c.upOn = o.optBoolean("upOn", false)
-            c.preferOpen = o.optBoolean("preferOpen", false)
             c.escapeOn = o.optBoolean("escapeOn", false)
             c.escapeSaved = o.optString("escapeSaved", "")
             return c

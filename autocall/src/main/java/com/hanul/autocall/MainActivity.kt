@@ -342,6 +342,7 @@ class MainActivity : Activity() {
                 "비선호지역: 계산 금액 미만은 안 잡고, 설정 금액 미만은 열어 두기만",
             ),
             "열어 두기 (수락은 직접)" to listOf(
+                "선호도착지 콜은 출발지 거리가 맞으면 금액이 모자라도",
                 "군·읍·면(리 포함) 도착 2만원 미만",
                 "제휴와 경유가 둘 다 있는 콜",
                 "열어 두는 시간은 모두 '자동 닫기' 시간",
@@ -386,7 +387,7 @@ class MainActivity : Activity() {
             "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}~${Text.km((c.refreshMs + 1000) / 1000.0)}초 무작위"),
             "콜 우선순위" to Ranking.label(c),
-            "선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" } + if (c.preferOpen) " · 금액 모자라도 열기" else "",
+            "선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
             "팝업" to "확인 눌러 상세에서 판정",
             "운행하지 않는 지역" to "${c.noGo.size}곳",
             "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
@@ -839,7 +840,6 @@ class MainActivity : Activity() {
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         var upOn = c.upOn
         var ruralFareOn = c.ruralFareOn
-        var preferOpen = c.preferOpen
         val basePrice = numberField(c.basePrice.toLong(), "0")
         val (baseMinRow, baseMin) = minSecRow(c.baseMinutes, "까지")
         // 그 뒤 시간은 분·초 두 칸 (예: 1분 30초)
@@ -948,7 +948,6 @@ class MainActivity : Activity() {
                 addView(fieldLabel("선호도착지"))
                 addView(preferred, lp(MATCH, WRAP))
                 addView(pickLink("선호도착지 고르기 ›") { pick("선호도착지", preferred) })
-                addView(switchRow("선호도착지는 금액이 모자라도 열기", preferOpen, "켜면 선호도착지로 가는 콜은 출발지 거리가 맞으면 금액이 모자라도 상세창을 열어 두고 자동 닫기 시간 뒤 닫아요. 수락은 직접") { preferOpen = it }, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
             addView(section("4. 업단가 설정"))
             addView(excludeRow("업단가", upOn, "비·눈 올 때. 1분 ${Config.UP_FARE}원 더함 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
@@ -979,7 +978,6 @@ class MainActivity : Activity() {
                 c.order = order.joinToString(",")
                 c.upOn = upOn
                 c.ruralFareOn = ruralFareOn
-                c.preferOpen = preferOpen
                 c.refreshApps = refreshApps
                 c.excludeTmap = exTmap
                 c.excludeOpen = exOpen

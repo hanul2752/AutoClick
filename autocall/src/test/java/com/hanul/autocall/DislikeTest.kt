@@ -51,9 +51,7 @@ class DislikeTest {
     @Test fun preferOpen() {
         val c = Config.defaults().apply { preferred = "복대동" }
         val low = Call(1.0, 10, 12000, "출발", "청주시 흥덕구 복대동 1", "복대동")
-        // 꺼져 있으면 금액 미달은 안 잡음, 켜면 열어 두기
-        assertEquals(Verdict.SKIP, Judge.judge(null, low, c, true).verdict)
-        c.preferOpen = true
+        // 선호도착지는 금액이 모자라도 늘 열어 두기
         assertEquals(Verdict.OPEN, Judge.judge(null, low, c, true).verdict)
         // 선호도착지가 아니면 그대로 안 잡음
         assertEquals(Verdict.SKIP, Judge.judge(null, Call(1.0, 10, 12000, "출발", "청주시 흥덕구 가경동 1", "가경동"), c, true).verdict)
