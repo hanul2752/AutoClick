@@ -133,6 +133,8 @@ class Config(
     val noGo: MutableList<String> = mutableListOf()
     /** 지도 칸(500m, [Grid])에서 칠한 칸 = 가는 곳. 칠한 칸이 있는 시·군은 칠한 칸으로 가는 콜만. */
     val cells: MutableSet<String> = linkedSetOf()
+    /** 칸을 저장한 적이 있는지. 없으면 기본 칠하기(assets/default_cells.txt)를 넣는다. */
+    var cellsSaved: Boolean = false
     /** 비선호지역: 이 지역으로 가는 콜은 필요한 금액에 정한 금액을 더한다. */
     val dislikes: MutableList<FixedArea> = mutableListOf()
 
@@ -189,6 +191,7 @@ class Config(
             c.fixedAffVia = o.optBoolean("fixedAffVia", false)
             c.fixedVia = o.optBoolean("fixedVia", false)
             o.optJSONArray("noGo")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { c.noGo += it } }
+            c.cellsSaved = o.has("cells")
             o.optJSONArray("cells")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.contains(':') }?.let { c.cells += it } }
             o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
@@ -227,6 +230,12 @@ object ConfigStore {
             val f = file(context)
             if (f.exists()) Config.fromJson(JSONObject(f.readText())) else null
         }.getOrNull() ?: Config.defaults()
+        // 칸을 한 번도 저장하지 않았으면 기본 칠하기 (청주·증평·혁신도시 아파트·주택·상가 밀집 칸)
+        if (!c.cellsSaved) {
+            runCatching { context.assets.open("default_cells.txt").bufferedReader().readLines() }.getOrDefault(emptyList())
+                .map { it.trim() }.filter { it.contains(':') }.forEach { c.cells += it }
+            c.cellsSaved = true
+        }
         cache = c
         return c
     }
