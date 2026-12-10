@@ -52,6 +52,8 @@ class Engine(
     private var waitUntil = 0L
     /** 상세에서 '닫기'한 콜은 잠시 다시 열지 않는다. */
     private val rejected = HashMap<String, Long>()
+    /** 눌렀는데 상세를 못 알아본 콜: 멈출 때까지 다시 누르지 않는다 (선우 요청). */
+    private val stuck = HashSet<String>()
     /** 팝업에서 이미 판정한 콜(같은 팝업을 계속 기록하지 않게). */
     private var lastPopupKey = ""
     /** 목록·팝업에서 마지막으로 연 콜 (상세에서 거리 채우기·다시 안 열기용). */
@@ -91,6 +93,7 @@ class Engine(
         nextRefreshAt = SystemClock.uptimeMillis() + refreshDelay()
         waitUntil = 0L
         rejected.clear()
+        stuck.clear()
         holdKey = ""
         cardKey = ""
         locked = navigate
@@ -264,7 +267,7 @@ class Engine(
             later(200)
             return
         }
-        rejected.entries.removeAll { now - it.value > REJECT_MS }
+        rejected.entries.removeAll { now - it.value > REJECT_MS && it.key !in stuck }
         // 배정 완료 화면('밀어서 고객에게 도착알림')이면 수락된 것: 멈춘다 (직접 수락한 경우도).
         if (assigned(raw.only(target))) {
             // 콜을 누르고 상세 화면을 못 본 채 배정 화면이 뜨면 (직접 더 빨리 눌렀거나 상세를 못 읽음) 시간도 남긴다.
@@ -389,15 +392,16 @@ class Engine(
             later(WAIT_POLL_MS)
             return
         }
-        // 눌렀는데 상세 화면을 못 알아봤으면: 그때 화면 글자를 기록하고, 그 콜은 한동안 다시 누르지 않는다 (계속 열기 막기).
+        // 눌렀는데 상세 화면을 못 알아봤으면: 그때 화면 글자를 기록하고, 그 콜은 멈출 때까지 다시 누르지 않는다 (계속 열기 막기).
         val o = opened
         if (o != null && detailSeenAt == 0L && now - openedAt < OPENED_MS && missAt != openedAt) {
             missAt = openedAt
             rejected[o.key] = now
+            stuck += o.key
             // 팝업에서 연 콜이면 팝업 쪽 키로도 막는다 (같은 팝업을 다시 '확인'하지 않고 넘기게).
-            if (openedFromPopup.isNotEmpty()) rejected[openedFromPopup] = now
+            if (openedFromPopup.isNotEmpty()) { rejected[openedFromPopup] = now; stuck += openedFromPopup }
             val pkg = o.row?.pkg
-            CallLog.addLater(ctx, "확인", "눌렀지만 상세 화면을 못 알아봄 → 이 콜은 잠깐 다시 안 누름 (아래 화면 글자 확인용)", o.describe(), appWhere(pkg, whole, "상세?")) {
+            CallLog.addLater(ctx, "확인", "눌렀지만 상세 화면을 못 알아봄 → 이 콜은 다시 안 누름 (아래 화면 글자 확인용)", o.describe(), appWhere(pkg, whole, "상세?")) {
                 whole.dump() to ""
             }
         }
