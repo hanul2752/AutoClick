@@ -64,8 +64,8 @@ class TextPanel(private val service: CallService) {
         list.removeAllViews()
         if (items.isEmpty()) {
             list.addView(c.label(
-                "읽은 글자가 없어요.\n이 앱은 글자를 그림으로 그려서 '화면 글자 읽기'로는 찾을 수 없을 수 있어요. " +
-                    "접근성에서 바로콜을 껐다가 다시 켠 뒤 한 번 더 확인해 보세요.",
+                "읽은 글자가 없습니다.\n이 앱은 글자를 그림으로 그려서 '화면 글자 읽기'로는 찾을 수 없을 수 있습니다. " +
+                    "접근성에서 바로콜을 껐다가 다시 켠 뒤 한 번 더 확인해 보십시오.",
                 13f, Palette.TEXT2,
             ).apply { setLineSpacing(0f, 1.3f) })
             return
@@ -98,7 +98,7 @@ class TextPanel(private val service: CallService) {
             addView(title, lp(0, WRAP, 1f))
             addView(c.circleButton(R.drawable.ic_close, "닫기", Palette.SOFT, Palette.TEXT) { dismiss() })
         }, lp(MATCH, WRAP))
-        content.addView(c.label("굵은 글자는 누를 수 있는 항목이에요. 숫자는 화면 위치예요.", 12f, Palette.TEXT2))
+        content.addView(c.label("굵은 글자는 누를 수 있는 항목입니다. 숫자는 화면 위치입니다.", 12f, Palette.TEXT2))
         list = c.vbox()
         content.addView(ScrollView(c).apply { addView(list) }, lp(MATCH, 0, 1f))
         content.addView(c.pillButton("다시 읽기", Palette.ACCENT, Palette.CARD, heightDp = 46) { refresh() }, lp(MATCH, c.dp(46)))

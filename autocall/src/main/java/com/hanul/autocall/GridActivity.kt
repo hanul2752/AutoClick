@@ -45,7 +45,7 @@ class GridActivity : Activity() {
                     for (i in 0 until a.length()) a.optString(i).takeIf { it.contains(':') }?.let { cfg.cells += it }
                     ConfigStore.save(this@GridActivity)
                     Toast.makeText(this@GridActivity, "가는 곳 ${cfg.cells.size}칸 저장", Toast.LENGTH_SHORT).show()
-                }.onFailure { Toast.makeText(this@GridActivity, "저장하지 못했어요", Toast.LENGTH_SHORT).show() }
+                }.onFailure { Toast.makeText(this@GridActivity, "저장하지 못했습니다", Toast.LENGTH_SHORT).show() }
             }
         }
 

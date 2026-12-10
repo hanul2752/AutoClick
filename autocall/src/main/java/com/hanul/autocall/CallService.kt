@@ -112,7 +112,7 @@ class CallService : AccessibilityService() {
                 stopWatch()
                 setTrip(false)
                 CallLog.add(this, "운행", "'운행 완료' 누름 → 다시 시작할지 물음", "", "화면", "")
-                OverlayAsk.show(this, "운행 완료", "바로콜을 다시 시작할까요, 대기 모드로 둘까요?\n다시 시작을 누르면 콜 리스트로 가서 찾아요.",
+                OverlayAsk.show(this, "운행 완료", "바로콜을 다시 시작하시겠습니까, 대기 모드로 두시겠습니까?\n다시 시작을 누르면 콜 리스트로 가서 찾습니다.",
                     "다시 시작", "대기 모드", onYes = { startRun(target = pkg) })
             }
             TripButton.ACCEPT -> {
@@ -260,11 +260,11 @@ class CallService : AccessibilityService() {
             when {
                 app == null -> {
                     CallLog.add(this, "이동", "콜 앱을 아직 몰라 열지 못함", "", "시작", "")
-                    Toast.makeText(this, "콜 리스트 화면에서 한 번 시작해 주세요 (그다음부터는 자동으로 콜 앱을 열어요)", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "콜 리스트 화면에서 한 번 시작해 주십시오 (그다음부터는 자동으로 콜 앱을 엽니다)", Toast.LENGTH_LONG).show()
                 }
                 launch == null -> {
                     CallLog.add(this, "이동", "콜 앱($app)을 여는 방법을 못 찾음", "", "시작", "")
-                    Toast.makeText(this, "콜 앱을 열지 못했어요", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "콜 앱을 열지 못했습니다", Toast.LENGTH_LONG).show()
                 }
                 else -> {
                     launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -277,7 +277,7 @@ class CallService : AccessibilityService() {
                         }
                         .onFailure {
                             CallLog.add(this, "이동", "콜 앱을 열지 못함: ${it.message}", "", "시작", "")
-                            Toast.makeText(this, "콜 앱을 열지 못했어요", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "콜 앱을 열지 못했습니다", Toast.LENGTH_LONG).show()
                         }
                 }
             }
@@ -371,8 +371,8 @@ class CallService : AccessibilityService() {
                 stopWatch()
                 if (onTrip) setTrip(false)
                 OverlayAsk.show(this,
-                    if (done) "운행이 끝난 것 같아요" else "콜 목록으로 돌아왔어요",
-                    if (done) "콜 대기 화면으로 돌아왔어요. 바로콜을 다시 시작할까요?\n시작을 누르면 콜 리스트로 들어가서 찾아요." else "배정 완료 화면이 안 보였어요 (수락이 안 됐을 수 있어요). 바로콜을 다시 시작할까요?",
+                    if (done) "운행이 끝난 것 같습니다" else "콜 목록으로 돌아왔습니다",
+                    if (done) "콜 대기 화면으로 돌아왔습니다. 바로콜을 다시 시작하시겠습니까?\n시작을 누르면 콜 리스트로 들어가서 찾습니다." else "배정 완료 화면이 안 보였습니다 (수락이 안 됐을 수 있습니다). 바로콜을 다시 시작하시겠습니까?",
                     "시작", "아니요", onYes = { startRun(target = pkg) })
                 return
             }

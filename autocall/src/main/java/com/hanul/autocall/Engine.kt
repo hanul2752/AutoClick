@@ -557,7 +557,7 @@ class Engine(
         if (now > navUntil) {
             navUntil = 0L
             CallLog.add(ctx, "이동", "콜 리스트 화면을 못 찾아 멈춤 (대상 $target, 보인 앱 ${s.packages.joinToString()})", "", "화면", s.dump())
-            onEvent(Verdict.SKIP, "콜 리스트 화면을 못 찾았어요. 콜 리스트를 열고 다시 시작하세요")
+            onEvent(Verdict.SKIP, "콜 리스트 화면을 못 찾았습니다. 콜 리스트를 열고 다시 시작하십시오")
             stop()
             return false
         }

@@ -81,7 +81,7 @@ class CheckTree(
         if (query.isNotEmpty()) {
             val q = Text.norm(query)
             val hits = all.filter { Text.norm(it.fullName).contains(q) || Text.norm(it.name).contains(q) }.take(60)
-            if (hits.isEmpty()) list.addView(c.label("찾는 지역이 없어요.", 13f, Palette.TEXT2))
+            if (hits.isEmpty()) list.addView(c.label("찾는 지역이 없습니다.", 13f, Palette.TEXT2))
             hits.forEach { list.addView(row(it, 0, full = true)) }
             return
         }
