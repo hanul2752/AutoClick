@@ -38,7 +38,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tab = (savedInstanceState?.getInt("tab") ?: 0).coerceIn(0, 1)
+        tab = (savedInstanceState?.getInt("tab") ?: 0).coerceIn(0, 2)
         content = vbox(14).apply { setPadding(dp(20), dp(24), dp(20), dp(24)) }
         scroll = ScrollView(this).apply {
             clipToPadding = true
@@ -105,6 +105,8 @@ class MainActivity : Activity() {
                 content.addView(lookCard())
                 content.addView(aboutCard())
                 content.addView(logCard())
+            }
+            2 -> {
                 content.addView(detailCard())
             }
             else -> areaTab()
@@ -113,7 +115,7 @@ class MainActivity : Activity() {
 
     private fun renderTabs() {
         tabBar.removeAllViews()
-        val items = listOf("●" to "홈", "☰" to "지역 설정")
+        val items = listOf("●" to "홈", "☰" to "지역 설정", "?" to "상세설명")
         items.forEachIndexed { i, (icon, name) ->
             val color = if (i == tab) Palette.ACCENT else Palette.TEXT2
             tabBar.addView(vbox().apply {
