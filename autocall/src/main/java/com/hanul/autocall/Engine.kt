@@ -240,9 +240,8 @@ class Engine(
     /** 탈출모드에서 시내(칠한 칸)로 가는 콜을 수락했으면 탈출모드를 끈다. */
     private fun escapeDone(call: Call, cfg: Config) {
         if (!Judge.escapeOver(ctx, call.dest, cfg)) return
-        cfg.escapeOn = false
-        ConfigStore.save(ctx)
-        CallLog.add(ctx, "탈출", "시내(칠한 칸) 콜 수락 → 탈출모드 끔", call.describe(), "화면", "")
+        ConfigStore.escapeEnd(ctx)
+        CallLog.add(ctx, "탈출", "시내(칠한 칸) 콜 수락 → 탈출모드 끔, 설정 되돌림", call.describe(), "화면", "")
     }
 
     /** 대리 콜 앱(과 그 앱의 팝업 창)만 남긴 화면. */

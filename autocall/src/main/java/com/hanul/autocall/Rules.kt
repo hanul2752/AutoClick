@@ -98,6 +98,9 @@ class Config(
     /** 탈출모드 (선우): 켜면 도착지가 '동'인 콜만, 금액은 기본 금액 + 기본 시간 뒤 1분당 [ESCAPE_FARE]원. 칠한 칸(시내) 콜을 수락하면 저절로 꺼짐. */
     var escapeOn: Boolean = false
 
+    /** 탈출모드를 켤 때의 설정 (끌 때 되돌림, 선우). 비어 있으면 없음. */
+    var escapeSaved: String = ""
+
     /** 탈출모드 금액: 기본 시간까지 기본 금액, 그 뒤 1분(남는 분 올림)마다 [ESCAPE_FARE]원. */
     fun escapePrice(minutes: Int?): Int? {
         if (minutes == null) return null
@@ -137,7 +140,7 @@ class Config(
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
-        .put("upOn", upOn).put("preferOpen", preferOpen).put("escapeOn", escapeOn)
+        .put("upOn", upOn).put("preferOpen", preferOpen).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
 
     companion object {
         /** 탈출모드: 기본 시간 뒤 1분당 금액. */
@@ -218,6 +221,7 @@ class Config(
             c.upOn = o.optBoolean("upOn", false)
             c.preferOpen = o.optBoolean("preferOpen", false)
             c.escapeOn = o.optBoolean("escapeOn", false)
+            c.escapeSaved = o.optString("escapeSaved", "")
             return c
         }
 
@@ -276,6 +280,35 @@ object ConfigStore {
     fun replace(context: Context, c: Config) {
         cache = c
         save(context)
+    }
+
+    /** 탈출모드 켜기: 지금 설정을 기억해 둔다. */
+    fun escapeStart(context: Context) {
+        val c = get(context)
+        if (c.escapeOn) return
+        c.escapeSaved = c.toJson().put("escapeOn", false).put("escapeSaved", "").toString()
+        c.escapeOn = true
+        save(context)
+    }
+
+    /**
+     * 탈출모드 끄기: 켤 때 기억한 설정으로 되돌린다 (선우: 켠 뒤 바꾼 출발지 거리 등도 원래대로).
+     * 테스트 모드 두 스위치는 지금 값을 그대로 둔다.
+     */
+    fun escapeEnd(context: Context) {
+        val c = get(context)
+        val back = c.escapeSaved.takeIf { it.isNotBlank() }?.let { runCatching { Config.fromJson(JSONObject(it)) }.getOrNull() }
+        if (back == null) {
+            c.escapeOn = false
+            c.escapeSaved = ""
+            save(context)
+            return
+        }
+        back.practice = c.practice
+        back.tmapPractice = c.tmapPractice
+        back.escapeOn = false
+        back.escapeSaved = ""
+        replace(context, back)
     }
 }
 

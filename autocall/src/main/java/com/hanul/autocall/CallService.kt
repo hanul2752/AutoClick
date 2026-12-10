@@ -123,9 +123,8 @@ class CallService : AccessibilityService() {
                 val cfg = ConfigStore.get(this)
                 if (cfg.escapeOn) runCatching { CallReader.detail(Snapshot.read(this, pkg)) }.getOrNull()?.let { call ->
                     if (Judge.escapeOver(this, call.dest, cfg)) {
-                        cfg.escapeOn = false
-                        ConfigStore.save(this)
-                        CallLog.add(this, "탈출", "시내(칠한 칸) 콜 직접 수락 → 탈출모드 끔", call.describe(), "화면", "")
+                        ConfigStore.escapeEnd(this)
+                        CallLog.add(this, "탈출", "시내(칠한 칸) 콜 직접 수락 → 탈출모드 끔, 설정 되돌림", call.describe(), "화면", "")
                     }
                 }
                 val was = running
