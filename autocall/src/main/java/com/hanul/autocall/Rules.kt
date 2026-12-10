@@ -86,10 +86,9 @@ class Config(
     var closeSec: Int = 3
     /** 시외 할증: 도착지가 군·읍·면(리 포함)이면 운행 1분당 [RURAL_FARE]원을 필요한 금액에 더한다 (테스트용 스위치, 기본 꺼짐). */
     var ruralFareOn: Boolean = false
-    /** 군·읍·면 대기 (항상, 고정 값 — 선우 선택): 도착지가 군·읍·면(리 포함)이고 [ruralPrice]원 미만이면 조건이 맞아도 수락하지 않고 [ruralSec]초 열어 둔다. */
+    /** 군·읍·면 대기 (항상, 고정 값 — 선우 선택): 도착지가 군·읍·면(리 포함)이고 [ruralPrice]원 미만이면 조건이 맞아도 수락하지 않고 자동 닫기 시간만큼 열어 둔다. */
     val ruralOn: Boolean get() = true
     val ruralPrice: Int get() = 20_000
-    val ruralSec: Int get() = 5
     /** 귀가지원콜 수락: 켜면 일반 콜처럼 판단해 '자동 수락'을 누르고, 끄면 아무것도 누르지 않고 기다린다. */
     var homeCall: Boolean = false
 
