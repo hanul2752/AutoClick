@@ -212,14 +212,14 @@ class MainActivity : Activity() {
         })
         addView(label("콜 대기 화면에서 메뉴의 ▶를 누르십시오", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
         // 테스트 모드 두 줄: 켜면 새로고침하며 콜을 찾고 판단만, 수락은 안 누름. 바꾸는 즉시 저장.
-        addView(switchRow("테스트 모드", cfg.practice, "콜을 찾아 판단만, 수락은 안 누름") { on ->
+        addView(switchRow("테스트 모드", cfg.practice) { on ->
             cfg.practice = on; save(); render()
         }.apply { setPadding(dp(8), dp(4), dp(8), 0) }, lp(MATCH, WRAP))
-        addView(switchRow("티맵테스트모드", cfg.tmapPractice, "티맵 콜만 수락 안 누름") { on ->
+        addView(switchRow("티맵테스트모드", cfg.tmapPractice) { on ->
             cfg.tmapPractice = on; save(); render()
         }.apply { setPadding(dp(8), 0, dp(8), 0) }, lp(MATCH, WRAP))
         // 탈출모드: 콜 없는 시외에서 시내로 돌아올 때 (선우). 시내 콜을 수락하면 저절로 꺼짐.
-        addView(switchRow("탈출모드", cfg.escapeOn, "콜수락지도에 칠한 곳만, 기본요금 + 1분당 ${Config.ESCAPE_FARE}원. 수락하면 꺼지고 설정이 돌아갑니다") { on ->
+        addView(switchRow("탈출모드", cfg.escapeOn, "콜수락지도에 칠한 곳만, 기본요금 + 1분당 ${Config.ESCAPE_FARE}원") { on ->
             // 켤 때 지금 설정을 기억하고, 끌 때(직접 끄거나 시내 콜 수락) 그 설정으로 되돌린다.
             if (on) ConfigStore.escapeStart(this@MainActivity) else ConfigStore.escapeEnd(this@MainActivity)
             render()
@@ -337,17 +337,17 @@ class MainActivity : Activity() {
             "" to listOf(
                 "최대 출발지 거리" to "콜을 잡는 최대 거리입니다.",
                 "귀환모드" to "도착지에 넣은 글자(예: 청주시)가 있고 정한 금액 이상이면, 다른 조건은 보지 않고 출발지 거리만 보고 수락합니다.",
-                "콜 제외 단어" to "콜에 이 단어(예: 탁송)가 있으면 다른 조건이 맞아도 잡지 않습니다.",
-                "콜수락지도" to "콜수락지도에 빨갛게 칠한 곳으로 가는 콜만 잡습니다.",
+                "콜 제외 단어" to "해당 단어가 있으면 콜을 제외합니다. (예: 탁송)",
+                "콜수락지도" to "빨갛게 칠한 지역만 수락합니다.",
                 "운행 제외 지역" to "이 지역으로 가는 콜은 잡지 않습니다.",
                 "선호도착지" to "출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다립니다. 수락은 직접 누릅니다. 잡을 수 있는 콜이 여럿이면 선호도착지 콜을 먼저 잡습니다.",
             ),
             "요금" to listOf(
                 "기본요금" to "기본 시간까지는 정한 기본요금 이상이면 잡습니다.",
-                "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더합니다. (예: 5분 12,000원, 2분마다 800원 → 8분 운행은 13,600원 이상)",
+                "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더합니다. (예: 5분 12,000원, 이후 2분마다 800원 추가 → 8분 운행은 13,600원 이상)",
                 "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 총 운행 시간 1분당 150원을 추가합니다.",
                 "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 150원씩 추가합니다.",
-                null to "(시외 할증과 업단가를 둘 다 켜면 둘 다 더해서 1분당 300원입니다.)",
+                null to "(시외 할증과 업단가를 둘 다 켜면 1분당 300원입니다.)",
                 "비선호지역" to "정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액보다 적으면 잡지 않습니다.",
             ),
             "창만 띄워 두는 콜 (수락은 직접)" to listOf(
@@ -355,7 +355,7 @@ class MainActivity : Activity() {
                 "제휴 + 경유" to "제휴와 경유가 둘 다 있는 콜은 상세 창만 띄워 두고 기다립니다.",
             ),
             "탈출모드" to listOf(
-                "잡는 콜" to "콜수락지도에 칠한 곳으로 가는 콜만 잡습니다.",
+                "잡는 콜" to "빨갛게 칠한 지역만 수락합니다.",
                 "금액" to "기본 시간까지는 기본요금, 그 뒤로 1분당 300원씩 더한 금액 이상이면 잡습니다. 추가 요금·업단가·시외 할증·비선호지역은 보지 않습니다. (예: 5분 12,000원이면 30분 운행은 12,000원 + 25분 × 300원 = 19,500원 이상)",
                 "지키는 것" to "최대 출발지 거리와 운행 제외 지역은 그대로 지켭니다.",
                 "끝날 때" to "콜수락지도에 칠한 곳으로 가는 콜을 수락하면(바로콜이든 직접이든) 저절로 꺼지고, 켜기 전 설정으로 돌아갑니다.",
@@ -939,14 +939,14 @@ class MainActivity : Activity() {
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
             addView(section("1. 최대 출발지 거리"))
-            addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
+            addView(unitRow(km, "km"), lp(MATCH, WRAP))
             addView(label("모든 콜에 적용됩니다 (귀환모드 포함).", 12f, Palette.TEXT2))
             addView(section("2. 기본요금"))
             addView(label("운행 시간에 따라 필요한 금액을 자동으로 계산합니다.", 12f, Palette.TEXT2))
-            addView(fieldLabel("기본: 운행 시간이 이만큼까지는"))
+            addView(fieldLabel("기본"))
             addView(baseMinRow, lp(MATCH, WRAP))
             addView(unitRow(basePrice, "원 이상이면 수락"), lp(MATCH, WRAP))
-            addView(fieldLabel("추가 요금: 운행 시간이 이만큼 늘 때마다"))
+            addView(fieldLabel("추가 요금"))
             addView(hbox(8).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(stepMinField, lp(0, WRAP, 1f))
@@ -957,8 +957,8 @@ class MainActivity : Activity() {
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
             addView(fieldLabel("자동 닫기"))
             addView(unitRow(closeSec, "초 보여 준 뒤 닫기"), lp(MATCH, WRAP))
-            addView(label("상세 화면을 바로콜이 열었든 직접 열었든, 조건이 맞으면 바로 수락하고 안 맞으면 이 시간 뒤에 닫습니다 (1~30초).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(excludeRow("시외 할증", ruralFareOn, "출발·도착이 군·읍·면이면 총 운행 시간 1분당 150원 추가", "적용") { ruralFareOn = it }, lp(MATCH, WRAP))
+            addView(excludeRow("업단가", upOn, "비·눈 올 때. 총 운행 시간 1분당 ${Config.UP_FARE}원 추가 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
             addView(section("3. 우선순위 설정"))
             // 잡는 순서, 우선 선택, 그 범위는 함께 쓰는 한 세트라 카드 하나에 묶어 보여 줘요.
             addView(vbox().apply {
@@ -967,24 +967,20 @@ class MainActivity : Activity() {
                 addView(fieldLabel("콜 우선순위"))
                 addView(orderBox, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
-            addView(section("4. 업단가 설정"))
-            addView(excludeRow("업단가", upOn, "비·눈 올 때. 총 운행 시간 1분당 ${Config.UP_FARE}원 추가 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
-            addView(section("5. 제휴콜·콜 앱 설정"))
+            addView(section("4. 제휴콜·콜 앱 설정"))
             addView(realSwitchRow("자동 복귀", autoReturn, "찾는 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 수락 뒤 콜 대기 화면으로 돌아오면 다시 시작할지 물음 ('운행 완료'를 누르면 스위치와 상관없이 묻습니다)") { autoReturn = it }, lp(MATCH, WRAP))
             addView(excludeRow("귀가지원콜 수락", homeCall, null, "적용") { homeCall = it }, lp(MATCH, WRAP))
-            addView(excludeRow("티맵콜", exTmap, "'티맵콜'이라고 써 있는 콜") { exTmap = it }, lp(MATCH, WRAP))
-            addView(excludeRow("오픈콜", exOpen, "'오픈콜'이라고 써 있는 콜") { exOpen = it }, lp(MATCH, WRAP))
-            addView(excludeRow("제휴콜", exAff, "'제휴'라고 써 있는 콜 (카카오)") { exAff = it }, lp(MATCH, WRAP))
-            addView(label("제외를 체크하면 그 콜은 안 잡습니다 (귀환모드여도).", 12f, Palette.TEXT2))
-            addView(section("6. 새로고침"))
+            addView(excludeRow("티맵콜", exTmap, null) { exTmap = it }, lp(MATCH, WRAP))
+            addView(excludeRow("오픈콜", exOpen, null) { exOpen = it }, lp(MATCH, WRAP))
+            addView(excludeRow("제휴콜", exAff, null) { exAff = it }, lp(MATCH, WRAP))
+            addView(section("5. 새로고침"))
             addView(fieldLabel("새로고침을 누를 앱"))
             addView(appGroup, lp(MATCH, WRAP))
-            addView(label("둘 다 체크하면 왼쪽 앱부터 0.2초 차이로 누릅니다. 티맵을 체크하면 티맵 콜도 판단합니다.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(sectionTitle("7. 귀환모드", "+ 추가", 16f) { editFixed(null) { drawFixed() } }, lp(MATCH, WRAP).apply { topMargin = dp(14) })
+            addView(sectionTitle("6. 귀환모드", "+ 추가", 16f) { editFixed(null) { drawFixed() } }, lp(MATCH, WRAP).apply { topMargin = dp(14) })
             addView(fixedBox, lp(MATCH, WRAP))
-            addView(section("8. 콜 제외 단어 · 쉼표로 여러 개"))
+            addView(section("7. 콜 제외 단어 · 쉼표로 여러 개"))
             addView(never, lp(MATCH, WRAP))
-            addView(label("이 단어가 있는 콜은 조건이 맞아도 안 잡습니다.", 12f, Palette.TEXT2))
+            addView(label("해당 단어가 있으면 콜을 제외합니다. (예: 탁송)", 12f, Palette.TEXT2))
         }
         AlertDialog.Builder(this)
             .setTitle("기본설정")
