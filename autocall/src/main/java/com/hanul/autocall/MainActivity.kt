@@ -912,7 +912,6 @@ class MainActivity : Activity() {
             addView(section("4. 업단가 설정"))
             addView(excludeRow("업단가", upOn, "비·눈 올 때. 1분 ${Config.UP_FARE}원 더함 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
             addView(section("5. 제휴콜·콜 앱 설정"))
-            addView(label("제휴콜·경유콜도 일반 콜과 같게 판단해요. 단, 제휴와 경유가 둘 다 있는 콜은 조건이 맞아도 수락하지 않고 자동 닫기 시간만큼 열어 두었다가 닫아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(realSwitchRow("자동 복귀", autoReturn, "찾는 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 수락 뒤 콜 대기 화면으로 돌아오면 다시 시작할지 물음 ('운행 완료'를 누르면 스위치와 상관없이 물어요)") { autoReturn = it }, lp(MATCH, WRAP))
             addView(switchRow("귀가지원콜 수락", homeCall, "켜면 일반 콜처럼 판단해 '자동 수락'을 누름 (안 맞으면 거절). 끄면 아무것도 안 누르고 기다림") { homeCall = it }, lp(MATCH, WRAP))
             addView(excludeRow("티맵콜", exTmap, "'티맵콜'이라고 써 있는 콜") { exTmap = it }, lp(MATCH, WRAP))
@@ -923,12 +922,19 @@ class MainActivity : Activity() {
             addView(fieldLabel("새로고침을 누를 앱"))
             addView(appGroup, lp(MATCH, WRAP))
             addView(label("둘 다 체크하면 왼쪽 앱부터 0.2초 차이로 눌러요. 티맵을 체크하면 티맵 콜도 판단해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(label("새로고침은 3~4초 사이 무작위로 누르고, 누르는 위치도 조금씩 달라요 (탐지 방지, 항상 켜짐).", 12f, Palette.TEXT2))
             addView(sectionTitle("7. 귀환모드", "+ 추가", 16f) { editFixed(null) { drawFixed() } }, lp(MATCH, WRAP).apply { topMargin = dp(14) })
             addView(fixedBox, lp(MATCH, WRAP))
             addView(section("8. 콜 제외 단어 · 쉼표로 여러 개"))
             addView(never, lp(MATCH, WRAP))
             addView(label("이 단어가 있는 콜은 조건이 맞아도 안 잡아요.", 12f, Palette.TEXT2))
+            // 늘 켜져 있는 기본 동작 (설정 칸 없음, 선우: 맨 아래 설명으로)
+            addView(section("기본 동작 (늘 켜짐)"))
+            addView(label(listOf(
+                "• 군·읍·면(리 포함) 도착 2만원 미만은 열어 두기만, 수락은 직접",
+                "• 제휴와 경유가 둘 다 있는 콜은 열어 두기만, 수락은 직접",
+                "• 새로고침은 3~4초 사이 무작위, 누르는 위치도 조금씩 달라요 (탐지 방지)",
+                "• 열어 두는 시간은 모두 '안 맞는 콜 자동 닫기' 시간",
+            ).joinToString("\n"), 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.3f) })
         }
         AlertDialog.Builder(this)
             .setTitle("기본설정")
