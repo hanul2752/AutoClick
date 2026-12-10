@@ -418,8 +418,10 @@ class MainActivity : Activity() {
                 }
             })
         }, lp(MATCH, WRAP))
-        if (log.isNotEmpty()) addView(pillButton("기록 보내기", Palette.ACCENT, Palette.CARD, heightDp = 44) { shareLog() }
-            .apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) })
+        if (log.isNotEmpty()) addView(hbox(8).apply {
+            addView(pillButton("기록 보내기", Palette.ACCENT, Palette.CARD, heightDp = 44) { shareLog() }, lp(0, WRAP, 1f))
+            addView(pillButton("기록 저장 (txt)", Palette.CARD, Palette.TEXT, heightDp = 44) { saveLog() }, lp(0, WRAP, 1f))
+        }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
         if (log.isEmpty()) {
             addView(label("아직 없어요.", 13f, Palette.TEXT2).apply { setPadding(0, dp(6), 0, 0) })
             return@apply
@@ -446,6 +448,22 @@ class MainActivity : Activity() {
                 })
             }, lp(MATCH, WRAP))
         }
+    }
+
+    /** 기록을 휴대폰 '다운로드' 폴더에 텍스트 파일(바로콜기록_날짜_시간.txt)로 저장한다. 권한 필요 없음 (안드로이드 10+). */
+    private fun saveLog() {
+        val name = "바로콜기록_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.KOREA).format(java.util.Date()) + ".txt"
+        val ok = runCatching {
+            val file = CallLog.export(this)
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+            }
+            val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("no uri")
+            contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+        }.isSuccess
+        Toast.makeText(this, if (ok) "다운로드 폴더에 저장했어요: $name" else "기록을 저장하지 못했어요", Toast.LENGTH_LONG).show()
     }
 
     /** 기록(설정·판정·화면 글자)을 파일 하나로 만들어 카톡·메일 등으로 보낸다. */
