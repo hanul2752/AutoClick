@@ -97,10 +97,10 @@ class Config(
     var autoReturn: Boolean = true
     /** 안 맞는 콜 자동 닫기: 상세를 이만큼(초) 보여 준 뒤 닫는다 (1~30초). */
     var closeSec: Int = 3
-    /** 군·읍·면 대기: 도착지가 군·읍·면(리 포함)이고 [ruralPrice]원 미만이면 조건이 맞아도 수락하지 않고 [ruralSec]초 열어 둔다. */
-    var ruralOn: Boolean = true
-    var ruralPrice: Int = 20_000
-    var ruralSec: Int = 5
+    /** 군·읍·면 대기 (항상, 고정 값 — 선우 선택): 도착지가 군·읍·면(리 포함)이고 [ruralPrice]원 미만이면 조건이 맞아도 수락하지 않고 [ruralSec]초 열어 둔다. */
+    val ruralOn: Boolean get() = true
+    val ruralPrice: Int get() = 20_000
+    val ruralSec: Int get() = 5
     /** 귀가지원콜 수락: 켜면 일반 콜처럼 판단해 '자동 수락'을 누르고, 끄면 아무것도 누르지 않고 기다린다. */
     var homeCall: Boolean = false
 
@@ -152,7 +152,6 @@ class Config(
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec)
-        .put("ruralOn", ruralOn).put("ruralPrice", ruralPrice).put("ruralSec", ruralSec)
         .put("upOn", upOn).put("upTiers", JSONArray().apply { upTiers.forEach { put(it.toJson()) } })
 
     companion object {
@@ -224,9 +223,6 @@ class Config(
             c.autoReturn = o.optBoolean("autoReturn", true)
             c.homeCall = o.optBoolean("homeCall", false)
             c.closeSec = o.optInt("closeSec", 3).coerceIn(1, 30)
-            c.ruralOn = o.optBoolean("ruralOn", true)
-            c.ruralPrice = o.optInt("ruralPrice", 20_000).coerceAtLeast(0)
-            c.ruralSec = o.optInt("ruralSec", 5).coerceIn(1, 60)
             val tiers = o.optJSONArray("upTiers")
             if (tiers != null && tiers.length() >= 3) {
                 c.upOn = o.optBoolean("upOn", false)

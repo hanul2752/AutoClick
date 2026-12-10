@@ -39,8 +39,4 @@ class RuralTest {
         assertEquals(Verdict.GRAB, j("청주시 상당구 용암동 1", 15000).verdict)
     }
 
-    @Test fun switchOff() {
-        val c = Config.defaults().apply { ruralOn = false }
-        assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 15000, c).verdict)
-    }
 }
