@@ -337,4 +337,30 @@ class ScreensTest {
         assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults(), true).verdict)
         assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }, true).verdict)
     }
+
+    /** 고정 금액 지역 '흥덕구 봉명동': 도착지에서 구와 동 사이에 도로명이 끼어 있어도 맞음. */
+    @Test fun fixedArea_roadBetweenGuAndDong() {
+        val cfg = Config.defaults().apply { fixedAreas += FixedArea(name = "봉명", places = "흥덕구 봉명동", price = 10_000) }
+        val c = Call(0.3, 4, 12_800, "", "충북 청주시 흥덕구 덕암로103번길 28 봉명동", "")
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, cfg, true).verdict)
+        assertEquals("흥덕구 봉명동", Judge.place(c.dest, listOf("흥덕구 봉명동")))
+        // 다른 구의 봉명동은 아님
+        assertEquals(null, Judge.place("충남 천안시 동남구 봉명동", listOf("흥덕구 봉명동")))
+    }
+
+    /** 도로명이 어디에 있든 지역(시·구·읍)은 같게 읽음. */
+    @Test fun roadAnywhere_sameArea() {
+        val no = Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }
+        for (d in listOf(
+            "충북 청주시 흥덕구 오송읍 오송생명14로 217",
+            "충북 청주시 흥덕구 오송읍 오송역서한이다음노블리스아파트",
+            "충북 청주시 흥덕구 오송생명14로 217 오송읍",
+            "청주시흥덕구 오송읍",
+        )) {
+            val c = Call(0.3, 20, 30_000, "", d, "")
+            assertEquals(d, Verdict.SKIP, Judge.judge(null, c, no, true).verdict)
+        }
+        val c = Call(0.3, 20, 30_000, "", "충북 청주시 흥덕구 덕암로103번길 28", "")
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, no, true).verdict)
+    }
 }
