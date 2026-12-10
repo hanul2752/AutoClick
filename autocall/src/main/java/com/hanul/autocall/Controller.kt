@@ -106,7 +106,7 @@ class Controller(private val service: CallService) {
     private var notFound = false
 
     /**
-     * 접힌 동그라미의 상태 모양 (선우 요청): 찾는 중 ▶, 운행 중 ⏸, 정지 ■ (빨간 바탕에 흰색).
+     * 접힌 동그라미의 상태 모양 (선우 요청): 찾는 중 바로콜 마크(번개 반짝임), 운행 중 ⏸, 정지 ■ (빨간 바탕에 흰색).
      * 새로고침을 못 찾으면 예전처럼 '못찾음' 글자.
      */
     private fun showState() {
@@ -122,7 +122,7 @@ class Controller(private val service: CallService) {
             bubbleText.visibility = View.GONE
             bubbleIcon.visibility = View.VISIBLE
             val shape = when {
-                running -> StateIcon.Shape.PLAY
+                running -> StateIcon.Shape.MARK
                 trip -> StateIcon.Shape.PAUSE
                 else -> StateIcon.Shape.STOP
             }

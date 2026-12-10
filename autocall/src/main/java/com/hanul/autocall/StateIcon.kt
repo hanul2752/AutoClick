@@ -11,7 +11,7 @@ import android.view.View
  * 여백 없이 동그라미 안쪽에 꽉 차게 그린다 (테두리 [inset]만 비움).
  */
 class StateIcon(context: Context, private val inset: Float) : View(context) {
-    enum class Shape { PLAY, PAUSE, STOP }
+    enum class Shape { PLAY, PAUSE, STOP, MARK }
 
     var shape: Shape = Shape.STOP
         set(v) { field = v; invalidate() }
@@ -22,6 +22,35 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val path = Path()
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+
+    /** 바로콜 마크 (앱 아이콘): 운전대 + 번개. 번개는 반짝인다 (찾는 중, 선우 요청). */
+    private fun drawMark(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        // 앱 아이콘 그림(108칸, 가운데 54) 기준. 번개 끝까지 36칸 → 안쪽 동그라미에 맞춤.
+        val k = r * 0.98f / 36f
+        fun x(v: Float) = cx + (v - 54f) * 0.9f * k
+        fun y(v: Float) = cy + (v - 54f) * 0.9f * k
+        line.color = color
+        line.strokeWidth = 7f * 0.9f * k
+        canvas.drawCircle(cx, cy, 33f * 0.9f * k, line)
+        canvas.drawLine(x(23f), y(54f), x(42f), y(54f), line)
+        canvas.drawLine(x(66f), y(54f), x(85f), y(54f), line)
+        canvas.drawLine(x(54f), y(66f), x(54f), y(87f), line)
+        path.reset()
+        path.moveTo(x(66f), y(14f)); path.lineTo(x(32f), y(60f)); path.lineTo(x(52f), y(60f))
+        path.lineTo(x(42f), y(94f)); path.lineTo(x(78f), y(46f)); path.lineTo(x(58f), y(46f)); path.close()
+        // 반짝임: 1.2초마다 밝았다 흐려짐.
+        val t = (android.os.SystemClock.uptimeMillis() % 1200L) / 1200f
+        val glow = 0.25f + 0.75f * (0.5f + 0.5f * kotlin.math.cos(t * 2f * Math.PI.toFloat()))
+        line.color = Palette.RED
+        line.strokeWidth = 10f * 0.9f * k
+        canvas.drawPath(path, line)
+        paint.color = BOLT
+        paint.alpha = (glow * 255).toInt()
+        canvas.drawPath(path, paint)
+        paint.alpha = 255
+        postInvalidateDelayed(50)
+    }
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
@@ -30,7 +59,14 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         val r = minOf(width, height) / 2f - inset
         if (r <= 0) return
         path.reset()
+        if (shape == Shape.MARK) {
+            val keep = paint.color
+            drawMark(canvas, cx, cy, r)
+            paint.color = keep
+            return
+        }
         when (shape) {
+            Shape.MARK -> Unit
             Shape.PLAY -> {
                 // 안쪽 동그라미에 닿는 정삼각형 (오른쪽을 가리킴). 무게중심이 가운데.
                 val h = r * 0.94f
@@ -55,5 +91,10 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
                 canvas.drawRoundRect(cx - half, cy - half, cx + half, cy + half, round, round, paint)
             }
         }
+    }
+
+    companion object {
+        /** 번개 노랑 (앱 아이콘과 같음). */
+        const val BOLT = 0xFFF2C94C.toInt()
     }
 }
