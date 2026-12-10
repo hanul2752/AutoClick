@@ -788,8 +788,10 @@ class MainActivity : Activity() {
         var practice = c.practice
         val basePrice = numberField(c.basePrice.toLong(), "0")
         val (baseMinRow, baseMin) = minSecRow(c.baseMinutes, "까지")
-        // 그 뒤 시간은 초 한 칸 (예: 90초 = 1분 30초)
-        val stepSecField = numberField(Math.round(c.stepMinutes * 60), "120")
+        // 그 뒤 시간은 분·초 두 칸 (예: 1분 30초)
+        val stepTotal = Math.round(c.stepMinutes * 60)
+        val stepMinField = numberField(stepTotal / 60, "0")
+        val stepSecField = numberField(stepTotal % 60, "0")
         val stepPrice = numberField(c.stepPrice.toLong(), "0")
         var refreshApps = c.refreshApps
         var exTmap = c.excludeTmap
@@ -863,9 +865,15 @@ class MainActivity : Activity() {
             addView(baseMinRow, lp(MATCH, WRAP))
             addView(unitRow(basePrice, "원 이상이면 수락"), lp(MATCH, WRAP))
             addView(fieldLabel("그 뒤: 운행 시간이 이만큼 늘 때마다"))
-            addView(unitRow(stepSecField, "초마다"), lp(MATCH, WRAP))
+            addView(hbox(8).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(stepMinField, lp(0, WRAP, 1f))
+                addView(label("분", 15f, Palette.TEXT, BOLD))
+                addView(stepSecField, lp(0, WRAP, 1f))
+                addView(label("초 마다", 15f, Palette.TEXT, BOLD))
+            }, lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
-            addView(label("예: 5분까지 12,000원, 90초(1분 30초)마다 800원이면 운행 8분은 13,600원 이상이어야 잡아요. 2분은 120초예요. 운행 시간이 '1시간 20분'처럼 나오면 80분으로 계산해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(label("예: 5분까지 12,000원, 1분 30초마다 800원이면 운행 8분은 13,600원 이상이어야 잡아요. 운행 시간이 '1시간 20분'처럼 나오면 80분으로 계산해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(fieldLabel("안 맞는 콜 자동 닫기"))
             addView(unitRow(closeSec, "초 보여 준 뒤 닫기"), lp(MATCH, WRAP))
             addView(label("상세 화면을 바로콜이 열었든 직접 열었든, 조건이 맞으면 바로 수락하고 안 맞으면 이 시간 뒤에 닫아요 (1~30초).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
@@ -942,7 +950,7 @@ class MainActivity : Activity() {
                 c.homeCall = homeCall
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
                 c.baseMinutes = baseMin().coerceIn(0.0, 10_000.0)
-                c.stepMinutes = stepSecField.longValue(0, 0, 600_000) / 60.0
+                c.stepMinutes = stepMinField.longValue(0, 0, 10_000) + stepSecField.longValue(0, 0, 59) / 60.0
                 c.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
                 save()
                 render()
