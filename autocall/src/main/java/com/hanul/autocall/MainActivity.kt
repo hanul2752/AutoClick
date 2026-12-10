@@ -305,7 +305,7 @@ class MainActivity : Activity() {
         val c = cfg
         addView(hbox().apply {
             addView(label("기본설정", 17f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
-            addView(label("편집", 14f, Palette.ACCENT, BOLD))
+            addView(label("변경", 14f, Palette.ACCENT, BOLD))
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
