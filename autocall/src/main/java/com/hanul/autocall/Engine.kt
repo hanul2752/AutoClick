@@ -237,12 +237,12 @@ class Engine(
     }
 
     /** 이 앱 창이 바뀌면 알려 달라는 것인지 (콜 앱만). 모르면(시작 직후) 전부. */
-    /** 탈출 모드에서 시내(칠한 칸)로 가는 콜을 수락했으면 탈출 모드를 끈다. */
+    /** 탈출모드에서 시내(칠한 칸)로 가는 콜을 수락했으면 탈출모드를 끈다. */
     private fun escapeDone(call: Call, cfg: Config) {
-        if (!cfg.escapeOn || CellBook.judge(ctx, call.dest, cfg.cells) != "") return
+        if (!Judge.escapeOver(ctx, call.dest, cfg)) return
         cfg.escapeOn = false
         ConfigStore.save(ctx)
-        CallLog.add(ctx, "탈출", "시내(칠한 칸) 콜 수락 → 탈출 모드 끔", call.describe(), "화면", "")
+        CallLog.add(ctx, "탈출", "시내(칠한 칸) 콜 수락 → 탈출모드 끔", call.describe(), "화면", "")
     }
 
     /** 대리 콜 앱(과 그 앱의 팝업 창)만 남긴 화면. */

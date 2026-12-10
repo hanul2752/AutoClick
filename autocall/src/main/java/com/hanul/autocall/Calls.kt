@@ -399,22 +399,26 @@ object Judge {
         if (dest.isBlank()) null else ESCAPE_DONG.find(withDong(context, dest))?.value
 
     /**
-     * 탈출 모드 (선우): 콜 없는 시외에서 시내로 돌아올 때. 도착지가 '동'인 콜만 (칠한 칸이 아니어도).
+     * 탈출모드 (선우): 콜 없는 시외에서 시내로 돌아올 때. 도착지가 '동'인 콜만 (칠한 칸이 아니어도).
      * 금액은 평소 계산(단계·업단가·할증·비선호)을 무시하고 기본 시간까지 기본 금액, 그 뒤 1분당 [Config.ESCAPE_FARE]원.
      * 운행하지 않는 지역은 지킨다 (칠한 칸이면 칠한 칸이 먼저).
      */
     private fun escape(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
-        rural(context, c.dest)?.let { return Judgement(Verdict.SKIP, "탈출 모드: 군·읍·면 '$it' 도착") }
-        val dong = dong(context, c.dest) ?: return if (final) Judgement(Verdict.SKIP, "탈출 모드: 도착지가 동이 아님") else Judgement(Verdict.MAYBE, "탈출 모드: 동인지 모름")
+        rural(context, c.dest)?.let { return Judgement(Verdict.SKIP, "탈출모드: 군·읍·면 '$it' 도착") }
+        val dong = dong(context, c.dest) ?: return if (final) Judgement(Verdict.SKIP, "탈출모드: 도착지가 동이 아님") else Judgement(Verdict.MAYBE, "탈출모드: 동인지 모름")
         if (CellBook.judge(context, c.dest, cfg.cells) != "") Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행하지 않는 지역 '${Korea.short(it)}'") }
         if (c.price == null) return later(final, "금액을 못 읽음")
         val need = cfg.escapePrice(c.minutes) ?: return later(final, "운행 시간을 못 읽음")
-        val label = "탈출 모드 '$dong' 운행 ${c.minutes}분 %,d원".format(need)
+        val label = "탈출모드 '$dong' 운행 ${c.minutes}분 %,d원".format(need)
         if (c.price < need) return Judgement(Verdict.SKIP, "$label 미만")
         if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
         val open = openWord(c)
         return if (open != null) Judgement(Verdict.OPEN, "$label 이상 + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, "$label 이상")
     }
+
+    /** 탈출모드에서 이 도착지 콜을 잡으면 탈출 끝(시내 = 칠한 칸)인지. */
+    fun escapeOver(context: android.content.Context?, dest: String, cfg: Config) =
+        cfg.escapeOn && dest.isNotBlank() && CellBook.judge(context, dest, cfg.cells) == ""
 
     fun rural(context: android.content.Context?, dest: String): String? {
         if (dest.isBlank()) return null

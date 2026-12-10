@@ -119,6 +119,15 @@ class CallService : AccessibilityService() {
                 // 카카오든 티맵이든 한쪽에서 콜을 잡으면 바로 멈추고 ⏸ — 다른 앱 콜을 또 잡지 않게 (선우).
                 if (now - lastAcceptSeen < 3000) return
                 lastAcceptSeen = now
+                // 탈출모드: 직접 누른 수락도 시내(칠한 칸) 콜이면 탈출모드를 끄고 원래대로 (선우). 누른 순간의 상세 화면에서 도착지를 읽는다.
+                val cfg = ConfigStore.get(this)
+                if (cfg.escapeOn) runCatching { CallReader.detail(Snapshot.read(this, pkg)) }.getOrNull()?.let { call ->
+                    if (Judge.escapeOver(this, call.dest, cfg)) {
+                        cfg.escapeOn = false
+                        ConfigStore.save(this)
+                        CallLog.add(this, "탈출", "시내(칠한 칸) 콜 직접 수락 → 탈출모드 끔", call.describe(), "화면", "")
+                    }
+                }
                 val was = running
                 if (was) engine?.stop()
                 CallLog.add(this, "수락", "수락 누름 → " + (if (was) "찾기 멈춤, " else "") + "운행 중(⏸)", "", "화면", "")

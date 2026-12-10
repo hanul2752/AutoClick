@@ -3,7 +3,7 @@ package com.hanul.autocall
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** 탈출 모드: 동 도착만, 기본 금액 + 기본 시간 뒤 1분당 300원 (평소 단계·업단가·할증·비선호 무시). */
+/** 탈출모드: 동 도착만, 기본 금액 + 기본 시간 뒤 1분당 300원 (평소 단계·업단가·할증·비선호 무시). */
 class EscapeTest {
     private fun cfg() = Config.defaults().apply { escapeOn = true }
     private fun v(c: Config, dest: String, price: Int, min: Int = 20) =
