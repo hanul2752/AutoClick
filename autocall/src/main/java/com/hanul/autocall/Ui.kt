@@ -37,6 +37,8 @@ object Palette {
     val ON_DARK = 0xFFF5F2EC.toInt()
     val ACCENT = 0xFF2F6FB5.toInt()
     val ACCENT_SOFT = 0xFFDDE8F5.toInt()
+    /** 바로콜 빨강: 접힌 동그라미, 누른 자리 표시, 앱 아이콘 바탕 (선우). */
+    val RED = 0xFFE00000.toInt()
     val LONG = 0xFF2F6B4F.toInt()
     val SWIPE = 0xFF4B4FC9.toInt()
 }
