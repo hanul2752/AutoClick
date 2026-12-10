@@ -105,6 +105,7 @@ class MainActivity : Activity() {
                 content.addView(lookCard())
                 content.addView(aboutCard())
                 content.addView(logCard())
+                content.addView(detailCard())
             }
             else -> areaTab()
         }
@@ -324,6 +325,19 @@ class MainActivity : Activity() {
             minHeight = dp(44)
             setOnCheckedChangeListener { _, v -> onChange(v) }
         })
+    }
+
+    /** 바로콜 상세설명: 설정 칸 없이 늘 그렇게 동작하는 것들 (선우: 맨 아래에, 알 수 있게만). */
+    private fun detailCard() = card().apply {
+        addView(label("바로콜 상세설명", 17f, Palette.TEXT, HEAVY))
+        addView(label(listOf(
+            "• 군·읍·면(리 포함) 도착 2만원 미만은 열어 두기만, 수락은 직접",
+            "• 제휴와 경유가 둘 다 있는 콜은 열어 두기만, 수락은 직접",
+            "• 열어 두는 시간은 모두 '안 맞는 콜 자동 닫기' 시간",
+            "• 새로고침은 3~4초 사이 무작위, 누르는 위치도 조금씩 달라요 (탐지 방지)",
+            "• 수락을 누르면 (바로콜·직접 모두) 바로 찾기를 멈춰요",
+            "• '운행 완료'를 누르면 다시 시작할지 물어요",
+        ).joinToString("\n"), 13f, Palette.TEXT2).apply { setLineSpacing(0f, 1.35f); setPadding(0, dp(6), 0, 0) })
     }
 
     /** 기본설정 요약: 누르면 편집 창. */
@@ -927,14 +941,6 @@ class MainActivity : Activity() {
             addView(section("8. 콜 제외 단어 · 쉼표로 여러 개"))
             addView(never, lp(MATCH, WRAP))
             addView(label("이 단어가 있는 콜은 조건이 맞아도 안 잡아요.", 12f, Palette.TEXT2))
-            // 늘 켜져 있는 기본 동작 (설정 칸 없음, 선우: 맨 아래 설명으로)
-            addView(section("기본 동작 (늘 켜짐)"))
-            addView(label(listOf(
-                "• 군·읍·면(리 포함) 도착 2만원 미만은 열어 두기만, 수락은 직접",
-                "• 제휴와 경유가 둘 다 있는 콜은 열어 두기만, 수락은 직접",
-                "• 새로고침은 3~4초 사이 무작위, 누르는 위치도 조금씩 달라요 (탐지 방지)",
-                "• 열어 두는 시간은 모두 '안 맞는 콜 자동 닫기' 시간",
-            ).joinToString("\n"), 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.3f) })
         }
         AlertDialog.Builder(this)
             .setTitle("기본설정")
