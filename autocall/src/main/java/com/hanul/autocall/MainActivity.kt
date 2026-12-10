@@ -334,38 +334,36 @@ class MainActivity : Activity() {
         addView(label("바로콜 상세설명", 17f, Palette.TEXT, HEAVY))
         // 칸마다 이름 옆에 설명 (선우). 이름 null이면 설명만 한 줄.
         val parts: List<Pair<String, List<Pair<String?, String>>>> = listOf(
-            "판단 순서 (위에서부터 차례로 봐요)" to listOf(
-                "최대 출발지 거리" to "콜을 잡는 최대 거리예요. 출발지가 이보다 멀면 잡지 않아요.",
+            "" to listOf(
+                "최대 출발지 거리" to "콜을 잡는 최대 거리예요.",
                 "귀환모드" to "도착지에 넣은 글자(예: 청주시)가 있고 정한 금액 이상이면 다른 조건은 보지 않고 바로 수락해요. 출발지 거리만 봐요.",
                 "콜 제외 단어" to "콜에 이 단어(예: 탁송)가 있으면 다른 조건이 맞아도 잡지 않아요.",
-                "지도에 칠한 곳" to "지역 설정의 지도에서 빨갛게 칠한 곳이 '가는 곳'이에요. 칠한 곳이 있는 시·군에서는 칠한 곳으로 가는 콜만 잡아요. 운행하지 않는 지역보다 먼저 봐요.",
-                "운행하지 않는 지역" to "이 지역으로 가는 콜은 잡지 않아요.",
-                "금액" to "아래 요금으로 계산한 금액 이상이면 잡아요.",
+                "콜수락지도" to "콜수락지도에 빨갛게 칠한 곳으로 가는 콜만 잡아요.",
+                "운행 제외 지역" to "이 지역으로 가는 콜은 잡지 않아요.",
                 "선호도착지" to "출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다려요. 수락은 직접 눌러요. 잡을 수 있는 콜이 여럿이면 선호도착지 콜을 먼저 잡아요.",
             ),
             "요금" to listOf(
                 "기본요금" to "기본 시간까지는 정한 기본요금 이상이면 잡아요.",
-                "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더해요. 남는 시간도 한 번으로 쳐요. (예: 5분 12,000원, 1분 30초마다 800원 → 8분 운행은 13,600원 이상)",
-                "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 운행 1분당 150원을 더해요.",
-                "업단가" to "비·눈 올 때처럼 단가가 오를 때 켜요. 운행 1분당 150원을 더해요.",
+                "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더해요. (예: 5분 12,000원, 1분 30초마다 800원 → 8분 운행은 13,600원 이상)",
+                "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 운행 1분당 150원을 추가해요.",
+                "업단가" to "비·눈 올 때처럼 단가가 오를 때 켜요. 전체 운행 시간 1분당 150원씩 추가해요.",
                 null to "(시외 할증과 업단가를 둘 다 켜면 둘 다 더해서 1분당 300원이에요.)",
-                "비선호지역" to "가면 콜이 없어 갇히는 곳이에요. 계산 금액보다 적으면 잡지 않아요. 계산 금액 이상이지만 정한 금액(예: 2만원)보다 적으면 상세 창만 띄워 두고, 수락은 직접 눌러요. 정한 금액 이상이면 바로 수락해요.",
+                "비선호지역" to "정한 금액(예: 2만원) 이상이면 수락해요. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 눌러요. 계산 금액보다 적으면 잡지 않아요.",
             ),
             "창만 띄워 두는 콜 (수락은 직접)" to listOf(
                 "군·읍·면 도착" to "도착지가 군·읍·면(리 포함)이고 2만원보다 적으면 상세 창만 띄워 두고 기다려요.",
                 "제휴 + 경유" to "제휴와 경유가 둘 다 있는 콜은 상세 창만 띄워 두고 기다려요.",
-                "띄워 두는 시간" to "모두 '자동 닫기'에서 정한 시간이에요. 그 안에 직접 수락하지 않으면 닫혀요.",
             ),
             "탈출모드" to listOf(
-                "언제" to "시외에 나와 콜이 없을 때 시내로 돌아오려고 켜는 모드예요.",
                 "잡는 콜" to "도착지가 '동'인 콜만 잡아요. 지도에 칠하지 않은 동이어도 잡고, 군·읍·면·리로 가는 콜은 잡지 않아요.",
                 "금액" to "기본 시간까지는 기본요금, 그 뒤로 1분당 300원씩 더한 금액 이상이면 잡아요. 추가 요금·업단가·시외 할증·비선호지역은 보지 않아요.",
-                "지키는 것" to "최대 출발지 거리와 운행하지 않는 지역은 그대로 지켜요.",
-                "끝날 때" to "지도에 칠한 곳으로 가는 콜을 수락하면(바로콜이든 직접이든) 저절로 꺼지고, 켜기 전 설정으로 돌아가요.",
+                "지키는 것" to "최대 출발지 거리와 운행 제외 지역은 그대로 지켜요.",
+                "끝날 때" to "콜수락지도에 칠한 곳으로 가는 콜을 수락하면(바로콜이든 직접이든) 저절로 꺼지고, 켜기 전 설정으로 돌아가요.",
             ),
         )
         parts.forEach { (title, rows) ->
-            addView(label(title, 14f, Palette.ACCENT, HEAVY).apply { setPadding(0, dp(14), 0, dp(4)) })
+            if (title.isEmpty()) addView(View(context), lp(MATCH, dp(8)))
+            else addView(label(title, 14f, Palette.ACCENT, HEAVY).apply { setPadding(0, dp(14), 0, dp(4)) })
             rows.forEach { (name, text) ->
                 if (name == null) {
                     addView(label(text, 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.3f); setPadding(0, dp(2), 0, dp(4)) })
@@ -403,7 +401,7 @@ class MainActivity : Activity() {
             "콜 우선순위" to Ranking.label(c),
             "선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" },
             "팝업" to "확인 눌러 상세에서 판정",
-            "운행하지 않는 지역" to "${c.noGo.size}곳",
+            "운행 제외 지역" to "${c.noGo.size}곳",
             "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
             "귀환모드" to "${c.fixedAreas.count { it.enabled }}개 사용",
         )
@@ -663,7 +661,7 @@ class MainActivity : Activity() {
             .onFailure { Toast.makeText(this, "보낼 앱이 없어요", Toast.LENGTH_SHORT).show() }
     }
 
-    /** 지역 설정 탭: 운행하지 않는 지역, 비선호지역. */
+    /** 지역 설정 탭: 운행 제외 지역, 비선호지역. */
     /** 지역 체크 목록들 (다시 그려도 체크한 것이 남게 화면에 하나씩만 둔다). */
     private val trees = HashMap<String, CheckTree>()
     private val treeSave = HashMap<String, android.widget.TextView>()
@@ -706,10 +704,10 @@ class MainActivity : Activity() {
         showTreeSave(key, extraDirty())
     }
 
-    /** 지역 설정 탭: 운행하지 않는 지역, 비선호지역. 모두 바로 체크하고 저장. */
+    /** 지역 설정 탭: 운행 제외 지역, 비선호지역. 모두 바로 체크하고 저장. */
     private fun areaTab() {
         val c = cfg
-        content.addView(header("지도에서 가는 곳 칠하기"))
+        content.addView(header("콜수락지도"))
         content.addView(label("지도 위 250m 칸을 눌러 가는 곳을 빨간색으로 칠해요. 칠한 칸이 있는 시·군에서는 칠한 칸으로 가는 콜만 잡고, " +
             "나머지는 열어서 정한 시간(기본 3초) 보여 준 뒤 닫아요. 지도를 볼 때만 인터넷을 써요.", 12f, Palette.TEXT2)
             .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
@@ -725,7 +723,7 @@ class MainActivity : Activity() {
         content.addView(label("PC에서 칠한 파일(barocall_cells.txt)을 가져오면 앱의 칸이 그 파일로 바뀌어요.", 12f, Palette.TEXT2)
             .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), dp(4), dp(4), 0) })
         content.addView(View(this), lp(MATCH, dp(12)))
-        treeSection("noGo", "운행하지 않는 지역",
+        treeSection("noGo", "운행 제외 지역",
             "체크한 지역으로 가는 콜은 안 잡아요. 나머지 지역은 모두 기본요금·추가 요금(운행 시간)으로 판단해요. " +
                 "도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼쳐요. 충북·충남·세종은 동·리까지 있어요. 다 고른 뒤 '저장'을 누르세요.",
             { c.noGo }) { c.noGo.clear(); c.noGo += it }

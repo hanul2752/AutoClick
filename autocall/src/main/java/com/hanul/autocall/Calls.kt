@@ -401,12 +401,12 @@ object Judge {
     /**
      * 탈출모드 (선우): 콜 없는 시외에서 시내로 돌아올 때. 도착지가 '동'인 콜만 (칠한 칸이 아니어도).
      * 금액은 평소 계산(단계·업단가·할증·비선호)을 무시하고 기본 시간까지 기본 금액, 그 뒤 1분당 [Config.ESCAPE_FARE]원.
-     * 운행하지 않는 지역은 지킨다 (칠한 칸이면 칠한 칸이 먼저).
+     * 운행 제외 지역은 지킨다 (칠한 칸이면 칠한 칸이 먼저).
      */
     private fun escape(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
         rural(context, c.dest)?.let { return Judgement(Verdict.SKIP, "탈출모드: 군·읍·면 '$it' 도착") }
         val dong = dong(context, c.dest) ?: return if (final) Judgement(Verdict.SKIP, "탈출모드: 도착지가 동이 아님") else Judgement(Verdict.MAYBE, "탈출모드: 동인지 모름")
-        if (CellBook.judge(context, c.dest, cfg.cells) != "") Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행하지 않는 지역 '${Korea.short(it)}'") }
+        if (CellBook.judge(context, c.dest, cfg.cells) != "") Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행 제외 지역 '${Korea.short(it)}'") }
         if (c.price == null) return later(final, "금액을 못 읽음")
         val need = cfg.escapePrice(c.minutes) ?: return later(final, "운행 시간을 못 읽음")
         val label = "탈출모드 '$dong' 운행 ${c.minutes}분 %,d원".format(need)
@@ -474,8 +474,8 @@ object Judge {
         if (cfg.escapeOn) return escape(context, c, cfg, final)
         // 지도 칸: 칠한 칸이 있는 시·군에서는 칠한 칸(가는 곳)만.
         val cell = CellBook.judge(context, c.dest, cfg.cells)
-        // 운행하지 않는 지역 (도·시·군·구·읍). 단, 지도에서 칠한 칸(가는 곳)이면 칠한 칸이 먼저 (선우 규칙).
-        if (cell != "") Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행하지 않는 지역 '${Korea.short(it)}'") }
+        // 운행 제외 지역 (도·시·군·구·읍). 단, 지도에서 칠한 칸(가는 곳)이면 칠한 칸이 먼저 (선우 규칙).
+        if (cell != "") Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행 제외 지역 '${Korea.short(it)}'") }
         when (cell) {
             null, "" -> {}
             "?" -> return if (final) Judgement(Verdict.SKIP, "지도 칸을 몰라 안 잡음") else Judgement(Verdict.MAYBE, "지도 칸을 모름")
@@ -505,7 +505,7 @@ object Judge {
                 Judgement(Verdict.OPEN, "$why → ${cfg.closeSec}초 열어 두고 수락은 직접")
             else Judgement(Verdict.MAYBE, "도착지가 잘림")
         }
-        // 목록에서 도착지가 잘렸으면 운행하지 않는 지역이 가려졌을 수 있어 열어서 본다.
+        // 목록에서 도착지가 잘렸으면 운행 제외 지역이 가려졌을 수 있어 열어서 본다.
         if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
         val label = "운행 ${c.minutes}분$plus %,d원 이상".format(need) + (dis?.takeIf { it.price > base + extra }?.let { " (비선호 '${it.name}' 설정 금액)" } ?: "")
         // 군·읍·면: 설정 금액 미만이면 조건이 맞아도 수락은 직접 (설정한 시간 열어 둠).
@@ -548,9 +548,9 @@ object Judge {
             val no = Korea.match(context, c.dest, cfg.noGo)
             val painted = cfg.cells.isNotEmpty() && CellBook.judge(context, c.dest, cfg.cells) == ""
             out += when {
-                no == null -> "✓ 운행하지 않는 지역 아님"
-                painted -> "✓ 운행하지 않는 지역 '${Korea.short(no)}'이지만 칠한 칸이라 가는 곳"
-                else -> "✗ 운행하지 않는 지역 '${Korea.short(no)}'"
+                no == null -> "✓ 운행 제외 지역 아님"
+                painted -> "✓ 운행 제외 지역 '${Korea.short(no)}'이지만 칠한 칸이라 가는 곳"
+                else -> "✗ 운행 제외 지역 '${Korea.short(no)}'"
             }
             if (cfg.cells.isNotEmpty()) out += when (CellBook.judge(context, c.dest, cfg.cells)) {
                 null -> "· 지도 칸: 칠한 칸이 없는 지역 (또는 칸 자료 없음)"
