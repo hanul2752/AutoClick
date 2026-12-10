@@ -15,7 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 
 /**
- * 플로팅 메뉴: ▶/■, 판정 보기, 화면 글자, 접기, 닫기.
+ * 플로팅 메뉴: ▶/■, 설정, 접기, 닫기 (판정·글자 버튼은 기록으로 대신해 삭제, 선우).
  * 아무 곳이나 누른 채 끌면 옮겨지고, 위치는 화면 크기(폴드 접힘/펼침)별로 기억한다.
  */
 class Controller(private val service: CallService) {
@@ -169,8 +169,6 @@ class Controller(private val service: CallService) {
         pill.addView(playBox, lp(sdp(62), sdp(62)))
         count = ctx.label("", 11f * sc, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         pill.addView(count, lp(sdp(52), WRAP).apply { topMargin = sdp(4) })
-        pill.addView(textButton("판정") { service.toggleJudgePanel() })
-        pill.addView(textButton("글자") { service.toggleTextPanel() })
         pill.addView(iconButton(R.drawable.ic_settings, "바로콜 설정 화면") { openApp() })
         pill.addView(iconButton(R.drawable.ic_minimize, "접기") { setCollapsed(true) })
         pill.addView(iconButton(R.drawable.ic_close, "닫기") { service.closeController() })
@@ -214,13 +212,6 @@ class Controller(private val service: CallService) {
         val i = android.content.Intent(service, MainActivity::class.java)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         runCatching { service.startActivity(i) }
-    }
-
-    private fun textButton(text: String, onClick: () -> Unit) = ctx.label(text, 13f * sc, Palette.ON_DARK, BOLD).apply {
-        gravity = Gravity.CENTER
-        background = pressable(roundRect(0x22FFFFFF, sdp(16).toFloat()), onDark = true)
-        setOnClickListener { onClick() }
-        layoutParams = lp(sdp(52), sdp(40)).apply { topMargin = sdp(6) }
     }
 
     private fun iconButton(res: Int, desc: String, onClick: () -> Unit) = ImageView(ctx).apply {
