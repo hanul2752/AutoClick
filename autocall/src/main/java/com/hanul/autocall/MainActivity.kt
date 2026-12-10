@@ -20,6 +20,9 @@ import android.widget.Switch
 import android.widget.Toast
 
 /** 바로콜 첫 화면: 띄우기, 공통 조건, 도착지 규칙 목록, 최근 기록. */
+/** 칸 파일 고르기 요청 번호. */
+private const val REQ_CELLS = 31
+
 class MainActivity : Activity() {
 
     private lateinit var content: LinearLayout
@@ -451,6 +454,66 @@ class MainActivity : Activity() {
     }
 
     /** 기록을 휴대폰 '다운로드' 폴더에 텍스트 파일(바로콜기록_날짜_시간.txt)로 저장한다. 권한 필요 없음 (안드로이드 10+). */
+    private fun pickCellsFile() {
+        val i = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        runCatching { startActivityForResult(i, REQ_CELLS) }
+            .onFailure { Toast.makeText(this, "파일을 고를 수 없어요", Toast.LENGTH_SHORT).show() }
+    }
+
+    @Deprecated("Activity 기본 방식")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_CELLS || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val list = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } }
+            .map { Grid.parseFile(it) }.getOrElse { emptyList() }
+        if (list.isEmpty()) {
+            Toast.makeText(this, "칸이 들어 있는 파일이 아니에요", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("칸을 파일로 바꿀까요?")
+            .setMessage("지금 앱의 칸 ${cfg.cells.size}칸을 파일의 ${list.size}칸으로 바꿔요.")
+            .setPositiveButton("바꾸기") { _, _ ->
+                cfg.cells.clear(); cfg.cells += list; cfg.cellsSaved = true
+                save(); render()
+                Toast.makeText(this, "칸 ${list.size}칸으로 바꿨어요", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("취소", null)
+            .showTinted()
+    }
+
+    private fun resetCells() {
+        val list = runCatching { assets.open("default_cells.txt").bufferedReader().readText() }.map { Grid.parseFile(it) }.getOrElse { emptyList() }
+        if (list.isEmpty()) return
+        AlertDialog.Builder(this)
+            .setTitle("기본 칠하기로 바꿀까요?")
+            .setMessage("지금 앱의 칸 ${cfg.cells.size}칸을 기본 ${list.size}칸으로 바꿔요. 직접 칠한 칸은 없어져요.")
+            .setPositiveButton("바꾸기") { _, _ ->
+                cfg.cells.clear(); cfg.cells += list; cfg.cellsSaved = true
+                save(); render()
+            }
+            .setNegativeButton("취소", null)
+            .showTinted()
+    }
+
+    private fun exportCells() {
+        val name = "barocall_cells_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.KOREA).format(java.util.Date()) + ".txt"
+        val ok = runCatching {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+            }
+            val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("no uri")
+            contentResolver.openOutputStream(uri)!!.use { it.write(Grid.fileText(cfg.cells).toByteArray(Charsets.UTF_8)) }
+        }.isSuccess
+        Toast.makeText(this, if (ok) "다운로드 폴더에 저장했어요: $name" else "칸 파일을 저장하지 못했어요", Toast.LENGTH_LONG).show()
+    }
+
     private fun saveLog() {
         val name = "바로콜기록_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.KOREA).format(java.util.Date()) + ".txt"
         val ok = runCatching {
@@ -539,6 +602,15 @@ class MainActivity : Activity() {
             Palette.CARD, Palette.TEXT, heightDp = 52) {
             startActivity(android.content.Intent(this, GridActivity::class.java))
         })
+        // PC에서 칠한 칸 파일로 덮어쓰기 / 앱의 칸을 파일로 내보내기 (PC 칠하기 페이지에서 이어서 고칠 수 있게).
+        content.addView(hbox(8).apply {
+            addView(pillButton("칸 파일 가져오기", Palette.CARD, Palette.TEXT, heightDp = 48) { pickCellsFile() }, lp(0, WRAP, 1f))
+            addView(pillButton("칸 파일 내보내기", Palette.CARD, Palette.TEXT, heightDp = 48) { exportCells() }, lp(0, WRAP, 1f))
+        }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
+        content.addView(pillButton("기본 칠하기로 바꾸기", Palette.CARD, Palette.TEXT2, heightDp = 44) { resetCells() }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
+        content.addView(label("PC에서 칠한 파일(barocall_cells.txt)을 가져오면 앱의 칸이 그 파일로 바뀌어요. " +
+            "'기본 칠하기로 바꾸기'는 앱에 들어 있는 기본 칸(아파트·밀집지역)으로 바꿔요.", 12f, Palette.TEXT2)
+            .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), dp(4), dp(4), 0) })
         content.addView(View(this), lp(MATCH, dp(12)))
         treeSection("noGo", "운행하지 않는 지역",
             "체크한 지역으로 가는 콜은 안 잡아요. 나머지 지역은 모두 최소 수락 요금(운행 시간)으로 판단해요. " +
