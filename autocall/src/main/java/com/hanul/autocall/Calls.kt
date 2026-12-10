@@ -633,15 +633,19 @@ object Ranking {
 
 /** 콜 앱의 운행 버튼: 누른 버튼 글자로 '운행 시작'/'운행 완료'를 가린다. */
 enum class TripButton {
-    START, DONE;
+    START, DONE, ACCEPT;
 
     companion object {
+        private val ACCEPT_WORDS = setOf("수락", "콜수락", "콜수락하기", "수락하기")
+
         fun of(words: List<String>): TripButton? {
             // 짧은 글자(버튼 이름)만: 긴 안내문 속 '운행 시작'은 버튼이 아님.
             val n = words.map { Text.norm(it) }.filter { it.length <= 10 }
             return when {
                 n.any { it.contains("운행완료") } -> DONE
                 n.any { it.contains("운행시작") } -> START
+                // 콜 수락 버튼 (카카오 '수락', 티맵 '콜 수락하기' 등). '자동수락' 같은 설정 글자는 아님.
+                n.any { it in ACCEPT_WORDS } -> ACCEPT
                 else -> null
             }
         }

@@ -86,6 +86,8 @@ class CallService : AccessibilityService() {
      * '운행 시작': 찾는 중이면 멈추고(새로고침 그만) 메뉴에 '운행 중'.
      * '운행 완료': 바로콜을 다시 시작할지, 대기 모드로 둘지 묻는다.
      */
+    private var lastAcceptSeen = 0L
+
     private fun onClicked(e: AccessibilityEvent) {
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) return
@@ -110,6 +112,17 @@ class CallService : AccessibilityService() {
                 CallLog.add(this, "운행", "'운행 완료' 누름 → 다시 시작할지 물음", "", "화면", "")
                 OverlayAsk.show(this, "운행 완료", "바로콜을 다시 시작할까요, 대기 모드로 둘까요?\n다시 시작을 누르면 콜 리스트로 가서 찾아요.",
                     "다시 시작", "대기 모드", onYes = { startRun(target = pkg) })
+            }
+            TripButton.ACCEPT -> {
+                // 카카오든 티맵이든 한쪽에서 콜을 잡으면 바로 멈추고 ⏸ — 다른 앱 콜을 또 잡지 않게 (선우).
+                val low = pkg.lowercase()
+                if (pkg != prefs.callApp && "kakao" !in low && "tmap" !in low) return
+                if (now - lastAcceptSeen < 3000) return
+                lastAcceptSeen = now
+                val was = running
+                if (was) engine?.stop()
+                CallLog.add(this, "수락", "수락 누름 → " + (if (was) "찾기 멈춤, " else "") + "운행 중(⏸)", "", "화면", "")
+                if (watchPkg == null && pkg == prefs.callApp) watchTrip(pkg, assigned = false) else setTrip(true)
             }
             null -> Unit
         }
