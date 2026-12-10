@@ -303,4 +303,21 @@ class ScreensTest {
         val c = Call(1.0, 30, 50_000, "가경동", "오송읍오송역서한이다음노블리스아파트", "가경동 오송읍오송역서한이다음노블리스아파트 50,000원")
         assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }, false).verdict)
     }
+
+    /** 상세에서 도착 주소가 '읍까지'와 '아파트 이름' 두 칸으로 나뉜 콜: 둘을 이어 읽어 오송읍으로 판단. */
+    @Test fun detail_destSplitIntoAddressAndApartment() {
+        val s = snap(listOf(
+            t("출발", 20, 300, 100, 340), t("청주시 흥덕구 가경동", 120, 300, 600, 340),
+            t("도착", 20, 400, 100, 440), t("충북 청주시 흥덕구 오송읍", 120, 395, 600, 425),
+            t("오송역서한이다음노블리스아파트", 120, 428, 640, 458),
+            t("1.0km", 20, 500, 200, 540), t("약 30분 운행", 220, 500, 400, 540), t("50,000원", 420, 500, 600, 540),
+            t("닫기", 20, 900, 300, 1000, true), t("수락", 320, 900, 700, 1000, true),
+        ))
+        val c = CallReader.detail(s)
+        assertEquals("충북 청주시 흥덕구 오송읍 오송역서한이다음노블리스아파트", c.dest)
+        assertEquals("청주시 흥덕구 가경동", c.start)
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults(), true).verdict)
+        val no = Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, no, true).verdict)
+    }
 }

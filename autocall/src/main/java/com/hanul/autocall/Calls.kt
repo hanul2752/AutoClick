@@ -204,7 +204,11 @@ object CallReader {
             return texts.filter {
                 it !== l && it.bounds.left >= l.bounds.right - 4 && kotlin.math.abs(it.bounds.centerY() - cy) < h * 1.2 &&
                     it.text != "♥" && !isInfo(it.text)
-            }.maxByOrNull { it.text.length }?.text.orEmpty()
+            }
+                // 주소와 건물 이름이 두 칸(두 줄)으로 나뉘어 있으면 위→아래, 왼→오 순서로 이어 붙인다
+                // ('충북 청주시 흥덕구 오송읍' + '오송역서한이다음노블리스아파트'). 한 칸만 고르면 건물 이름이 뽑혀 지역을 놓친다.
+                .sortedWith(compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left })
+                .map { it.text }.distinct().joinToString(" ")
         }
         val order = compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left }
         val all = texts.sortedWith(order).map { it.text }
