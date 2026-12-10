@@ -97,6 +97,8 @@ class Config(
     var autoReturn: Boolean = true
     /** 안 맞는 콜 자동 닫기: 상세를 이만큼(초) 보여 준 뒤 닫는다 (1~30초). */
     var closeSec: Int = 3
+    /** 시외 할증: 도착지가 군·읍·면(리 포함)이면 운행 1분당 [RURAL_FARE]원을 필요한 금액에 더한다 (테스트용 스위치, 기본 꺼짐). */
+    var ruralFareOn: Boolean = false
     /** 군·읍·면 대기 (항상, 고정 값 — 선우 선택): 도착지가 군·읍·면(리 포함)이고 [ruralPrice]원 미만이면 조건이 맞아도 수락하지 않고 [ruralSec]초 열어 둔다. */
     val ruralOn: Boolean get() = true
     val ruralPrice: Int get() = 20_000
@@ -151,12 +153,14 @@ class Config(
         .put("cells", JSONArray().apply { cells.forEach { put(it) } })
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
-        .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec)
+        .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
         .put("upOn", upOn).put("upTiers", JSONArray().apply { upTiers.forEach { put(it.toJson()) } })
 
     companion object {
         /** 업단가 단계는 최대 이만큼까지 추가할 수 있다. */
         const val UP_MAX = 10
+        /** 시외 할증: 운행 1분당 더하는 금액. */
+        const val RURAL_FARE = 150
         /** 새로고침 간격 (고정). */
         const val REFRESH_MS = 3000L
         /** 콜 제외 단어 기본값. 예전 설정에도 한 번 넣어 준다 (지우면 다시 안 넣음). */
@@ -223,6 +227,7 @@ class Config(
             c.autoReturn = o.optBoolean("autoReturn", true)
             c.homeCall = o.optBoolean("homeCall", false)
             c.closeSec = o.optInt("closeSec", 3).coerceIn(1, 30)
+            c.ruralFareOn = o.optBoolean("ruralFareOn", false)
             val tiers = o.optJSONArray("upTiers")
             if (tiers != null && tiers.length() >= 3) {
                 c.upOn = o.optBoolean("upOn", false)

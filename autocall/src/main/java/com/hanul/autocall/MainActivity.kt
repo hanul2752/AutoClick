@@ -313,6 +313,7 @@ class MainActivity : Activity() {
             "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
             "군·읍·면 대기" to "%,d원 미만 ${c.ruralSec}초 열어 둠".format(c.ruralPrice),
             "업단가" to upSummary(c),
+            "시외 할증" to (if (c.ruralFareOn) "군·읍·면 운행 1분당 +150원" else "꺼짐"),
             "요금 계산 방법" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice) + "\n그 뒤 ${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
             "제휴콜" to (if (c.excludeAffiliate) "제외" else "일반 콜과 같게"),
             "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
@@ -722,6 +723,7 @@ class MainActivity : Activity() {
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         val prefPrice = numberField(c.prefPriceMargin.toLong(), "0")
         var upOn = c.upOn
+        var ruralFareOn = c.ruralFareOn
         // 업단가 단계 화면: 단계마다 체크, '몇 분까지' 줄(마지막 단계는 '나머지 전부' 글로 대신), 금액 줄.
         val upChecks = mutableListOf<CheckBox>()
         val upMins = mutableListOf<EditText>()
@@ -857,6 +859,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("안 맞는 콜 자동 닫기"))
             addView(unitRow(closeSec, "초 보여 준 뒤 닫기"), lp(MATCH, WRAP))
             addView(label("상세 화면을 바로콜이 열었든 직접 열었든, 조건이 맞으면 바로 수락하고 안 맞으면 이 시간 뒤에 닫아요 (1~30초).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(switchRow("시외 할증", ruralFareOn, "도착지가 군·읍·면(리 포함)이면 운행 1분당 150원을 더해서 판단 (예: 15분 → +2,250원)") { ruralFareOn = it }, lp(MATCH, WRAP))
             addView(fieldLabel("군·읍·면 대기"))
             addView(label("도착지가 군·읍·면(리 포함)이고 20,000원 미만이면 조건이 맞아도 수락은 누르지 않고 5초 열어 둬요. 그동안 직접 수락하지 않으면 닫아요. 고정 금액 지역은 상관없이 금액만 봐요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("3. 우선순위 설정"))
@@ -910,6 +913,7 @@ class MainActivity : Activity() {
                 c.order = order.joinToString(",")
                 c.prefPriceMargin = prefPrice.longValue(0, 0, 1_000_000).toInt()
                 c.upOn = upOn
+                c.ruralFareOn = ruralFareOn
                 while (c.upTiers.size < upChecks.size) c.upTiers += UpTier()
                 for (i in upChecks.indices) {
                     c.upTiers[i].enabled = upChecks[i].isChecked

@@ -403,6 +403,13 @@ object Judge {
         return null
     }
 
+    /** 시외 할증: 켜져 있고 도착지가 군·읍·면(리 포함)이면 (그 지역, 운행 1분당 [Config.RURAL_FARE]원 × 운행 분). */
+    fun ruralFare(context: android.content.Context?, c: Call, cfg: Config): Pair<String, Int>? {
+        if (!cfg.ruralFareOn || c.minutes == null) return null
+        val r = rural(context, c.dest) ?: return null
+        return r to c.minutes * Config.RURAL_FARE
+    }
+
     /** 군·읍·면 대기에 걸리면 그 지역 이름 (켜져 있고, 금액이 설정 금액 미만). */
     fun ruralWait(context: android.content.Context?, c: Call, cfg: Config): String? {
         if (!cfg.ruralOn || cfg.ruralPrice <= 0 || c.price == null || c.price >= cfg.ruralPrice) return null
@@ -444,10 +451,14 @@ object Judge {
         val base = cfg.needPrice(c.minutes) ?: return later(final, "운행 시간을 못 읽음")
         // 최소 수락 요금(운행 시간별) + 업단가. 비선호지역이면 설정 금액이 더 크면 그 금액.
         val up = cfg.upFor(c.minutes)
+        // 시외 할증: 군·읍·면으로 가면 운행 1분당 150원 더함 (스위치).
+        val far = ruralFare(context, c, cfg)
+        val extra = up + (far?.second ?: 0)
         val dis = dislike(context, c.dest, cfg)
-        val need = maxOf(base + up, dis?.price ?: 0)
+        val need = maxOf(base + extra, dis?.price ?: 0)
         val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") +
-            (dis?.takeIf { it.price > base + up }?.let { " → 비선호 '${it.name}' 설정 금액" } ?: "")
+            (far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: "") +
+            (dis?.takeIf { it.price > base + extra }?.let { " → 비선호 '${it.name}' 설정 금액" } ?: "")
         if (c.price < need) return Judgement(Verdict.SKIP, "운행 ${c.minutes}분$plus → %,d원 미만".format(need))
         // 목록에서 도착지가 잘렸으면 운행하지 않는 지역이 가려졌을 수 있어 열어서 본다.
         if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
@@ -507,7 +518,9 @@ object Judge {
         if (up > 0) out += "· 업단가 ${c.minutes?.let { "${cfg.upStep(it)}단계(운행 ${it}분)" } ?: "(운행 시간 모름 → 가장 큰 단계)"} ${won(up)}: 필요한 금액에 더함"
         val dis = if (c.dest.isBlank()) null else dislike(context, c.dest, cfg)
         if (dis != null) out += "· 비선호지역 '${dis.name}' 설정 금액 ${won(dis.price)}: 이 금액 이상만 잡음"
-        val need = cfg.needPrice(c.minutes)?.plus(up)?.let { maxOf(it, dis?.price ?: 0) }
+        val far = if (c.dest.isBlank()) null else ruralFare(context, c, cfg)
+        if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${Config.RURAL_FARE}원 = ${won(far.second)} 더함"
+        val need = cfg.needPrice(c.minutes)?.plus(up + (far?.second ?: 0))?.let { maxOf(it, dis?.price ?: 0) }
         out += when {
             need == null -> "· 운행 시간 못 읽음 → 금액 계산 못 함"
             c.price == null -> "· 운행 ${c.minutes}분 → ${won(need)} 이상 필요 (금액 못 읽음)"
