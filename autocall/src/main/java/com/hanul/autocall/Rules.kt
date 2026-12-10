@@ -135,7 +135,7 @@ class Config(
     val dislikes: MutableList<FixedArea> = mutableListOf()
 
     fun toJson(): JSONObject = JSONObject()
-        .put("v", 12)
+        .put("v", 13)
         .put("maxStartKm", maxStartKm).put("never", never)
         .put("refreshText", refreshText)
         .put("practice", practice).put("preferred", preferred).put("order", order)
@@ -208,6 +208,8 @@ class Config(
                 }
             }
             // v11부터 비선호지역 금액은 '더하는 금액'이 아니라 '설정 금액'. 예전 것은 뜻이 달라 버린다.
+            // v13: 업데이트 때 한 번만 칸을 기본 칠하기(선우가 PC로 칠한 칸)로 바꾼다. 그 뒤 저장한 칸은 그대로.
+            if (o.optInt("v", 0) < 13) { c.cells.clear(); c.cellsSaved = false }
             if (o.optInt("v", 0) >= 11) o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
             c.excludeTmap = o.optBoolean("excludeTmap", false)
