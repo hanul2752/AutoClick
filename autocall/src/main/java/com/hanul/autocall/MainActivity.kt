@@ -311,7 +311,7 @@ class MainActivity : Activity() {
         val rows = listOf(
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
             "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
-            "군·읍·면 대기" to (if (c.ruralOn) "%,d원 미만 ${c.ruralSec}초 열어 둠".format(c.ruralPrice) else "꺼짐"),
+            "군·읍·면 대기" to "%,d원 미만 ${c.ruralSec}초 열어 둠".format(c.ruralPrice),
             "업단가" to upSummary(c),
             "요금 계산 방법" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice) + "\n그 뒤 ${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
             "제휴콜" to (if (c.excludeAffiliate) "제외" else "일반 콜과 같게"),
@@ -782,9 +782,6 @@ class MainActivity : Activity() {
         var exAff = c.excludeAffiliate
         var autoReturn = c.autoReturn
         val closeSec = numberField(c.closeSec.toLong(), "3")
-        var ruralOn = c.ruralOn
-        val ruralPrice = numberField(c.ruralPrice.toLong(), "20000")
-        val ruralSec = numberField(c.ruralSec.toLong(), "5")
         var homeCall = c.homeCall
         val appChoices = listOf("kakao" to "카카오만", "tmap" to "티맵만", "both" to "둘 다 (0.2초 차이로 하나씩)")
         val appGroup = android.widget.RadioGroup(this).apply {
@@ -860,10 +857,8 @@ class MainActivity : Activity() {
             addView(fieldLabel("안 맞는 콜 자동 닫기"))
             addView(unitRow(closeSec, "초 보여 준 뒤 닫기"), lp(MATCH, WRAP))
             addView(label("상세 화면을 바로콜이 열었든 직접 열었든, 조건이 맞으면 바로 수락하고 안 맞으면 이 시간 뒤에 닫아요 (1~30초).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(switchRow("군·읍·면 대기", ruralOn, "도착지가 군·읍·면(리 포함)이면 아래 금액 미만은 조건이 맞아도 수락 안 누름") { ruralOn = it }, lp(MATCH, WRAP))
-            addView(unitRow(ruralPrice, "원 미만이면"), lp(MATCH, WRAP))
-            addView(unitRow(ruralSec, "초 열어 두고 수락은 직접"), lp(MATCH, WRAP))
-            addView(label("그 시간 안에 직접 수락하지 않으면 닫아요. 고정 금액 지역은 이 규칙과 상관없이 금액만 보고 수락해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(fieldLabel("군·읍·면 대기"))
+            addView(label("도착지가 군·읍·면(리 포함)이고 20,000원 미만이면 조건이 맞아도 수락은 누르지 않고 5초 열어 둬요. 그동안 직접 수락하지 않으면 닫아요. 고정 금액 지역은 상관없이 금액만 봐요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("3. 우선순위 설정"))
             // 잡는 순서, 우선 선택, 그 범위는 함께 쓰는 한 세트라 카드 하나에 묶어 보여 줘요.
             addView(vbox().apply {
@@ -930,9 +925,6 @@ class MainActivity : Activity() {
                 c.excludeAffiliate = exAff
                 c.autoReturn = autoReturn
                 c.closeSec = closeSec.longValue(3, 1, 30).toInt()
-                c.ruralOn = ruralOn
-                c.ruralPrice = ruralPrice.longValue(20_000, 0, 1_000_000).toInt()
-                c.ruralSec = ruralSec.longValue(5, 1, 60).toInt()
                 c.homeCall = homeCall
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
                 c.baseMinutes = baseMin().coerceIn(0.0, 10_000.0)
