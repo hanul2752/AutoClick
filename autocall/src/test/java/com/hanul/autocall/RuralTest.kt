@@ -39,4 +39,15 @@ class RuralTest {
         assertEquals(Verdict.GRAB, j("청주시 상당구 용암동 1", 15000).verdict)
     }
 
+    @Test fun fare() {
+        // 시외 할증 켜면: 운행 10분 14,400원 + 10분 × 150원 = 15,900원 이상
+        val c = Config.defaults().apply { tmapPractice = false; ruralFareOn = true }
+        assertEquals(Verdict.SKIP, j("청주시 청원구 오창읍 양청리 1", 15800, c).verdict)
+        assertEquals(Verdict.OPEN, j("청주시 청원구 오창읍 양청리 1", 15900, c).verdict) // 2만원 미만이라 대기
+        assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 20000, c).verdict)
+        // 동 지역은 할증 없음
+        assertEquals(Verdict.GRAB, j("청주시 상당구 용암동 1", 14400, c).verdict)
+        // 끄면 예전처럼
+        assertEquals(Verdict.OPEN, j("청주시 청원구 오창읍 양청리 1", 14400).verdict)
+    }
 }
