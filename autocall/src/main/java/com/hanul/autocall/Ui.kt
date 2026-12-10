@@ -35,8 +35,8 @@ object Palette {
     val LINE = 0xFFE4DED3.toInt()
     val DARK = 0xFF24211D.toInt()
     val ON_DARK = 0xFFF5F2EC.toInt()
-    val ACCENT = 0xFFC8461F.toInt()
-    val ACCENT_SOFT = 0xFFFBE3D9.toInt()
+    val ACCENT = 0xFF2F6FB5.toInt()
+    val ACCENT_SOFT = 0xFFDDE8F5.toInt()
     val LONG = 0xFF2F6B4F.toInt()
     val SWIPE = 0xFF4B4FC9.toInt()
 }

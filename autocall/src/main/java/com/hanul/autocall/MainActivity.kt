@@ -212,10 +212,10 @@ class MainActivity : Activity() {
         }.apply { setPadding(dp(8), dp(4), dp(8), 0) }, lp(MATCH, WRAP))
         addView(label(
             if (cfg.practice) "연습 모드 · 수락은 누르지 않아요" else "실전 · 맞는 콜은 수락까지 눌러요",
-            13f, if (cfg.practice) 0xFF2F6FED.toInt() else Palette.ACCENT, HEAVY,
+            13f, if (cfg.practice) Palette.TEXT2 else Palette.ACCENT, HEAVY,
         ).apply {
             gravity = Gravity.CENTER
-            background = roundRect(if (cfg.practice) 0xFFE0E9FC.toInt() else Palette.ACCENT_SOFT, dp(14).toFloat())
+            background = roundRect(if (cfg.practice) Palette.SOFT else Palette.ACCENT_SOFT, dp(14).toFloat())
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }, lp(WRAP, WRAP).apply { topMargin = dp(10) })
     }

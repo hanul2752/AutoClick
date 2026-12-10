@@ -114,6 +114,27 @@ object Korea {
         return null
     }
 
+    /**
+     * [segment]가 못 나눈 낱말: 지역 이름 뒤에 아파트·건물 이름이 띄어쓰기 없이 붙은 경우
+     * ('오송읍오송역서한이다음노블리스아파트' → 오송읍). 뒤에 붙은 글자는 '시·군·구·읍' 같은 온이름 뒤에서만 버린다
+     * ('청주대학교'의 '청주'처럼 뗀 이름은 아님).
+     */
+    private fun loose(t: String, m: Map<String, List<Key>>): List<String>? {
+        for (len in minOf(t.length, 8) downTo 2) {
+            val k = t.substring(0, len)
+            val ks = m[k] ?: continue
+            val rest = t.substring(len)
+            val tail = segment(rest, m) ?: if (TAIL.matches(rest)) emptyList() else loose(rest, m)
+                ?: if (ks.any { !it.bare }) emptyList() else null
+            if (tail != null) return listOf(k) + tail
+        }
+        return null
+    }
+
+    /** 낱말 안의 동·읍·면·리 이름 후보 (뒤에 다른 글자가 붙어 있어도). '가경동아파트' → 가경동. */
+    private fun dongPrefixes(word: String): List<String> =
+        (2..word.length).map { word.substring(0, it) }.filter { it.last() in "동읍면리가" }.reversed()
+
     private fun isUnder(r: Region, p: Region) = generateSequence(r) { it.parent }.any { it === p }
 
     /**
@@ -129,7 +150,7 @@ object Korea {
         var low = false
         for (word in dest.split(SPLIT)) {
             if (word.isEmpty()) continue
-            val parts = segment(word, m)
+            val parts = segment(word, m) ?: loose(word, m)
             if (parts == null) {
                 // 동·면·리 이름이 나오면 그 뒤의 '영동'·'청주' 같은 낱말은 시·군 이름이 아니다.
                 if (TAIL.matches(word)) low = true
@@ -169,6 +190,11 @@ object Korea {
         // 동·읍·면·리 이름 → 충청 지역 자료
         if (context != null) Regions.roots(context)
         for (d in DONG.findAll(dest).map { it.value }) {
+            val found = Regions.named(d).mapNotNull { fromChungcheong(list, it) }.distinct()
+            if (found.isNotEmpty()) return found
+        }
+        // 동 이름 뒤에 건물 이름이 붙은 경우 ('가경동아파트')
+        for (w in dest.split(SPLIT)) for (d in dongPrefixes(w)) {
             val found = Regions.named(d).mapNotNull { fromChungcheong(list, it) }.distinct()
             if (found.isNotEmpty()) return found
         }

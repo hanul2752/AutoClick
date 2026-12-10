@@ -298,4 +298,9 @@ class ScreensTest {
         val wait = snap(listOf(t("콜 찾기 종료", 0, 100, 300, 160), t("콜 리스트", 300, 1780, 600, 1840, clickable = true), t("N", 620, 1760, 660, 1800)))
         assertEquals(true, Engine.waitScreen(wait))
     }
+
+    @Test fun noGoWithBuildingGlued() {
+        val c = Call(1.0, 30, 50_000, "가경동", "오송읍오송역서한이다음노블리스아파트", "가경동 오송읍오송역서한이다음노블리스아파트 50,000원")
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }, false).verdict)
+    }
 }
