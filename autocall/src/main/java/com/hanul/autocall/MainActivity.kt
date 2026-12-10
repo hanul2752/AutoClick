@@ -336,7 +336,6 @@ class MainActivity : Activity() {
         val rows = listOf(
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
             "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
-            "군·읍·면 대기" to "%,d원 미만 ${c.closeSec}초 열어 둠".format(c.ruralPrice),
             "업단가" to upSummary(c),
             "시외 할증" to (if (c.ruralFareOn) "군·읍·면 운행 1분당 +150원" else "적용 안 함"),
             "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
@@ -897,8 +896,6 @@ class MainActivity : Activity() {
             addView(unitRow(closeSec, "초 보여 준 뒤 닫기"), lp(MATCH, WRAP))
             addView(label("상세 화면을 바로콜이 열었든 직접 열었든, 조건이 맞으면 바로 수락하고 안 맞으면 이 시간 뒤에 닫아요 (1~30초).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(excludeRow("시외 할증", ruralFareOn, "출발·도착이 군·읍·면이면 1분 150원 더함", "적용") { ruralFareOn = it }, lp(MATCH, WRAP))
-            addView(fieldLabel("군·읍·면 대기"))
-            addView(label("도착지가 군·읍·면(리 포함)이고 20,000원 미만이면 조건이 맞아도 수락은 누르지 않고 자동 닫기 시간만큼 열어 둬요. 그동안 직접 수락하지 않으면 닫아요. 귀환모드는 상관없이 금액만 봐요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("3. 우선순위 설정"))
             // 잡는 순서, 우선 선택, 그 범위는 함께 쓰는 한 세트라 카드 하나에 묶어 보여 줘요.
             addView(vbox().apply {
