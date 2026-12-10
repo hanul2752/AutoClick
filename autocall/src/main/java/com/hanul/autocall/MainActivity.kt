@@ -310,6 +310,7 @@ class MainActivity : Activity() {
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
+            "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
             "업단가" to upSummary(c),
             "최소 수락 요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice) + "\n그 뒤 ${minSec(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
             "제휴콜" to (if (c.excludeAffiliate) "제외" else "일반 콜과 같게"),
@@ -596,7 +597,7 @@ class MainActivity : Activity() {
         val c = cfg
         content.addView(header("지도에서 가는 곳 칠하기"))
         content.addView(label("지도 위 250m 칸을 눌러 가는 곳을 빨간색으로 칠해요. 칠한 칸이 있는 시·군에서는 칠한 칸으로 가는 콜만 잡고, " +
-            "나머지는 열어서 3초 보여 준 뒤 닫아요. 지도를 볼 때만 인터넷을 써요.", 12f, Palette.TEXT2)
+            "나머지는 열어서 정한 시간(기본 3초) 보여 준 뒤 닫아요. 지도를 볼 때만 인터넷을 써요.", 12f, Palette.TEXT2)
             .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
         content.addView(pillButton(if (c.cells.isEmpty()) "지도 열기 (칠한 칸 없음)" else "지도 열기 (가는 곳 ${c.cells.size}칸)",
             Palette.CARD, Palette.TEXT, heightDp = 52) {
@@ -789,6 +790,7 @@ class MainActivity : Activity() {
         var exAff = c.excludeAffiliate
         var tmapPractice = c.tmapPractice
         var autoReturn = c.autoReturn
+        val closeSec = numberField(c.closeSec.toLong(), "3")
         var homeCall = c.homeCall
         val appChoices = listOf("kakao" to "카카오만", "tmap" to "티맵만", "both" to "둘 다 (0.2초 차이로 하나씩)")
         val appGroup = android.widget.RadioGroup(this).apply {
@@ -854,6 +856,9 @@ class MainActivity : Activity() {
             addView(stepMinRow, lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
             addView(label("예: 5분까지 12,000원, 2분마다 800원이면 운행 8분은 13,600원 이상이어야 잡아요. 운행 시간이 '1시간 20분'처럼 나오면 80분으로 계산해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(fieldLabel("안 맞는 콜 자동 닫기"))
+            addView(unitRow(closeSec, "초 보여 준 뒤 닫기"), lp(MATCH, WRAP))
+            addView(label("상세 화면을 바로콜이 열었든 직접 열었든, 조건이 맞으면 바로 수락하고 안 맞으면 이 시간 뒤에 닫아요 (1~30초).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("2. 최대 출발지 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
             addView(label("모든 콜에 적용돼요 (고정 금액 지역 포함).", 12f, Palette.TEXT2))
@@ -926,6 +931,7 @@ class MainActivity : Activity() {
                 c.excludeAffiliate = exAff
                 c.tmapPractice = tmapPractice
                 c.autoReturn = autoReturn
+                c.closeSec = closeSec.longValue(3, 1, 30).toInt()
                 c.homeCall = homeCall
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
                 c.baseMinutes = baseMin().coerceIn(0.0, 10_000.0)

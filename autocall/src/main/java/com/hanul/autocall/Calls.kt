@@ -485,7 +485,7 @@ object Judge {
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
         }
         if (affiliate(c)) out += "· 제휴 콜: 일반 콜과 같게"
-        openWord(c)?.let { out += "· '$it' → 조건이 맞아도 열기만 (5초 뒤 닫음)" }
+        openWord(c)?.let { out += "· '$it' → 조건이 맞아도 열기만 (자동 닫기 시간, 최소 5초 뒤 닫음)" }
         return out
     }
 
