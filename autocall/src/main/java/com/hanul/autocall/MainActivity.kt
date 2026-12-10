@@ -182,7 +182,6 @@ class MainActivity : Activity() {
         val svc = CallService.instance
         val state = when {
             svc == null -> "접근성 서비스가 꺼져 있어요"
-            svc.running && svc.refreshOnly -> "바로콜 꺼짐 · 새로고침만 누르는 중"
             svc.running -> if (cfg.practice) "테스트 모드로 콜 찾는 중" else "콜 찾는 중"
             svc.showing -> "메뉴가 떠 있어요"
             else -> "대기 중"
@@ -207,12 +206,13 @@ class MainActivity : Activity() {
             setPadding(0, dp(12), 0, dp(2))
         })
         addView(label("콜 대기 화면에서 메뉴의 ▶를 누르세요", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
-        // 바로콜 끄기: 콜 판단 없이 새로고침만 (오토클릭처럼)
-        addView(switchRow("바로콜 끄기", cfg.refreshOnly, "새로고침만 2초마다 눌러요") { on ->
-            val svc = CallService.instance
-            if (svc != null) svc.setRefreshOnly(on) else { cfg.refreshOnly = on; save() }
-            render()
+        // 테스트 모드 두 줄: 켜면 새로고침하며 콜을 찾고 판단만, 수락은 안 누름. 바꾸는 즉시 저장.
+        addView(switchRow("테스트 모드", cfg.practice, "콜을 찾아 판단만, 수락은 안 누름") { on ->
+            cfg.practice = on; save(); render()
         }.apply { setPadding(dp(8), dp(4), dp(8), 0) }, lp(MATCH, WRAP))
+        addView(switchRow("티맵테스트모드", cfg.tmapPractice, "티맵 콜만 수락 안 누름") { on ->
+            cfg.tmapPractice = on; save(); render()
+        }.apply { setPadding(dp(8), 0, dp(8), 0) }, lp(MATCH, WRAP))
         addView(label(
             if (cfg.practice) "테스트 모드 · 수락은 누르지 않아요" else "실전 · 맞는 콜은 수락까지 눌러요",
             13f, if (cfg.practice) Palette.TEXT2 else Palette.ACCENT, HEAVY,
@@ -311,6 +311,7 @@ class MainActivity : Activity() {
         val rows = listOf(
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
             "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
+            "군·읍·면 대기" to (if (c.ruralOn) "%,d원 미만 ${c.ruralSec}초 열어 둠".format(c.ruralPrice) else "꺼짐"),
             "업단가" to upSummary(c),
             "요금 계산 방법" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice) + "\n그 뒤 ${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
             "제휴콜" to (if (c.excludeAffiliate) "제외" else "일반 콜과 같게"),
@@ -327,7 +328,6 @@ class MainActivity : Activity() {
             "운행하지 않는 지역" to "${c.noGo.size}곳",
             "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
             "고정 금액 지역" to "${c.fixedAreas.count { it.enabled }}개 켜짐",
-            "테스트 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
         )
         rows.forEachIndexed { i, (k, v) ->
             if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
@@ -769,7 +769,6 @@ class MainActivity : Activity() {
             if (upChecks.size >= Config.UP_MAX) upAdd.visibility = View.GONE
         }
         val prefKm = decimalField(c.prefKmMargin)
-        var practice = c.practice
         val basePrice = numberField(c.basePrice.toLong(), "0")
         val (baseMinRow, baseMin) = minSecRow(c.baseMinutes, "까지")
         // 그 뒤 시간은 분·초 두 칸 (예: 1분 30초)
@@ -781,9 +780,11 @@ class MainActivity : Activity() {
         var exTmap = c.excludeTmap
         var exOpen = c.excludeOpen
         var exAff = c.excludeAffiliate
-        var tmapPractice = c.tmapPractice
         var autoReturn = c.autoReturn
         val closeSec = numberField(c.closeSec.toLong(), "3")
+        var ruralOn = c.ruralOn
+        val ruralPrice = numberField(c.ruralPrice.toLong(), "20000")
+        val ruralSec = numberField(c.ruralSec.toLong(), "5")
         var homeCall = c.homeCall
         val appChoices = listOf("kakao" to "카카오만", "tmap" to "티맵만", "both" to "둘 다 (0.2초 차이로 하나씩)")
         val appGroup = android.widget.RadioGroup(this).apply {
@@ -838,12 +839,6 @@ class MainActivity : Activity() {
         drawFixed()
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
-            // 테스트 모드와 티맵테스트모드를 한 줄에 나란히.
-            addView(hbox(10).apply {
-                addView(switchRow("테스트 모드", practice, "수락 안 누름") { practice = it }, lp(0, WRAP, 1f))
-                addView(switchRow("티맵테스트모드", tmapPractice, "티맵만 수락 안 누름") { tmapPractice = it }, lp(0, WRAP, 1f))
-            }, lp(MATCH, WRAP))
-            addView(label("켜 두면 잡을 콜을 찾아 상세 화면까지 열고 멈춰요. 기록으로 판정이 맞는지 본 뒤 끄세요. 티맵테스트모드는 티맵 콜만 그렇게 해요.", 12f, Palette.TEXT2))
             addView(section("1. 최대 출발지 거리"))
             addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
             addView(label("모든 콜에 적용돼요 (고정 금액 지역 포함).", 12f, Palette.TEXT2))
@@ -865,6 +860,10 @@ class MainActivity : Activity() {
             addView(fieldLabel("안 맞는 콜 자동 닫기"))
             addView(unitRow(closeSec, "초 보여 준 뒤 닫기"), lp(MATCH, WRAP))
             addView(label("상세 화면을 바로콜이 열었든 직접 열었든, 조건이 맞으면 바로 수락하고 안 맞으면 이 시간 뒤에 닫아요 (1~30초).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(switchRow("군·읍·면 대기", ruralOn, "도착지가 군·읍·면(리 포함)이면 아래 금액 미만은 조건이 맞아도 수락 안 누름") { ruralOn = it }, lp(MATCH, WRAP))
+            addView(unitRow(ruralPrice, "원 미만이면"), lp(MATCH, WRAP))
+            addView(unitRow(ruralSec, "초 열어 두고 수락은 직접"), lp(MATCH, WRAP))
+            addView(label("그 시간 안에 직접 수락하지 않으면 닫아요. 고정 금액 지역은 이 규칙과 상관없이 금액만 보고 수락해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("3. 우선순위 설정"))
             // 잡는 순서, 우선 선택, 그 범위는 함께 쓰는 한 세트라 카드 하나에 묶어 보여 줘요.
             addView(vbox().apply {
@@ -925,14 +924,15 @@ class MainActivity : Activity() {
                         .coerceAtLeast(if (i > 0) c.upTiers[i - 1].maxMinutes else 0)
                 }
                 c.prefKmMargin = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
-                c.practice = practice
                 c.refreshApps = refreshApps
                 c.excludeTmap = exTmap
                 c.excludeOpen = exOpen
                 c.excludeAffiliate = exAff
-                c.tmapPractice = tmapPractice
                 c.autoReturn = autoReturn
                 c.closeSec = closeSec.longValue(3, 1, 30).toInt()
+                c.ruralOn = ruralOn
+                c.ruralPrice = ruralPrice.longValue(20_000, 0, 1_000_000).toInt()
+                c.ruralSec = ruralSec.longValue(5, 1, 60).toInt()
                 c.homeCall = homeCall
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
                 c.baseMinutes = baseMin().coerceIn(0.0, 10_000.0)

@@ -143,8 +143,19 @@ class CallService : AccessibilityService() {
         super.onDestroy()
     }
 
+    /** 앱을 완전히 끄면 테스트 모드·티맵테스트모드도 끈다 (다음엔 실전으로 시작). */
+    private fun endTestModes() {
+        val c = ConfigStore.get(this)
+        if (!c.practice && !c.tmapPractice) return
+        c.practice = false
+        c.tmapPractice = false
+        ConfigStore.save(this)
+        CallLog.add(this, "종료", "앱을 꺼서 테스트 모드 꺼짐", "", "시작", "")
+    }
+
     private fun shutdown() {
         main.removeCallbacks(screenCheck)
+        endTestModes()
         runCatching { getSystemService(android.hardware.display.DisplayManager::class.java).unregisterDisplayListener(displayListener) }
         engine?.stop()
         engine = null
@@ -173,6 +184,7 @@ class CallService : AccessibilityService() {
 
     fun closeController() {
         engine?.stop()
+        endTestModes()
         closePanels()
         controller?.dismiss()
         controller = null
@@ -183,28 +195,7 @@ class CallService : AccessibilityService() {
     private val prefs by lazy { Prefs.of(this) }
     private var refreshCount = 0
 
-    /** 지금 새로고침만 누르는 중인지. */
-    val refreshOnly get() = engine?.refreshOnly == true
-
-    /** 떠 있는 메뉴의 '새로고침만': 바로콜 끄기를 켜고 바로 시작, 켜져 있으면 끄고 멈춘다. */
-    fun toggleRefreshOnly() {
-        val on = !ConfigStore.get(this).refreshOnly
-        setRefreshOnly(on)
-        if (on && !running) startRun()
-        if (!on && running) stopRun()
-    }
-
-    /** 바로콜 끄기(새로고침만) 설정. 돌고 있으면 바뀐 방식으로 다시 시작한다. */
-    fun setRefreshOnly(on: Boolean) {
-        val c = ConfigStore.get(this)
-        c.refreshOnly = on
-        ConfigStore.save(this)
-        // 바로콜 화면에서 스위치를 바꿔도 하던 앱(콜 앱)을 계속 누르게 대상을 이어 받는다.
-        val e = engine
-        if (e != null && e.running) { val t = e.target; e.stop(); startRun(target = t) }
-    }
-
-    fun startRun(refreshOnly: Boolean = ConfigStore.get(this).refreshOnly, target: String? = null) {
+    fun startRun(target: String? = null) {
         if (running) return
         stopWatch()
         if (onTrip) setTrip(false)
@@ -268,7 +259,6 @@ class CallService : AccessibilityService() {
                 changed()
             },
             onTap = { x, y -> tapMark.show(x, y) },
-            refreshOnly = refreshOnly,
             startTarget = startTarget,
             navigate = nav,
             onCallApp = { pkg -> if (prefs.callApp != pkg) prefs.callApp = pkg },
@@ -276,13 +266,6 @@ class CallService : AccessibilityService() {
             onRefresh = { found -> if (found) refreshCount++; controller?.onRefresh(refreshCount, found) },
             covered = { x, y -> controller?.covers(x, y) == true },
         )
-        if (refreshOnly) {
-            if (Text.words(ConfigStore.get(this).refreshText).isEmpty()) {
-                Toast.makeText(this, "공통 조건에서 '맞는 콜이 없을 때 누를 버튼'을 먼저 정하세요", Toast.LENGTH_LONG).show()
-                return
-            }
-            Toast.makeText(this, "바로콜 꺼짐: 새로고침만 누르는 중 (2초마다)", Toast.LENGTH_SHORT).show()
-        }
         refreshCount = 0
         engine = e
         controller?.setRunning(true)

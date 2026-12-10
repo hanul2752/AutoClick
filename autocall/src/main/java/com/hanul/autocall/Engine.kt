@@ -340,7 +340,7 @@ class Engine(
                     stop()
                 }
                 // 열기만(제휴·경유)·직접 판단: 수락은 직접. 자동 닫기 시간(최소 5초) 안에 수락하지 않으면 닫고 콜 대기로 돌아간다.
-                Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now, accept.pkg, maxOf(HOLD_MS, cfg.closeSec * 1000L))
+                Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now, accept.pkg, j.holdSec?.let { it * 1000L } ?: maxOf(HOLD_MS, cfg.closeSec * 1000L))
                 // 안 맞는 콜: 바로 닫지 않고 자동 닫기 시간(설정, 기본 3초) 보여 준 뒤 닫는다.
                 Verdict.SKIP -> hold(j, call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
             }

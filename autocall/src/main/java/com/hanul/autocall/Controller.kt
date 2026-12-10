@@ -46,7 +46,6 @@ class Controller(private val service: CallService) {
     private lateinit var playSpin: Spinner
     private lateinit var bubbleSpin: Spinner
     private var shown = false
-    private lateinit var refreshOnly: android.widget.TextView
     private lateinit var bubbleText: android.widget.TextView
     /** 펼친 메뉴의 ▶ 아래: 새로고침 횟수. */
     private lateinit var count: android.widget.TextView
@@ -88,9 +87,6 @@ class Controller(private val service: CallService) {
         play.contentDescription = if (value) "정지" else "시작"
         playSpin.spin(value)
         bubbleSpin.spin(value)
-        val only = value && service.refreshOnly
-        refreshOnly.background = pressable(roundRect(if (only) Palette.ACCENT else 0x22FFFFFF, sdp(16).toFloat()), onDark = true)
-        refreshOnly.setTextColor(if (only) Palette.CARD else Palette.ON_DARK)
         if (value && !collapsed) setCollapsed(true)
         if (!value) showTrip(trip)
     }
@@ -137,9 +133,6 @@ class Controller(private val service: CallService) {
         pill.addView(playBox, lp(sdp(62), sdp(62)))
         count = ctx.label("", 11f * sc, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         pill.addView(count, lp(sdp(52), WRAP).apply { topMargin = sdp(4) })
-        // 새로고침만: 콜 판단 없이 새로고침 버튼만 2초마다 누른다.
-        refreshOnly = textButton("새로고침만") { service.toggleRefreshOnly() }.apply { textSize = 10f * sc }
-        pill.addView(refreshOnly)
         pill.addView(textButton("판정") { service.toggleJudgePanel() })
         pill.addView(textButton("글자") { service.toggleTextPanel() })
         pill.addView(iconButton(R.drawable.ic_settings, "바로콜 설정 화면") { openApp() })
