@@ -4,7 +4,7 @@
 <title>바로콜 칸 칠하기 (PC)</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-/* 바로콜 디자인: 바탕 #F5F2EC, 카드 흰색, 글자 #24211D, 포인트 파랑. 칠한 칸 = 빨강(가는 곳). */
+/* 바로콜 디자인: 바탕 #F5F2EC, 카드 흰색, 글자 #24211D, 포인트 파랑. 칠한 칸 = 녹색(가는 곳, 도로색과 헷갈리지 않게). */
 html,body{margin:0;height:100%;background:#F5F2EC;color:#24211D;font:15px/1.45 system-ui,"Malgun Gothic",sans-serif}
 #map{position:absolute;top:0;bottom:0;left:320px;right:0}
 #side{position:absolute;top:0;bottom:0;left:0;width:320px;box-sizing:border-box;padding:18px 16px;overflow:auto;display:flex;flex-direction:column;gap:12px}
@@ -64,7 +64,7 @@ const map=L.map('map',{boxZoom:false,doubleClickZoom:false}).setView([36.635,127
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
 const paint=L.layerGroup().addTo(map), lines=L.layerGroup().addTo(map);
 const rects=new Map(); let cells=new Set(), baseline=new Set(), history=[], label='기본값';
-function draw(id){ if(rects.has(id))return; const r=L.rectangle(boundsOf(id),{color:'#E0242E',weight:0,fillColor:'#E0242E',fillOpacity:.38,interactive:false}); r.addTo(paint); rects.set(id,r) }
+function draw(id){ if(rects.has(id))return; const r=L.rectangle(boundsOf(id),{color:'#12A150',weight:0,fillColor:'#12A150',fillOpacity:.42,interactive:false}); r.addTo(paint); rects.set(id,r) }
 function undraw(id){ const r=rects.get(id); if(r){paint.removeLayer(r);rects.delete(id)} }
 function load(list,name){ paint.clearLayers(); rects.clear(); cells=new Set(list.filter(ok)); cells.forEach(draw); baseline=new Set(cells); history=[]; label=name; show() }
 function set(id,on){ if(on===cells.has(id))return false; if(on){cells.add(id);draw(id)}else{cells.delete(id);undraw(id)} return true }
