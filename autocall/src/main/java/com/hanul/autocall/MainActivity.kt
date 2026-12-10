@@ -21,7 +21,6 @@ import android.widget.Toast
 
 /** 바로콜 첫 화면: 띄우기, 기본설정, 도착지 규칙 목록, 최근 기록. */
 /** 칸 파일 고르기 요청 번호. */
-private const val REQ_CELLS = 31
 /** 설정 파일 고르기 요청 번호. */
 private const val REQ_SETTINGS = 32
 
@@ -388,7 +387,7 @@ class MainActivity : Activity() {
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
             "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
             "업단가" to upSummary(c),
-            "시외 할증" to (if (c.ruralFareOn) "군·읍·면 운행 1분당 +150원" else "적용 안 함"),
+            "시외 할증" to (if (c.ruralFareOn) "군·읍·면 출발·도착 1분당 +150원" else "적용 안 함"),
             "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
             "추가 요금" to "${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
             "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
@@ -524,29 +523,11 @@ class MainActivity : Activity() {
     }
 
     /** 기록을 휴대폰 '다운로드' 폴더에 텍스트 파일(바로콜기록_날짜_시간.txt)로 저장한다. 권한 필요 없음 (안드로이드 10+). */
-    private fun pickCellsFile() {
-        val i = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-        }
-        runCatching { startActivityForResult(i, REQ_CELLS) }
-            .onFailure { Toast.makeText(this, "파일을 고를 수 없습니다", Toast.LENGTH_SHORT).show() }
-    }
-
     @Deprecated("Activity 기본 방식")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
-        if (requestCode == REQ_SETTINGS) { data?.data?.let { importSettings(it) }; return }
-        if (requestCode != REQ_CELLS) return
-        val uri = data?.data ?: return
-        val list = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } }
-            .map { Grid.parseFile(it) }.getOrElse { emptyList() }
-        if (list.isEmpty()) {
-            Toast.makeText(this, "칸이 들어 있는 파일이 아닙니다", Toast.LENGTH_LONG).show()
-            return
-        }
-        confirmCells(list)
+        if (requestCode == REQ_SETTINGS) data?.data?.let { importSettings(it) }
     }
 
     private fun confirmCells(list: List<String>) {
@@ -560,20 +541,6 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("취소", null)
             .showTinted()
-    }
-
-    private fun exportCells() {
-        val name = "barocall_cells_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.KOREA).format(java.util.Date()) + ".txt"
-        val ok = runCatching {
-            val values = android.content.ContentValues().apply {
-                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
-            }
-            val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("no uri")
-            contentResolver.openOutputStream(uri)!!.use { it.write(Grid.fileText(cfg.cells).toByteArray(Charsets.UTF_8)) }
-        }.isSuccess
-        Toast.makeText(this, if (ok) "다운로드 폴더에 저장했습니다: $name" else "칸 파일을 저장하지 못했습니다", Toast.LENGTH_LONG).show()
     }
 
     private fun saveLog() {
