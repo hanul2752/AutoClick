@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>바로콜 칸 칠하기 (PC)</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+/* 바로콜 디자인: 바탕 #F5F2EC, 카드 흰색, 글자 #24211D, 포인트 파랑. 칠한 칸 = 빨강(가는 곳, 진한 빨강 테두리). 칸 선 = 진한 회색. */
+html,body{margin:0;height:100%;background:#F5F2EC;color:#24211D;font:15px/1.45 system-ui,"Malgun Gothic",sans-serif}
+#map{position:absolute;top:0;bottom:0;left:320px;right:0}
+#side{position:absolute;top:0;bottom:0;left:0;width:320px;box-sizing:border-box;padding:18px 16px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+h1{font-size:19px;margin:0}
+.card{background:#fff;border-radius:18px;padding:14px;box-shadow:0 1px 2px #0001}
+.big{font-size:26px;font-weight:800}
+.small{font-size:13px;color:#6B655C}
+button,label.btn{display:block;width:100%;box-sizing:border-box;text-align:center;font:inherit;font-weight:700;border:0;border-radius:999px;padding:11px 0;background:#fff;color:#24211D;box-shadow:0 1px 2px #0002;cursor:pointer}
+button.main{background:#2F6FB5;color:#fff}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px}.row>*{flex:1}
+kbd{background:#F5F2EC;border-radius:6px;padding:1px 6px;font-size:12px;border:1px solid #ddd}
+#hint{position:absolute;top:10px;left:calc(50% + 160px);transform:translateX(-50%);z-index:1000;background:#24211Dcc;color:#fff;border-radius:12px;padding:6px 12px;font-size:13px;display:none}
+.leaflet-container{cursor:crosshair}
+</style></head><body>
+<div id="side">
+  <h1>바로콜 칸 칠하기 (PC)</h1>
+  <div class="card">
+    <div class="small">칠한 칸 (가는 곳)</div>
+    <div class="big" id="count">0칸</div>
+    <div class="small" id="state">처음 상태</div>
+  </div>
+  <div class="card small">
+    • 칸을 <b>클릭</b>하면 칠하고, 한 번 더 클릭하면 지워요.<br>
+    • <kbd>Shift</kbd> 누른 채 끌면 여러 칸을 한 번에 칠해요.<br>
+    • <kbd>Ctrl</kbd> 누른 채 끌면 여러 칸을 한 번에 지워요.<br>
+    • 지도는 그냥 끌어서 옮기고, 휠로 확대·축소해요.<br>
+    • 실수했으면 <kbd>Ctrl</kbd>+<kbd>Z</kbd> (되돌리기).
+  </div>
+  <button class="main" id="save">파일로 저장 (앱에 넣을 파일)</button>
+  <label class="btn">파일 불러오기<input type="file" id="open" accept=".txt,text/plain" hidden></label>
+  <div class="row">
+    <button id="undo" disabled>되돌리기</button>
+    <button id="reset">기본값으로</button>
+  </div>
+  <div class="card small">
+    <b>앱에 넣는 법</b><br>
+    1. '파일로 저장'을 누르면 <b>barocall_cells.txt</b>가 받아져요.<br>
+    2. 이 파일을 휴대폰으로 보내요 (카톡 나에게 보내기 등).<br>
+    3. 바로콜 → 지역 설정 → '칸 파일 가져오기' → 파일을 고르면 앱의 칸이 이 파일로 바뀌어요.<br><br>
+    앱에서 '칸 파일 내보내기'로 받은 파일을 여기서 '파일 불러오기'로 열면 이어서 고칠 수 있어요.
+  </div>
+  <div class="small">칸 크기 약 250m · 지도 © OpenStreetMap</div>
+</div>
+<div id="map"></div>
+<div id="hint">더 크게 확대하면 칸이 보여요</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// 앱(Grid.kt, grid.html)과 같은 셈: 칸 이름 "줄:칸"
+const LAT0=36.0, LON0=126.5, DLAT=0.00225, DLON=0.0028;
+const DEFAULT=`__CELLS__`.trim().split(/\s+/).filter(Boolean);
+const cellOf=(lat,lon)=>Math.floor((lat-LAT0)/DLAT)+':'+Math.floor((lon-LON0)/DLON);
+const boundsOf=id=>{const [r,c]=id.split(':').map(Number);return [[LAT0+r*DLAT,LON0+c*DLON],[LAT0+(r+1)*DLAT,LON0+(c+1)*DLON]]};
+const ok=s=>/^-?\d+:-?\d+$/.test(s);
+
+const map=L.map('map',{boxZoom:false,doubleClickZoom:false}).setView([36.635,127.45],13);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+const paint=L.layerGroup().addTo(map), lines=L.layerGroup().addTo(map);
+const rects=new Map(); let cells=new Set(), baseline=new Set(), history=[], label='기본값';
+function draw(id){ if(rects.has(id))return; const r=L.rectangle(boundsOf(id),{color:'#A3121B',weight:1,opacity:.8,fillColor:'#E0242E',fillOpacity:.55,interactive:false}); r.addTo(paint); rects.set(id,r) }
+function undraw(id){ const r=rects.get(id); if(r){paint.removeLayer(r);rects.delete(id)} }
+function load(list,name){ paint.clearLayers(); rects.clear(); cells=new Set(list.filter(ok)); cells.forEach(draw); baseline=new Set(cells); history=[]; label=name; show() }
+function set(id,on){ if(on===cells.has(id))return false; if(on){cells.add(id);draw(id)}else{cells.delete(id);undraw(id)} return true }
+
+function grid(){
+  lines.clearLayers(); const z=map.getZoom(); document.getElementById('hint').style.display=z<12?'block':'none'; if(z<12)return;
+  const b=map.getBounds(), st={color:'#333333',weight:1,opacity:.3,interactive:false};
+  const r0=Math.floor((b.getSouth()-LAT0)/DLAT), r1=Math.ceil((b.getNorth()-LAT0)/DLAT);
+  const c0=Math.floor((b.getWest()-LON0)/DLON), c1=Math.ceil((b.getEast()-LON0)/DLON);
+  for(let r=r0;r<=r1;r++){const lat=LAT0+r*DLAT; L.polyline([[lat,LON0+c0*DLON],[lat,LON0+c1*DLON]],st).addTo(lines)}
+  for(let c=c0;c<=c1;c++){const lon=LON0+c*DLON; L.polyline([[LAT0+r0*DLAT,lon],[LAT0+r1*DLAT,lon]],st).addTo(lines)}
+}
+map.on('moveend zoomend',grid);
+
+function changed(){ if(cells.size!==baseline.size)return true; for(const id of cells) if(!baseline.has(id))return true; return false }
+function show(){
+  document.getElementById('count').textContent=cells.size.toLocaleString()+'칸';
+  document.getElementById('state').textContent=label+(changed()?' · 고친 것 있음 (저장 안 함)':' · 그대로');
+  document.getElementById('undo').disabled=!history.length;
+}
+
+// 클릭 = 칠하기/지우기, Shift+끌기 = 여러 칸 칠하기, Ctrl+끌기 = 여러 칸 지우기
+let stroke=null;
+map.on('mousedown',e=>{ if(map.getZoom()<12)return; const ev=e.originalEvent;
+  if(ev.shiftKey||ev.ctrlKey||ev.metaKey){ map.dragging.disable(); stroke={on:ev.shiftKey,done:[]}; const id=cellOf(e.latlng.lat,e.latlng.lng); if(set(id,stroke.on))stroke.done.push(id); show() } });
+map.on('mousemove',e=>{ if(!stroke)return; const id=cellOf(e.latlng.lat,e.latlng.lng); if(set(id,stroke.on))stroke.done.push(id); show() });
+document.addEventListener('mouseup',()=>{ if(!stroke)return; if(stroke.done.length)history.push({on:stroke.on,ids:stroke.done}); stroke=null; map.dragging.enable(); show() });
+map.on('click',e=>{ const ev=e.originalEvent; if(ev.shiftKey||ev.ctrlKey||ev.metaKey||map.getZoom()<12)return;
+  const id=cellOf(e.latlng.lat,e.latlng.lng); const on=!cells.has(id); set(id,on); history.push({on,ids:[id]}); show() });
+function undo(){ const h=history.pop(); if(!h)return; h.ids.forEach(id=>set(id,!h.on)); show() }
+document.getElementById('undo').onclick=undo;
+document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo()} });
+
+document.getElementById('save').onclick=()=>{
+  const sorted=[...cells].sort((a,b)=>{const [ar,ac]=a.split(':').map(Number),[br,bc]=b.split(':').map(Number);return ar-br||ac-bc});
+  const text='# 바로콜 칸 (250m) '+sorted.length+'칸\n'+sorted.join('\n')+'\n';
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'})); a.download='barocall_cells.txt'; a.click();
+  baseline=new Set(cells); label='저장한 파일'; show();
+};
+document.getElementById('open').onchange=e=>{ const f=e.target.files[0]; if(!f)return; f.text().then(t=>{
+  const list=t.split(/\r?\n/).map(s=>s.trim()).filter(ok); if(!list.length){alert('칸이 들어 있는 파일이 아니에요.');return}
+  load(list,'불러온 파일 ('+f.name+')'); e.target.value='' }) };
+document.getElementById('reset').onclick=()=>{ if(changed()&&!confirm('고친 것을 버리고 기본값으로 돌릴까요?'))return; load(DEFAULT,'기본값') };
+window.addEventListener('beforeunload',e=>{ if(changed()){e.preventDefault();e.returnValue=''} });
+load(DEFAULT,'기본값'); grid();
+</script>
+</body></html>

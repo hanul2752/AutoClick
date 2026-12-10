@@ -30,6 +30,14 @@ class CellTest {
         assertEquals(listOf("280:346", "280:347", "281:346", "281:347"), Grid.split("140:173"))
     }
 
+    @Test fun cellsFile() {
+        // PC 칠하기 파일: '#' 설명 줄·빈 줄·잘못된 줄은 빼고, 같은 칸은 한 번만
+        val l = Grid.parseFile("# 바로콜 칸 (250m) 3칸\r\n280:346\n\n281:347\nabc\n280:346\n 12:5 \n")
+        assertEquals(listOf("280:346", "281:347", "12:5"), l)
+        assertEquals("# 바로콜 칸 (250m) 3칸\n12:5\n280:346\n281:347\n", Grid.fileText(l))
+        assertEquals(l.toSet(), Grid.parseFile(Grid.fileText(l)).toSet())
+    }
+
     @Test fun paintedGrabs() {
         assertEquals(Verdict.GRAB, v("충북 청주시 흥덕구 덕암로103번길 28"))
         assertEquals(Verdict.GRAB, v("청주시 상당구 상당로 100"))
