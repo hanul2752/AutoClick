@@ -30,7 +30,7 @@ button.save.done{opacity:.5}
 <script src="leaflet/leaflet.js"></script>
 <script>
 // Grid.kt와 같은 셈: 칸 이름 "줄:칸"
-const LAT0=36.0, LON0=126.5, DLAT=0.0045, DLON=0.0056;
+const LAT0=36.0, LON0=126.5, DLAT=0.00225, DLON=0.0028;
 const cellOf=(lat,lon)=>Math.floor((lat-LAT0)/DLAT)+':'+Math.floor((lon-LON0)/DLON);
 const boundsOf=id=>{const [r,c]=id.split(':').map(Number);return [[LAT0+r*DLAT,LON0+c*DLON],[LAT0+(r+1)*DLAT,LON0+(c+1)*DLON]]};
 

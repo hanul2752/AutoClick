@@ -532,7 +532,7 @@ class MainActivity : Activity() {
     private fun areaTab() {
         val c = cfg
         content.addView(header("지도에서 가는 곳 칠하기"))
-        content.addView(label("지도 위 500m 칸을 눌러 가는 곳을 빨갛게 칠해요. 칠한 칸이 있는 시·군에서는 칠한 칸으로 가는 콜만 잡고, " +
+        content.addView(label("지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠해요. 칠한 칸이 있는 시·군에서는 칠한 칸으로 가는 콜만 잡고, " +
             "나머지는 열어서 3초 보여 준 뒤 닫아요. 지도를 볼 때만 인터넷을 써요.", 12f, Palette.TEXT2)
             .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
         content.addView(pillButton(if (c.cells.isEmpty()) "지도 열기 (칠한 칸 없음)" else "지도 열기 (가는 곳 ${c.cells.size}칸)",

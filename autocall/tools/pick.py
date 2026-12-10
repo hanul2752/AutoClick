@@ -15,7 +15,7 @@ for k in sel:
             if y in sel and y not in seen: seen.add(y); st.append(y)
     if len(comp) >= MINC: keep |= set(comp)
 # 혁신도시(진천 덕산·음성 맹동): 고층 아파트라 출입구가 적어 따로 낮은 기준
-LAT0, LON0, DLAT, DLON = 36.0, 126.5, 0.0045, 0.0056
+LAT0, LON0, DLAT, DLON = 36.0, 126.5, 0.00225, 0.0028
 for (r, c), v in S.items():
     lat, lon = LAT0 + r * DLAT, LON0 + c * DLON
     if 36.885 < lat < 36.925 and 127.515 < lon < 127.565 and v >= 80: keep.add((r, c))

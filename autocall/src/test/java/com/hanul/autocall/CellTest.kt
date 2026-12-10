@@ -22,7 +22,12 @@ class CellTest {
     private fun v(d: String, final: Boolean = true) = Judge.judge(null, Call(0.5, 20, 30_000, "", d, d), go, final).verdict
 
     @Test fun gridId() {
-        assertEquals("140:173", Grid.id(36.63, 127.47))
+        assertEquals("280:346", Grid.id(36.63, 127.47))
+    }
+
+    @Test fun splitOld500m() {
+        // 예전 500m 칸 140:173 → 250m 칸 4개 (예전 칸 안의 점은 그중 하나)
+        assertEquals(listOf("280:346", "280:347", "281:346", "281:347"), Grid.split("140:173"))
     }
 
     @Test fun paintedGrabs() {
@@ -55,8 +60,8 @@ class CellTest {
         val t = CellBook.Table(
             File("src/main/assets/cells.tsv").inputStream().use { CellBook.parseRoads(it) },
             File("src/main/assets/cellnames.tsv").inputStream().use { CellBook.parseNames(it) })
-        assertEquals("136:144", CellBook.find(t, "충북 청주시 흥덕구 오송읍 오송역서한이다음노블리스아파트")?.cell)
-        assertEquals("136:144", CellBook.find(t, "충북 청주시 흥덕구 오송생명14로 217")?.cell)
+        assertEquals("273:289", CellBook.find(t, "충북 청주시 흥덕구 오송읍 오송역서한이다음노블리스아파트")?.cell)
+        assertEquals("273:289", CellBook.find(t, "충북 청주시 흥덕구 오송생명14로 217")?.cell)
         // 교서로 1 (청주 영동, 북위 36.637 동경 127.486)
         assertEquals(Grid.id(36.6369, 127.4861), CellBook.find(t, "청주시 상당구 교서로 1")?.cell)
         assertEquals(true, CellBook.find(t, "충북 청주시 흥덕구 덕암로103번길 28") != null)

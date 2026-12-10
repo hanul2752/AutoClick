@@ -1,6 +1,6 @@
 import sys, collections, math, json
 from pyproj import Transformer
-LAT0, LON0, DLAT, DLON = 36.0, 126.5, 0.0045, 0.0056
+LAT0, LON0, DLAT, DLON = 36.0, 126.5, 0.00225, 0.0028
 tr = Transformer.from_crs("EPSG:5179", "EPSG:4326", always_xy=True)
 KEEP = ("주택", "근린생활시설", "업무시설", "유통시설", "숙박시설", "교육및복지시설", "의료시설", "문화/관광/레저시설")
 def scope(p):

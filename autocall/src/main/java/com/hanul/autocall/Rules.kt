@@ -125,7 +125,7 @@ class Config(
 
     /** 운행하지 않는 지역 (전국 칸 글자: '전라남도', '충청북도 청주시 청원구 오창읍'). 이 안으로 가는 콜은 안 잡음. */
     val noGo: MutableList<String> = mutableListOf()
-    /** 지도 칸(500m, [Grid])에서 칠한 칸 = 가는 곳. 칠한 칸이 있는 시·군은 칠한 칸으로 가는 콜만. */
+    /** 지도 칸(250m, [Grid])에서 칠한 칸 = 가는 곳. 칠한 칸이 있는 시·군은 칠한 칸으로 가는 콜만. */
     val cells: MutableSet<String> = linkedSetOf()
     /** 칸을 저장한 적이 있는지. 없으면 기본 칠하기(assets/default_cells.txt)를 넣는다. */
     var cellsSaved: Boolean = false
@@ -133,7 +133,7 @@ class Config(
     val dislikes: MutableList<FixedArea> = mutableListOf()
 
     fun toJson(): JSONObject = JSONObject()
-        .put("v", 11)
+        .put("v", 12)
         .put("maxStartKm", maxStartKm).put("never", never)
         .put("refreshText", refreshText)
         .put("practice", practice).put("preferred", preferred).put("order", order)
@@ -198,7 +198,13 @@ class Config(
             o.optJSONArray("fixed")?.let { f -> for (i in 0 until f.length()) c.fixedAreas += FixedArea.fromJson(f.getJSONObject(i)) }
             o.optJSONArray("noGo")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { c.noGo += it } }
             c.cellsSaved = o.has("cells")
-            o.optJSONArray("cells")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.contains(':') }?.let { c.cells += it } }
+            // v12부터 칸이 250m. 예전(500m) 칸은 4칸으로 나눠 그대로 칠한다.
+            val half = o.optInt("v", 0) < 12
+            o.optJSONArray("cells")?.let { a ->
+                for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.contains(':') }?.let { id ->
+                    if (half) runCatching { c.cells += Grid.split(id) } else c.cells += id
+                }
+            }
             // v11부터 비선호지역 금액은 '더하는 금액'이 아니라 '설정 금액'. 예전 것은 뜻이 달라 버린다.
             if (o.optInt("v", 0) >= 11) o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
