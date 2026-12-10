@@ -213,6 +213,10 @@ class MainActivity : Activity() {
         addView(switchRow("티맵테스트모드", cfg.tmapPractice, "티맵 콜만 수락 안 누름") { on ->
             cfg.tmapPractice = on; save(); render()
         }.apply { setPadding(dp(8), 0, dp(8), 0) }, lp(MATCH, WRAP))
+        // 탈출 모드: 콜 없는 시외에서 시내로 돌아올 때 (선우). 시내 콜을 수락하면 저절로 꺼짐.
+        addView(switchRow("탈출 모드", cfg.escapeOn, "도착지가 '동'인 콜만, %,d원 + 1분당 ${Config.ESCAPE_FARE}원. 시내(칠한 칸) 콜을 수락하면 저절로 꺼짐".format(cfg.basePrice)) { on ->
+            cfg.escapeOn = on; save(); render()
+        }.apply { setPadding(dp(8), 0, dp(8), 0) }, lp(MATCH, WRAP))
         addView(label(
             if (cfg.practice) "테스트 모드 · 수락은 누르지 않아요" else "실전 · 맞는 콜은 수락까지 눌러요",
             13f, if (cfg.practice) Palette.TEXT2 else Palette.ACCENT, HEAVY,

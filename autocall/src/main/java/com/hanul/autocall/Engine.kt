@@ -237,6 +237,14 @@ class Engine(
     }
 
     /** 이 앱 창이 바뀌면 알려 달라는 것인지 (콜 앱만). 모르면(시작 직후) 전부. */
+    /** 탈출 모드에서 시내(칠한 칸)로 가는 콜을 수락했으면 탈출 모드를 끈다. */
+    private fun escapeDone(call: Call, cfg: Config) {
+        if (!cfg.escapeOn || CellBook.judge(ctx, call.dest, cfg.cells) != "") return
+        cfg.escapeOn = false
+        ConfigStore.save(ctx)
+        CallLog.add(ctx, "탈출", "시내(칠한 칸) 콜 수락 → 탈출 모드 끔", call.describe(), "화면", "")
+    }
+
     /** 대리 콜 앱(과 그 앱의 팝업 창)만 남긴 화면. */
     private fun callOnly(s: Snapshot): Snapshot {
         val keep = s.packages.filter { it == target || it in popupPkgs || CallApps.isCallApp(it, s) }.toSet()
@@ -330,6 +338,7 @@ class Engine(
                         click(accept)
                         val t = SystemClock.uptimeMillis()
                         record(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · 도착지 같음) · " + timing(t)), call, s, dw, pkg = accept.pkg)
+                        escapeDone(call, cfg)
                         onWatch(target, false)
                         stop()
                     }
@@ -350,6 +359,7 @@ class Engine(
                     click(accept)
                     val t = SystemClock.uptimeMillis()
                     record(Judgement(j.verdict, j.reason + " · " + timing(t)), call, s, dw, pkg = accept.pkg)
+                    escapeDone(call, cfg)
                     onWatch(target, false)
                     stop()
                 }

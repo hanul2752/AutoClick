@@ -95,6 +95,16 @@ class Config(
     /** 업단가 (비·눈 올 때 카카오가 올려 주는 단가, 선우): 켜면 운행 1분당 [UP_FARE]원을 필요한 금액에 더한다. 운행 시간을 모르면 0. */
     var upOn: Boolean = false
 
+    /** 탈출 모드 (선우): 켜면 도착지가 '동'인 콜만, 금액은 기본 금액 + 기본 시간 뒤 1분당 [ESCAPE_FARE]원. 칠한 칸(시내) 콜을 수락하면 저절로 꺼짐. */
+    var escapeOn: Boolean = false
+
+    /** 탈출 모드 금액: 기본 시간까지 기본 금액, 그 뒤 1분(남는 분 올림)마다 [ESCAPE_FARE]원. */
+    fun escapePrice(minutes: Int?): Int? {
+        if (minutes == null) return null
+        val over = Math.ceil(minutes - baseMinutes - 1e-9).toInt().coerceAtLeast(0)
+        return basePrice + over * ESCAPE_FARE
+    }
+
     /** 선호도착지 열기 (선우): 켜면 선호도착지로 가는 콜은 금액이 모자라도 상세를 열어 두고(자동 닫기 시간) 수락은 직접. */
     var preferOpen: Boolean = false
 
@@ -127,9 +137,11 @@ class Config(
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
-        .put("upOn", upOn).put("preferOpen", preferOpen)
+        .put("upOn", upOn).put("preferOpen", preferOpen).put("escapeOn", escapeOn)
 
     companion object {
+        /** 탈출 모드: 기본 시간 뒤 1분당 금액. */
+        const val ESCAPE_FARE = 200
         /** 업단가: 운행 1분당 더하는 금액. */
         const val UP_FARE = 150
         /** 시외 할증: 운행 1분당 더하는 금액. */
@@ -205,6 +217,7 @@ class Config(
             c.ruralFareOn = o.optBoolean("ruralFareOn", false)
             c.upOn = o.optBoolean("upOn", false)
             c.preferOpen = o.optBoolean("preferOpen", false)
+            c.escapeOn = o.optBoolean("escapeOn", false)
             return c
         }
 
