@@ -21,7 +21,7 @@ class TapMark(private val service: CallService) {
         val dot = (size * 0.22f).toInt().coerceAtLeast(ctx.dp(6))
         val inset = (size - dot) / 2
         val view = View(ctx).apply {
-            background = android.graphics.drawable.LayerDrawable(arrayOf(oval(Palette.ACCENT, ctx.dp(3), Palette.CARD), oval(Palette.CARD))).apply {
+            background = android.graphics.drawable.LayerDrawable(arrayOf(oval(Palette.RED, ctx.dp(3), Palette.CARD), oval(Palette.CARD))).apply {
                 setLayerInset(1, inset, inset, inset, inset)
             }
             alpha = Prefs.alphaFor(prefs.markerTransparency)

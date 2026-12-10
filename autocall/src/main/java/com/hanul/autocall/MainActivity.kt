@@ -687,7 +687,7 @@ class MainActivity : Activity() {
             val m = dp(p.markerDp)
             val dot = (m * 0.22f).toInt().coerceAtLeast(dp(6))
             val inset = (m - dot) / 2
-            sample.background = android.graphics.drawable.LayerDrawable(arrayOf(oval(Palette.ACCENT, dp(3), Palette.CARD), oval(Palette.CARD))).apply {
+            sample.background = android.graphics.drawable.LayerDrawable(arrayOf(oval(Palette.RED, dp(3), Palette.CARD), oval(Palette.CARD))).apply {
                 setLayerInset(1, inset, inset, inset, inset)
             }
             sample.alpha = Prefs.alphaFor(p.markerTransparency)

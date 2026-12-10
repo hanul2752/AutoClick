@@ -160,7 +160,7 @@ class Controller(private val service: CallService) {
         // 작동 중이면 버튼 둘레에 도는 테두리.
         val playBox = FrameLayout(ctx)
         playBox.addView(play, FrameLayout.LayoutParams(sdp(52), sdp(52), Gravity.CENTER))
-        playSpin = Spinner(ctx, sdp(3).toFloat(), Palette.ACCENT)
+        playSpin = Spinner(ctx, sdp(3).toFloat(), Palette.ON_DARK)
         playBox.addView(playSpin, FrameLayout.LayoutParams(sdp(62), sdp(62), Gravity.CENTER))
         pill.addView(playBox, lp(sdp(62), sdp(62)))
         count = ctx.label("", 11f * sc, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
@@ -172,7 +172,7 @@ class Controller(private val service: CallService) {
         pill.addView(iconButton(R.drawable.ic_close, "닫기") { service.closeController() })
 
         // 접힌 동그라미는 빨간 바탕으로 잘 보이게 (선우). 모양·테두리는 흰색.
-        bubble.background = oval(BUBBLE_RED)
+        bubble.background = oval(Palette.RED)
         bubble.elevation = sdp(10).toFloat()
         // 멈춰 있을 때도 테두리가 보이게 (작동 중이면 도는 테두리).
         bubbleSpin = Spinner(ctx, sdp(3).toFloat(), Palette.ON_DARK, idleColor = Palette.ON_DARK)
@@ -371,7 +371,5 @@ class Controller(private val service: CallService) {
     private companion object {
         /** 운행 중 색 (녹색). */
         val TRIP_GREEN = 0xFF7DDB8A.toInt()
-        /** 접힌 동그라미 바탕 (빨강, 흰 모양이 잘 보이게). */
-        val BUBBLE_RED = 0xFFD9342B.toInt()
     }
 }

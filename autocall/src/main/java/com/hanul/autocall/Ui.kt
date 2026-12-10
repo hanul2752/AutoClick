@@ -35,8 +35,10 @@ object Palette {
     val LINE = 0xFFE4DED3.toInt()
     val DARK = 0xFF24211D.toInt()
     val ON_DARK = 0xFFF5F2EC.toInt()
-    val ACCENT = 0xFF2F6FB5.toInt()
-    val ACCENT_SOFT = 0xFFDDE8F5.toInt()
+    /** 강조색 = 바로콜 빨강 (선우: 앱 아이콘·접힌 동그라미·누른 자리 표시·버튼 모두 같은 빨강). 예전 파랑 #2F6FB5. */
+    val ACCENT = 0xFFE00000.toInt()
+    val ACCENT_SOFT = 0xFFFBE0E0.toInt()
+    val RED = ACCENT
     val LONG = 0xFF2F6B4F.toInt()
     val SWIPE = 0xFF4B4FC9.toInt()
 }

@@ -645,7 +645,8 @@ enum class TripButton {
                 n.any { it.contains("운행완료") } -> DONE
                 n.any { it.contains("운행시작") } -> START
                 // 콜 수락 버튼 (카카오 '수락', 티맵 '콜 수락하기' 등). '자동수락' 같은 설정 글자는 아님.
-                n.any { it in ACCEPT_WORDS } -> ACCEPT
+                // 버튼 하나만 누른 것일 때만 (글자가 많은 콜 줄·카드를 누른 건 수락이 아님).
+                n.any { it in ACCEPT_WORDS } && words.map { Text.norm(it) }.filter { it.isNotEmpty() }.toSet().size <= 2 -> ACCEPT
                 else -> null
             }
         }
