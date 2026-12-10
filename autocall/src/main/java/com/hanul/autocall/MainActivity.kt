@@ -932,7 +932,6 @@ class MainActivity : Activity() {
                 addView(label("초 마다", 15f, Palette.TEXT, BOLD))
             }, lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
-            addView(label("예: 5분까지 12,000원, 1분 30초마다 800원이면 운행 8분은 13,600원 이상이어야 잡아요. 운행 시간이 '1시간 20분'처럼 나오면 80분으로 계산해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(fieldLabel("자동 닫기"))
             addView(unitRow(closeSec, "초 보여 준 뒤 닫기"), lp(MATCH, WRAP))
             addView(label("상세 화면을 바로콜이 열었든 직접 열었든, 조건이 맞으면 바로 수락하고 안 맞으면 이 시간 뒤에 닫아요 (1~30초).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
