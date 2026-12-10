@@ -187,7 +187,7 @@ class MainActivity : Activity() {
         val svc = CallService.instance
         val state = when {
             svc == null -> "접근성 서비스가 꺼져 있습니다"
-            svc.running -> if (cfg.practice) "테스트 모드로 콜 찾는 중" else "콜 찾는 중"
+            svc.running -> if (cfg.practice) "카카오 테스트 모드로 콜 찾는 중" else "콜 찾는 중"
             svc.showing -> "메뉴가 떠 있습니다"
             else -> "대기 중"
         }
@@ -212,10 +212,10 @@ class MainActivity : Activity() {
         })
         addView(label("콜 대기 화면에서 메뉴의 ▶를 누르십시오", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
         // 테스트 모드 두 줄: 켜면 새로고침하며 콜을 찾고 판단만, 수락은 안 누름. 바꾸는 즉시 저장.
-        addView(switchRow("테스트 모드", cfg.practice) { on ->
+        addView(switchRow("카카오 테스트 모드", cfg.practice) { on ->
             cfg.practice = on; save(); render()
         }.apply { setPadding(dp(8), dp(4), dp(8), 0) }, lp(MATCH, WRAP))
-        addView(switchRow("티맵테스트모드", cfg.tmapPractice) { on ->
+        addView(switchRow("티맵 테스트 모드", cfg.tmapPractice) { on ->
             cfg.tmapPractice = on; save(); render()
         }.apply { setPadding(dp(8), 0, dp(8), 0) }, lp(MATCH, WRAP))
         // 탈출모드: 콜 없는 시외에서 시내로 돌아올 때 (선우). 시내 콜을 수락하면 저절로 꺼짐.
@@ -225,7 +225,7 @@ class MainActivity : Activity() {
             render()
         }.apply { setPadding(dp(8), 0, dp(8), 0) }, lp(MATCH, WRAP))
         addView(label(
-            if (cfg.practice) "테스트 모드 · 수락은 누르지 않습니다" else "실전 · 맞는 콜은 수락까지 누릅니다",
+            if (cfg.practice) "카카오 테스트 모드 · 수락은 누르지 않습니다" else "실전 · 맞는 콜은 수락까지 누릅니다",
             13f, if (cfg.practice) Palette.TEXT2 else Palette.ACCENT, HEAVY,
         ).apply {
             gravity = Gravity.CENTER
