@@ -346,7 +346,7 @@ class MainActivity : Activity() {
             "콜 제외" to listOfNotNull("티맵콜".takeIf { c.excludeTmap }, "오픈콜".takeIf { c.excludeOpen }, "제휴콜".takeIf { c.excludeAffiliate }).joinToString(", ").ifEmpty { "없음" },
             "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}~${Text.km((c.refreshMs + 1000) / 1000.0)}초 무작위"),
-            "잡는 순서" to Ranking.label(c),
+            "콜 우선순위" to Ranking.label(c),
             "우선 선택 선호도착지" to Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" } + if (c.preferOpen) " · 금액 모자라도 열기" else "",
             "선호도착지 범위" to "%,d원 싸도 · ${Text.km(c.prefKmMargin)}km 멀어도".format(c.prefPriceMargin),
             "팝업" to "확인 눌러 상세에서 판정",
@@ -851,7 +851,7 @@ class MainActivity : Activity() {
             addView(vbox().apply {
                 background = roundRect(Palette.BG, dp(18).toFloat(), dp(1), Palette.LINE)
                 setPadding(dp(14), dp(4), dp(14), dp(14))
-                addView(fieldLabel("잡는 순서\n맞는 콜이 여럿일 때 위가 먼저"))
+                addView(fieldLabel("콜 우선순위\n맞는 콜이 여럿일 때 위가 먼저"))
                 addView(orderBox, lp(MATCH, WRAP))
                 addView(label("화살표로 순서를 바꿔요. 팝업은 늘 확인을 눌러 상세 화면에서 판정해요.", 12f, Palette.TEXT2))
                 addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1).apply { topMargin = dp(10) })
