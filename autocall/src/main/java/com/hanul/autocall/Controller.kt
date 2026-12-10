@@ -112,6 +112,7 @@ class Controller(private val service: CallService) {
     private fun showState() {
         if (!shown) return
         if (running && notFound) {
+            bubbleSpin.visibility = View.VISIBLE
             bubbleIcon.visibility = View.GONE
             bubbleText.visibility = View.VISIBLE
             bubbleText.text = "못찾음"
@@ -128,6 +129,8 @@ class Controller(private val service: CallService) {
             }
             bubbleIcon.shape = shape
             bubbleIcon.color = Palette.ON_DARK
+            // 찾는 중은 바로콜 아이콘만 (도는 테두리 없이 번개만 반짝임, 선우).
+            bubbleSpin.visibility = if (shape == StateIcon.Shape.MARK) View.GONE else View.VISIBLE
         }
         bubble.contentDescription = when {
             running && notFound -> "새로고침 못 찾음, 메뉴 펼치기"

@@ -26,8 +26,8 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
 
     /** 바로콜 마크 (앱 아이콘): 운전대 + 번개. 번개는 반짝인다 (찾는 중, 선우 요청). */
     private fun drawMark(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        // 앱 아이콘 그림(108칸, 가운데 54) 기준. 번개 끝까지 36칸 → 안쪽 동그라미에 맞춤.
-        val k = r * 0.98f / 36f
+        // 앱 아이콘과 같은 크기: 아이콘에서 보이는 동그라미(72칸)를 이 동그라미 전체에 맞춤 (테두리 없음, 선우).
+        val k = minOf(width, height) / 72f
         fun x(v: Float) = cx + (v - 54f) * 0.9f * k
         fun y(v: Float) = cy + (v - 54f) * 0.9f * k
         line.color = color
