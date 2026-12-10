@@ -312,7 +312,7 @@ class MainActivity : Activity() {
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
             "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
             "업단가" to upSummary(c),
-            "최소 수락 요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice) + "\n그 뒤 ${minSec(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
+            "요금 계산 방법" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice) + "\n그 뒤 ${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
             "제휴콜" to (if (c.excludeAffiliate) "제외" else "일반 콜과 같게"),
             "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
             "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
@@ -614,14 +614,14 @@ class MainActivity : Activity() {
             .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), dp(4), dp(4), 0) })
         content.addView(View(this), lp(MATCH, dp(12)))
         treeSection("noGo", "운행하지 않는 지역",
-            "체크한 지역으로 가는 콜은 안 잡아요. 나머지 지역은 모두 최소 수락 요금(운행 시간)으로 판단해요. " +
+            "체크한 지역으로 가는 콜은 안 잡아요. 나머지 지역은 모두 요금 계산 방법(운행 시간)으로 판단해요. " +
                 "도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼쳐요. 충북·충남·세종은 동·리까지 있어요. 다 고른 뒤 '저장'을 누르세요.",
             { c.noGo }) { c.noGo.clear(); c.noGo += it }
         content.addView(View(this), lp(MATCH, dp(12)))
         // 비선호지역: 칸마다 지역명(쉼표로 여러 개) + 설정 금액. '+ 칸 추가'로 늘리고 칸마다 삭제.
         content.addView(header("비선호지역"))
         content.addView(label("칸마다 지역명과 설정 금액을 넣어요. 그 지역으로 가는 콜은 설정 금액 이상만 잡아요. " +
-            "운행 시간으로 계산한 최소 수락 요금이 더 크면 그 금액을 써요. 여러 칸에 들면 가장 큰 금액을 써요.", 12f, Palette.TEXT2)
+            "요금 계산 방법으로 계산한 금액이 더 크면 그 금액을 써요. 여러 칸에 들면 가장 큰 금액을 써요.", 12f, Palette.TEXT2)
             .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), dp(6)) })
         val rows = dislikeRows ?: vbox(8).also { box ->
             dislikeRows = box
@@ -675,6 +675,12 @@ class MainActivity : Activity() {
 
     /** 분 → '5분' (예전에 초까지 넣은 값은 가까운 분으로). */
     private fun minSec(m: Double): String = "${Math.round(m)}분"
+
+    /** 분(소수) → '2분', '1분 30초', '45초'. */
+    private fun secText(m: Double): String {
+        val t = Math.round(m * 60).toInt()
+        return when { t % 60 == 0 -> "${t / 60}분"; t < 60 -> "${t}초"; else -> "${t / 60}분 ${t % 60}초" }
+    }
 
     /** 분 입력 한 칸 (초는 안 받음). 돌려주는 함수로 지금 값을 읽는다. */
     private fun minSecRow(m: Double, suffix: String): Pair<View, () -> Double> {
@@ -782,7 +788,8 @@ class MainActivity : Activity() {
         var practice = c.practice
         val basePrice = numberField(c.basePrice.toLong(), "0")
         val (baseMinRow, baseMin) = minSecRow(c.baseMinutes, "까지")
-        val (stepMinRow, stepMin) = minSecRow(c.stepMinutes, "마다")
+        // 그 뒤 시간은 초 한 칸 (예: 90초 = 1분 30초)
+        val stepSecField = numberField(Math.round(c.stepMinutes * 60), "120")
         val stepPrice = numberField(c.stepPrice.toLong(), "0")
         var refreshApps = c.refreshApps
         var exTmap = c.excludeTmap
@@ -847,21 +854,21 @@ class MainActivity : Activity() {
             setPadding(dp(22), dp(4), dp(22), 0)
             addView(switchRow("테스트 모드", practice, "수락은 누르지 않아요") { practice = it }, lp(MATCH, WRAP))
             addView(label("켜 두면 잡을 콜을 찾아 상세 화면까지 열고 멈춰요. 기록으로 판정이 맞는지 본 뒤 끄세요.", 12f, Palette.TEXT2))
-            addView(section("1. 최소 수락 요금"))
+            addView(section("1. 최대 출발지 거리"))
+            addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
+            addView(label("모든 콜에 적용돼요 (고정 금액 지역 포함).", 12f, Palette.TEXT2))
+            addView(section("2. 요금 계산 방법"))
             addView(label("운행 시간에 따라 필요한 금액을 자동으로 계산해요.", 12f, Palette.TEXT2))
             addView(fieldLabel("기본: 운행 시간이 이만큼까지는"))
             addView(baseMinRow, lp(MATCH, WRAP))
             addView(unitRow(basePrice, "원 이상이면 수락"), lp(MATCH, WRAP))
             addView(fieldLabel("그 뒤: 운행 시간이 이만큼 늘 때마다"))
-            addView(stepMinRow, lp(MATCH, WRAP))
+            addView(unitRow(stepSecField, "초마다"), lp(MATCH, WRAP))
             addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
-            addView(label("예: 5분까지 12,000원, 2분마다 800원이면 운행 8분은 13,600원 이상이어야 잡아요. 운행 시간이 '1시간 20분'처럼 나오면 80분으로 계산해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(label("예: 5분까지 12,000원, 90초(1분 30초)마다 800원이면 운행 8분은 13,600원 이상이어야 잡아요. 2분은 120초예요. 운행 시간이 '1시간 20분'처럼 나오면 80분으로 계산해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(fieldLabel("안 맞는 콜 자동 닫기"))
             addView(unitRow(closeSec, "초 보여 준 뒤 닫기"), lp(MATCH, WRAP))
             addView(label("상세 화면을 바로콜이 열었든 직접 열었든, 조건이 맞으면 바로 수락하고 안 맞으면 이 시간 뒤에 닫아요 (1~30초).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(section("2. 최대 출발지 거리"))
-            addView(unitRow(km, "km 넘으면 안 잡음"), lp(MATCH, WRAP))
-            addView(label("모든 콜에 적용돼요 (고정 금액 지역 포함).", 12f, Palette.TEXT2))
             addView(section("3. 콜 제외 단어 · 쉼표로 여러 개"))
             addView(never, lp(MATCH, WRAP))
             addView(label("이 단어가 있는 콜은 조건이 맞아도 안 잡아요.", 12f, Palette.TEXT2))
@@ -886,7 +893,7 @@ class MainActivity : Activity() {
             addView(switchRow("업단가 사용", upOn, "끄면 모든 단계를 안 더해요") { upOn = it }, lp(MATCH, WRAP))
             addView(upBox, lp(MATCH, WRAP))
             addView(upAdd, lp(MATCH, WRAP))
-            addView(label("콜의 운행 시간이 든 단계 하나의 금액을 최소 수락 요금(운행 시간)에 더해서, 그 이상이면 수락해요. 체크를 끈 단계는 안 더해요. 운행 시간을 못 읽으면 켠 단계 중 가장 큰 금액을 더해요. 고정 금액 지역은 더하지 않아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            addView(label("콜의 운행 시간이 든 단계 하나의 금액을 요금 계산 방법(운행 시간)에 더해서, 그 이상이면 수락해요. 체크를 끈 단계는 안 더해요. 운행 시간을 못 읽으면 켠 단계 중 가장 큰 금액을 더해요. 고정 금액 지역은 더하지 않아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("6. 제휴콜·콜 앱 설정"))
             addView(label("제휴콜·경유콜도 일반 콜과 같게 판단해요. 단, 제휴와 경유가 둘 다 있는 콜은 조건이 맞아도 수락하지 않고 5초 열어 두었다가 닫아요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(switchRow("티맵테스트모드", tmapPractice, "티맵 콜은 잡을 콜이어도 콜수락을 누르지 않음") { tmapPractice = it }, lp(MATCH, WRAP))
@@ -935,7 +942,7 @@ class MainActivity : Activity() {
                 c.homeCall = homeCall
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
                 c.baseMinutes = baseMin().coerceIn(0.0, 10_000.0)
-                c.stepMinutes = stepMin().coerceIn(0.0, 10_000.0)
+                c.stepMinutes = stepSecField.longValue(0, 0, 600_000) / 60.0
                 c.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
                 save()
                 render()
