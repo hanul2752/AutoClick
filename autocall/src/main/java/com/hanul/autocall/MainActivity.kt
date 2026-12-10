@@ -368,18 +368,18 @@ class MainActivity : Activity() {
 
     private fun editFixed(f: FixedArea?, onChange: () -> Unit = {}) {
         val item = f ?: FixedArea()
-        val name = textField(item.name, "이름 (예: 세종)")
-        val places = textField(item.places, "예: 세종시, 천안시 동남구", multi = true)
+        val name = textField(item.name, "이름 (예: 청주 귀환)")
+        val places = textField(item.places, "예: 청주시, 세종시", multi = true)
         val price = numberField(item.price.toLong(), "0")
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
             addView(fieldLabel("이름"))
             addView(name, lp(MATCH, WRAP))
-            addView(fieldLabel("지역 · 쉼표로 여러 개"))
+            addView(fieldLabel("도착지에 이 글자가 있으면 · 쉼표로 여러 개"))
             addView(places, lp(MATCH, WRAP))
             addView(pickLink("지역에서 고르기 ›") { pick("고정 금액 지역", places, eupOnly = true) })
             addView(fieldLabel("금액"))
-            addView(unitRow(price, "원 이상이면 수락"), lp(MATCH, WRAP))
+            addView(unitRow(price, "원 이상이면 무조건 수락"), lp(MATCH, WRAP))
         }
         val b = AlertDialog.Builder(this)
             .setTitle(if (f == null) "새 고정 금액 지역" else "고정 금액 지역")
@@ -791,9 +791,7 @@ class MainActivity : Activity() {
         val fixedBox = vbox(2)
         fun drawFixed() {
             fixedBox.removeAllViews()
-            fixedBox.addView(label("여기 넣은 지역으로 가는 콜은 동·읍·면·리와 상관없이 정한 금액 이상이면 무조건 수락해요. " +
-                "최대 출발지 거리만 지키고, 다른 조건(제휴·경유, 콜 제외 단어·운행하지 않는 지역·비선호지역)은 보지 않아요. " +
-                "금액이 모자라면 일반 콜처럼 판단해요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
+            fixedBox.addView(label("도착지에 넣은 글자(예: 청주시)가 있고 금액 이상이면 무조건 수락. 출발지 거리만 봐요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             c.fixedAreas.forEach { fixedBox.addView(fixedRow(it, Palette.BG) { drawFixed() }) }
         }
         drawFixed()
