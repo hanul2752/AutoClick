@@ -391,7 +391,6 @@ class MainActivity : Activity() {
             "시외 할증" to (if (c.ruralFareOn) "군·읍·면 운행 1분당 +150원" else "적용 안 함"),
             "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
             "추가 요금" to "${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
-            "제휴콜" to (if (c.excludeAffiliate) "제외" else "일반 콜과 같게"),
             "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
             "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
             "새로고침 앱" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
@@ -399,7 +398,6 @@ class MainActivity : Activity() {
             "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "새로고침" to (if (c.refreshText.isEmpty()) "안 함" else "${Text.km(c.refreshMs / 1000.0)}~${Text.km((c.refreshMs + 1000) / 1000.0)}초 무작위"),
             "콜 우선순위" to Ranking.label(c),
-            "팝업" to "확인 눌러 상세에서 판정",
             "운행 제외 지역" to "${c.noGo.size}곳",
             "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
             "귀환모드" to "${c.fixedAreas.count { it.enabled }}개 사용",
@@ -933,54 +931,61 @@ class MainActivity : Activity() {
         val fixedBox = vbox(2)
         fun drawFixed() {
             fixedBox.removeAllViews()
-            c.fixedAreas.forEach { fixedBox.addView(fixedRow(it, Palette.BG) { drawFixed() }) }
+            c.fixedAreas.forEach { fixedBox.addView(fixedRow(it, Palette.CARD) { drawFixed() }) }
         }
         drawFixed()
-        val box = vbox(2).apply {
-            setPadding(dp(22), dp(4), dp(22), 0)
-            addView(section("1. 최대 출발지 거리"))
-            addView(unitRow(km, "km"), lp(MATCH, WRAP))
-            addView(label("모든 콜에 적용됩니다 (귀환모드 포함).", 12f, Palette.TEXT2))
-            addView(section("2. 기본요금"))
-            addView(label("운행 시간에 따라 필요한 금액을 자동으로 계산합니다.", 12f, Palette.TEXT2))
-            addView(fieldLabel("기본"))
-            addView(baseMinRow, lp(MATCH, WRAP))
-            addView(unitRow(basePrice, "원 이상이면 수락"), lp(MATCH, WRAP))
-            addView(fieldLabel("추가 요금"))
-            addView(hbox(8).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                addView(stepMinField, lp(0, WRAP, 1f))
-                addView(label("분", 15f, Palette.TEXT, BOLD))
-                addView(stepSecField, lp(0, WRAP, 1f))
-                addView(label("초 마다", 15f, Palette.TEXT, BOLD))
-            }, lp(MATCH, WRAP))
-            addView(unitRow(stepPrice, "원씩 올림"), lp(MATCH, WRAP))
-            addView(fieldLabel("자동 닫기"))
-            addView(unitRow(closeSec, "초 보여 준 뒤 닫기"), lp(MATCH, WRAP))
-            addView(excludeRow("시외 할증", ruralFareOn, "출발·도착이 군·읍·면이면 총 운행 시간 1분당 150원 추가", "적용") { ruralFareOn = it }, lp(MATCH, WRAP))
-            addView(excludeRow("업단가", upOn, "비·눈 올 때. 총 운행 시간 1분당 ${Config.UP_FARE}원 추가 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
-            addView(section("3. 우선순위 설정"))
-            // 잡는 순서, 우선 선택, 그 범위는 함께 쓰는 한 세트라 카드 하나에 묶어 보여 줘요.
-            addView(vbox().apply {
-                background = roundRect(Palette.BG, dp(18).toFloat(), dp(1), Palette.LINE)
-                setPadding(dp(14), dp(4), dp(14), dp(14))
+        // 비슷한 기능끼리 다섯 묶음, 묶음마다 배경 음영 (선우)
+        fun group(title: String, color: Int, action: String? = null, onAction: () -> Unit = {}, body: LinearLayout.() -> Unit) = vbox(2).apply {
+            background = roundRect(color, dp(18).toFloat())
+            setPadding(dp(14), dp(10), dp(14), dp(12))
+            addView(if (action == null) label(title, 15f, Palette.ACCENT, HEAVY)
+                else sectionTitle(title, action, 15f, onAction).apply { (getChildAt(0) as? android.widget.TextView)?.setTextColor(Palette.ACCENT) }, lp(MATCH, WRAP))
+            body()
+        }
+        val box = vbox(10).apply {
+            setPadding(dp(16), dp(4), dp(16), dp(8))
+            addView(group("1. 콜 고르기", 0xFFFBE3DF.toInt()) {
+                addView(fieldLabel("최대 출발지 거리"))
+                addView(unitRow(km, "km"), lp(MATCH, WRAP))
+                addView(label("모든 콜에 적용됩니다 (귀환모드 포함).", 12f, Palette.TEXT2))
                 addView(fieldLabel("콜 우선순위"))
                 addView(orderBox, lp(MATCH, WRAP))
-            }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
-            addView(section("4. 제휴콜·콜 앱 설정"))
-            addView(realSwitchRow("자동 복귀", autoReturn, "찾는 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 수락 뒤 콜 대기 화면으로 돌아오면 다시 시작할지 물음 ('운행 완료'를 누르면 스위치와 상관없이 묻습니다)") { autoReturn = it }, lp(MATCH, WRAP))
-            addView(excludeRow("귀가지원콜 수락", homeCall, null, "적용") { homeCall = it }, lp(MATCH, WRAP))
-            addView(excludeRow("티맵콜", exTmap, null) { exTmap = it }, lp(MATCH, WRAP))
-            addView(excludeRow("오픈콜", exOpen, null) { exOpen = it }, lp(MATCH, WRAP))
-            addView(excludeRow("제휴콜", exAff, null) { exAff = it }, lp(MATCH, WRAP))
-            addView(section("5. 새로고침"))
-            addView(fieldLabel("새로고침을 누를 앱"))
-            addView(appGroup, lp(MATCH, WRAP))
-            addView(sectionTitle("6. 귀환모드", "+ 추가", 16f) { editFixed(null) { drawFixed() } }, lp(MATCH, WRAP).apply { topMargin = dp(14) })
-            addView(fixedBox, lp(MATCH, WRAP))
-            addView(section("7. 콜 제외 단어 · 쉼표로 여러 개"))
-            addView(never, lp(MATCH, WRAP))
-            addView(label("해당 단어가 있으면 콜을 제외합니다. (예: 탁송)", 12f, Palette.TEXT2))
+            }, lp(MATCH, WRAP))
+            addView(group("2. 요금", 0xFFE6EEF8.toInt()) {
+                addView(fieldLabel("기본"))
+                addView(baseMinRow, lp(MATCH, WRAP))
+                addView(unitRow(basePrice, "원"), lp(MATCH, WRAP))
+                addView(fieldLabel("추가 요금"))
+                addView(hbox(8).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(stepMinField, lp(0, WRAP, 1f))
+                    addView(label("분", 15f, Palette.TEXT, BOLD))
+                    addView(stepSecField, lp(0, WRAP, 1f))
+                    addView(label("초 마다", 15f, Palette.TEXT, BOLD))
+                }, lp(MATCH, WRAP))
+                addView(unitRow(stepPrice, "원"), lp(MATCH, WRAP))
+                addView(excludeRow("시외 할증", ruralFareOn, "출발·도착이 군·읍·면이면 총 운행 시간 1분당 150원 추가", "적용") { ruralFareOn = it }, lp(MATCH, WRAP))
+                addView(excludeRow("업단가", upOn, "비·눈 올 때. 총 운행 시간 1분당 ${Config.UP_FARE}원 추가 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
+            }, lp(MATCH, WRAP))
+            addView(group("3. 귀환모드", 0xFFE8F2E4.toInt(), "+ 추가", { editFixed(null) { drawFixed() } }) {
+                addView(fixedBox, lp(MATCH, WRAP))
+            }, lp(MATCH, WRAP))
+            addView(group("4. 콜 종류", 0xFFF3EAF7.toInt()) {
+                addView(excludeRow("티맵콜", exTmap, null) { exTmap = it }, lp(MATCH, WRAP))
+                addView(excludeRow("오픈콜", exOpen, null) { exOpen = it }, lp(MATCH, WRAP))
+                addView(excludeRow("제휴콜", exAff, null) { exAff = it }, lp(MATCH, WRAP))
+                addView(excludeRow("귀가지원콜 수락", homeCall, null, "적용") { homeCall = it }, lp(MATCH, WRAP))
+                addView(fieldLabel("콜 제외 단어"))
+                addView(never, lp(MATCH, WRAP))
+                addView(label("해당 단어가 있으면 콜을 제외합니다. (예: 탁송)", 12f, Palette.TEXT2))
+            }, lp(MATCH, WRAP))
+            addView(group("5. 앱 동작", 0xFFECEAE6.toInt()) {
+                addView(fieldLabel("자동 닫기"))
+                addView(unitRow(closeSec, "초"), lp(MATCH, WRAP))
+                addView(realSwitchRow("자동 복귀", autoReturn, "콜 대기 화면이면 콜 리스트로 들어갑니다") { autoReturn = it }, lp(MATCH, WRAP))
+                addView(fieldLabel("새로고침 앱"))
+                addView(appGroup, lp(MATCH, WRAP))
+            }, lp(MATCH, WRAP))
         }
         AlertDialog.Builder(this)
             .setTitle("기본설정")
