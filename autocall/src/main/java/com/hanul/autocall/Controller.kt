@@ -372,6 +372,6 @@ class Controller(private val service: CallService) {
         /** 운행 중 색 (녹색). */
         val TRIP_GREEN = 0xFF7DDB8A.toInt()
         /** 접힌 동그라미 바탕 (빨강, 흰 모양이 잘 보이게). */
-        val BUBBLE_RED = 0xFFD9342B.toInt()
+        val BUBBLE_RED = 0xFFE00000.toInt()
     }
 }
