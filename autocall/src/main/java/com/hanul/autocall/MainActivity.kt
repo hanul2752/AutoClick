@@ -893,21 +893,21 @@ class MainActivity : Activity() {
                 orderBox.addView(hbox(6).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     background = roundRect(Palette.SOFT, dp(12).toFloat())
-                    setPadding(dp(12), dp(4), 0, dp(4))
+                    setPadding(dp(12), dp(8), 0, dp(8))
                     addView(label("${i + 1}. ${Ranking.KEYS.getValue(k)}", 15f, Palette.TEXT, BOLD), lp(0, WRAP, 1f))
                     // 이동 단추: 오른쪽 끝에 붙여 크게 (선우)
                     listOf("▲" to -1, "▼" to 1).forEach { (t, d) ->
                         val j = i + d
                         val ok = j in order.indices
-                        addView(label(t, 24f, if (ok) Palette.CARD else Palette.TEXT2, BOLD).apply {
+                        addView(label(t, 13f, if (ok) Palette.CARD else Palette.TEXT2, BOLD).apply {
                             gravity = Gravity.CENTER
-                            background = roundRect(if (ok) Palette.ACCENT else Palette.LINE, dp(12).toFloat())
+                            background = roundRect(if (ok) Palette.ACCENT else Palette.LINE, dp(8).toFloat())
                             isClickable = ok
                             setOnClickListener {
                                 java.util.Collections.swap(order, i, j)
                                 drawOrder()
                             }
-                        }, lp(dp(56), dp(56)))
+                        }, lp(dp(28), dp(28)).apply { marginEnd = dp(6) })
                     }
                 }, lp(MATCH, WRAP).apply { bottomMargin = dp(6) })
             }
