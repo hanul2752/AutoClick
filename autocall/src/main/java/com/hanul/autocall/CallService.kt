@@ -86,6 +86,8 @@ class CallService : AccessibilityService() {
      * '운행 시작': 찾는 중이면 멈추고(새로고침 그만) 메뉴에 '운행 중'.
      * '운행 완료': 바로콜을 다시 시작할지, 대기 모드로 둘지 묻는다.
      */
+    private var lastAcceptSeen = 0L
+
     private fun onClicked(e: AccessibilityEvent) {
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) return
@@ -110,6 +112,17 @@ class CallService : AccessibilityService() {
                 CallLog.add(this, "운행", "'운행 완료' 누름 → 다시 시작할지 물음", "", "화면", "")
                 OverlayAsk.show(this, "운행 완료", "바로콜을 다시 시작할까요, 대기 모드로 둘까요?\n다시 시작을 누르면 콜 리스트로 가서 찾아요.",
                     "다시 시작", "대기 모드", onYes = { startRun(target = pkg) })
+            }
+            TripButton.ACCEPT -> {
+                // 카카오든 티맵이든 한쪽에서 콜을 잡으면 바로 멈추고 ⏸ — 다른 앱 콜을 또 잡지 않게 (선우).
+                val low = pkg.lowercase()
+                if (pkg != prefs.callApp && "kakao" !in low && "tmap" !in low) return
+                if (now - lastAcceptSeen < 3000) return
+                lastAcceptSeen = now
+                val was = running
+                if (was) engine?.stop()
+                CallLog.add(this, "수락", "수락 누름 → " + (if (was) "찾기 멈춤, " else "") + "운행 중(⏸)", "", "화면", "")
+                if (watchPkg == null && pkg == prefs.callApp) watchTrip(pkg, assigned = false) else setTrip(true)
             }
             null -> Unit
         }
@@ -285,6 +298,8 @@ class CallService : AccessibilityService() {
      * 수락을 누르자마자 내비로 넘어가면 배정 화면을 못 볼 수 있어, 시간 제한은 길게 둔다 (운행이 길어도 끝나면 묻게).
      */
     private fun watchTrip(pkg: String?, assigned: Boolean) {
+        // 콜을 잡은 순간부터 운행 완료까지 ⏸ (선우 규칙: 정지 ■는 사용자가 정지를 눌렀을 때만).
+        if (!onTrip) setTrip(true)
         if (pkg == null || !ConfigStore.get(this).autoReturn) return
         watchPkg = pkg
         watchAssigned = assigned
@@ -300,13 +315,14 @@ class CallService : AccessibilityService() {
      * 그래야 운행이 끝났을 때 다시 시작할지 물을 수 있다.
      */
     private fun noticeAssigned(pkg: String) {
-        if (watchPkg != null || pkg != prefs.callApp || !ConfigStore.get(this).autoReturn) return
+        if (watchPkg != null || pkg != prefs.callApp) return
+        if (onTrip && !ConfigStore.get(this).autoReturn) return
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastAssignedCheck < 2000) return
         lastAssignedCheck = now
         val s = runCatching { Snapshot.read(this, pkg) }.getOrNull() ?: return
         if (Engine.assigned(s)) {
-            CallLog.add(this, "배정", "배정 완료 화면 봄 → 운행이 끝나면 다시 시작할지 물음", "", "화면", "")
+            CallLog.add(this, "배정", "배정 완료 화면 봄 → 운행 중(⏸)", "", "화면", "")
             watchTrip(pkg, assigned = true)
         }
     }
