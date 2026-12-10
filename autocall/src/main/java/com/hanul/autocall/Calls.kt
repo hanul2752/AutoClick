@@ -519,7 +519,7 @@ object Judge {
             }
         }
         val up = cfg.upFor(c.minutes)
-        if (up > 0) out += "· 업단가 ${c.minutes?.let { "${cfg.upStep(it)}단계(운행 ${it}분)" } ?: "(운행 시간 모름 → 가장 큰 단계)"} ${won(up)}: 필요한 금액에 더함"
+        if (up > 0) out += "· 업단가: 운행 ${c.minutes}분 × ${Config.UP_FARE}원 = ${won(up)} 더함"
         val dis = if (c.dest.isBlank()) null else dislike(context, c.dest, cfg)
         if (dis != null) out += "· 비선호지역 '${dis.name}' 설정 금액 ${won(dis.price)}: 이 금액 이상만 잡음"
         val far = ruralFare(context, c, cfg)
