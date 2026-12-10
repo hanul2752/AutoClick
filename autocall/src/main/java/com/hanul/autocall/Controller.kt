@@ -47,6 +47,7 @@ class Controller(private val service: CallService) {
     private lateinit var bubbleSpin: Spinner
     private var shown = false
     private lateinit var bubbleText: android.widget.TextView
+    private lateinit var bubbleIcon: StateIcon
     /** 펼친 메뉴의 ▶ 아래: 새로고침 횟수. */
     private lateinit var count: android.widget.TextView
 
@@ -88,7 +89,8 @@ class Controller(private val service: CallService) {
         playSpin.spin(value)
         bubbleSpin.spin(value)
         if (value && !collapsed) setCollapsed(true)
-        if (!value) showTrip(trip)
+        if (!value) notFound = false
+        showState()
     }
 
     /** 운행 중(콜 앱에서 '운행 시작'을 누름)이면 메뉴에 '운행 중'을 보인다. 아니면 보통 '콜'. */
@@ -96,18 +98,48 @@ class Controller(private val service: CallService) {
 
     fun setTrip(on: Boolean) {
         trip = on
-        if (shown && !running) showTrip(on)
+        showState()
     }
 
-    private fun showTrip(on: Boolean) {
+    /** 새로고침 버튼을 못 찾는 중인지 (찾는 중일 때만). */
+    private var notFound = false
+
+    /**
+     * 접힌 동그라미의 상태 모양 (선우 요청): 찾는 중 ▶, 운행 중 ⏸(녹색), 정지 ■.
+     * 새로고침을 못 찾으면 예전처럼 '못찾음' 글자.
+     */
+    private fun showState() {
         if (!shown) return
-        bubbleText.text = if (on) "운행 중" else "콜"
-        bubbleText.textSize = (if (on) 12f else 18f) * sc
-        bubbleText.maxLines = 1
-        bubbleText.setTextColor(if (on) 0xFF7DDB8A.toInt() else Palette.ON_DARK)
-        count.text = if (on) "운행 중" else ""
-        count.setTextColor(0xFF7DDB8A.toInt())
-        count.visibility = if (on) View.VISIBLE else View.GONE
+        if (running && notFound) {
+            bubbleIcon.visibility = View.GONE
+            bubbleText.visibility = View.VISIBLE
+            bubbleText.text = "못찾음"
+            bubbleText.textSize = 12f * sc
+            bubbleText.maxLines = 1
+            bubbleText.setTextColor(0xFFFF6B6B.toInt())
+        } else {
+            bubbleText.visibility = View.GONE
+            bubbleIcon.visibility = View.VISIBLE
+            val shape = when {
+                running -> StateIcon.Shape.PLAY
+                trip -> StateIcon.Shape.PAUSE
+                else -> StateIcon.Shape.STOP
+            }
+            bubbleIcon.shape = shape
+            bubbleIcon.color = if (shape == StateIcon.Shape.PAUSE) TRIP_GREEN else Palette.ON_DARK
+        }
+        bubble.contentDescription = when {
+            running && notFound -> "새로고침 못 찾음, 메뉴 펼치기"
+            running -> "콜 찾는 중, 메뉴 펼치기"
+            trip -> "운행 중, 메뉴 펼치기"
+            else -> "정지, 메뉴 펼치기"
+        }
+        // 펼친 메뉴의 작은 글자: 못 찾음(빨강) 또는 운행 중(녹색).
+        when {
+            running && notFound -> { count.text = "못찾음"; count.setTextColor(0xFFFF6B6B.toInt()); count.visibility = View.VISIBLE }
+            !running && trip -> { count.text = "운행 중"; count.setTextColor(TRIP_GREEN); count.visibility = View.VISIBLE }
+            else -> { count.text = ""; count.visibility = View.GONE }
+        }
     }
 
     private fun build() {
@@ -144,7 +176,10 @@ class Controller(private val service: CallService) {
         // 멈춰 있을 때도 테두리가 보이게 (작동 중이면 도는 테두리).
         bubbleSpin = Spinner(ctx, sdp(3).toFloat(), Palette.ACCENT, idleColor = Palette.ACCENT)
         bubble.addView(bubbleSpin, FrameLayout.LayoutParams(MATCH, MATCH))
-        bubbleText = ctx.label("콜", 18f * sc, Palette.ON_DARK, HEAVY).apply { gravity = Gravity.CENTER }
+        // 상태 모양: 테두리(3) 안쪽에 조금만 띄우고 꽉 차게.
+        bubbleIcon = StateIcon(ctx, sdp(3).toFloat() + sdp(4).toFloat())
+        bubble.addView(bubbleIcon, FrameLayout.LayoutParams(MATCH, MATCH))
+        bubbleText = ctx.label("", 12f * sc, Palette.ON_DARK, HEAVY).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         bubble.addView(bubbleText, FrameLayout.LayoutParams(MATCH, MATCH))
         bubble.contentDescription = "메뉴 펼치기"
         bubble.setOnClickListener { setCollapsed(false) }
@@ -165,13 +200,8 @@ class Controller(private val service: CallService) {
     fun onRefresh(n: Int, found: Boolean) {
         if (!shown) return
         // 횟수는 안 보이고, 새로고침을 못 찾았을 때만 '못찾음'.
-        bubbleText.text = if (found) "콜" else "못찾음"
-        bubbleText.textSize = (if (found) 18f else 12f) * sc
-        bubbleText.maxLines = 1
-        bubbleText.setTextColor(if (found) Palette.ON_DARK else 0xFFFF6B6B.toInt())
-        count.text = if (found) "" else "못찾음"
-        count.setTextColor(0xFFFF6B6B.toInt())
-        count.visibility = if (found) View.GONE else View.VISIBLE
+        notFound = !found
+        showState()
     }
 
     /** 바로콜 메인 화면 열기. */
@@ -335,5 +365,10 @@ class Controller(private val service: CallService) {
             }
             return true
         }
+    }
+
+    private companion object {
+        /** 운행 중 색 (녹색). */
+        val TRIP_GREEN = 0xFF7DDB8A.toInt()
     }
 }
