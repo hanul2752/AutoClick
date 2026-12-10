@@ -168,7 +168,8 @@ class Controller(private val service: CallService) {
         pill.addView(textButton("판정") { service.toggleJudgePanel() })
         pill.addView(textButton("글자") { service.toggleTextPanel() })
         pill.addView(iconButton(R.drawable.ic_settings, "바로콜 설정 화면") { openApp() })
-        pill.addView(iconButton(R.drawable.ic_minimize, "접기") { setCollapsed(true) })
+        // 접기(최소화)는 빨간색으로 잘 보이게 (선우).
+        pill.addView(iconButton(R.drawable.ic_minimize, "접기", tint = 0xFFFF6B6B.toInt()) { setCollapsed(true) })
         pill.addView(iconButton(R.drawable.ic_close, "닫기") { service.closeController() })
 
         bubble.background = oval(dark)
@@ -218,9 +219,9 @@ class Controller(private val service: CallService) {
         layoutParams = lp(sdp(52), sdp(40)).apply { topMargin = sdp(6) }
     }
 
-    private fun iconButton(res: Int, desc: String, onClick: () -> Unit) = ImageView(ctx).apply {
+    private fun iconButton(res: Int, desc: String, tint: Int = Palette.ON_DARK, onClick: () -> Unit) = ImageView(ctx).apply {
         setImageResource(res)
-        imageTintList = android.content.res.ColorStateList.valueOf(Palette.ON_DARK)
+        imageTintList = android.content.res.ColorStateList.valueOf(tint)
         val pad = sdp(12)
         setPadding(pad, pad, pad, pad)
         background = pressable(oval(0), onDark = true)
