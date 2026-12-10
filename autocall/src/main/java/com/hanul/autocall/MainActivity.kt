@@ -487,20 +487,6 @@ class MainActivity : Activity() {
             .showTinted()
     }
 
-    private fun resetCells() {
-        val list = runCatching { assets.open("default_cells.txt").bufferedReader().readText() }.map { Grid.parseFile(it) }.getOrElse { emptyList() }
-        if (list.isEmpty()) return
-        AlertDialog.Builder(this)
-            .setTitle("기본 칠하기로 바꿀까요?")
-            .setMessage("지금 앱의 칸 ${cfg.cells.size}칸을 기본 ${list.size}칸으로 바꿔요. 직접 칠한 칸은 없어져요.")
-            .setPositiveButton("바꾸기") { _, _ ->
-                cfg.cells.clear(); cfg.cells += list; cfg.cellsSaved = true
-                save(); render()
-            }
-            .setNegativeButton("취소", null)
-            .showTinted()
-    }
-
     private fun exportCells() {
         val name = "barocall_cells_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.KOREA).format(java.util.Date()) + ".txt"
         val ok = runCatching {
@@ -608,9 +594,7 @@ class MainActivity : Activity() {
             addView(pillButton("칸 파일 가져오기", Palette.CARD, Palette.TEXT, heightDp = 48) { pickCellsFile() }, lp(0, WRAP, 1f))
             addView(pillButton("칸 파일 내보내기", Palette.CARD, Palette.TEXT, heightDp = 48) { exportCells() }, lp(0, WRAP, 1f))
         }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
-        content.addView(pillButton("기본 칠하기로 바꾸기", Palette.CARD, Palette.TEXT2, heightDp = 44) { resetCells() }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
-        content.addView(label("PC에서 칠한 파일(barocall_cells.txt)을 가져오면 앱의 칸이 그 파일로 바뀌어요. " +
-            "'기본 칠하기로 바꾸기'는 앱에 들어 있는 기본 칸(아파트·밀집지역)으로 바꿔요.", 12f, Palette.TEXT2)
+        content.addView(label("PC에서 칠한 파일(barocall_cells.txt)을 가져오면 앱의 칸이 그 파일로 바뀌어요.", 12f, Palette.TEXT2)
             .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), dp(4), dp(4), 0) })
         content.addView(View(this), lp(MATCH, dp(12)))
         treeSection("noGo", "운행하지 않는 지역",
