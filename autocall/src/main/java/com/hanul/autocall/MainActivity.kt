@@ -907,9 +907,8 @@ class MainActivity : Activity() {
             addView(vbox().apply {
                 background = roundRect(Palette.BG, dp(18).toFloat(), dp(1), Palette.LINE)
                 setPadding(dp(14), dp(4), dp(14), dp(14))
-                addView(fieldLabel("콜 우선순위\n맞는 콜이 여럿일 때 위가 먼저"))
+                addView(fieldLabel("콜 우선순위"))
                 addView(orderBox, lp(MATCH, WRAP))
-                addView(label("화살표로 순서를 바꿔요. 팝업은 늘 확인을 눌러 상세 화면에서 판정해요.", 12f, Palette.TEXT2))
                 addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1).apply { topMargin = dp(10) })
                 addView(fieldLabel("우선 선택 선호도착지"))
                 addView(preferred, lp(MATCH, WRAP))
