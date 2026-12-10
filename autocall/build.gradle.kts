@@ -11,8 +11,8 @@ android {
         applicationId = "com.hanul.autocall"
         minSdk = 29
         targetSdk = 35
-        versionCode = 57
-        versionName = "2.10.0" // 형식: 주.부.수
+        versionCode = 58
+        versionName = "2.11.0" // 형식: 주.부.수
     }
 
     // 릴리스 서명: 환경 변수로 키를 받는다 (GitHub Actions 시크릿). 키 파일은 저장소에 두지 않는다.
