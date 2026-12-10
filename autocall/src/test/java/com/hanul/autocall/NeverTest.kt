@@ -1,6 +1,5 @@
 package com.hanul.autocall
 
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -10,16 +9,12 @@ class NeverTest {
         assertEquals("탁송", Config.defaults().never)
     }
 
-    @Test fun oldConfigGetsTakSong() {
-        val o = JSONObject().put("v", 9).put("never", "예약")
-        assertEquals("예약, 탁송", Config.fromJson(o).never)
-        assertEquals("탁송", Config.fromJson(JSONObject().put("v", 9)).never)
-        assertEquals("예약, 탁송", Config.fromJson(JSONObject().put("v", 9).put("never", "예약, 탁송")).never)
-    }
-
-    @Test fun removedStaysRemoved() {
-        val c = Config.defaults().apply { never = "예약" }
-        assertEquals("예약", Config.fromJson(c.toJson()).never)
+    /** 예전 설정(v9 이하)에 한 번 붙이는 규칙. (안드로이드 단위 테스트에선 JSONObject가 빈 껍데기라 addWord만 본다) */
+    @Test fun addWordOnce() {
+        assertEquals("예약, 탁송", Config.addWord("예약", "탁송"))
+        assertEquals("탁송", Config.addWord("", "탁송"))
+        assertEquals("예약, 탁송", Config.addWord("예약, 탁송", "탁송"))
+        assertEquals("예약, 탁송", Config.addWord("예약,", "탁송"))
     }
 
     @Test fun listRowWithTakSongSkips() {
