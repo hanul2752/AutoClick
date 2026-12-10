@@ -111,7 +111,7 @@ class Config(
     val dislikes: MutableList<FixedArea> = mutableListOf()
 
     fun toJson(): JSONObject = JSONObject()
-        .put("v", 13)
+        .put("v", 14)
         .put("maxStartKm", maxStartKm).put("never", never)
         .put("refreshText", refreshText)
         .put("practice", practice).put("preferred", preferred).put("order", order)
@@ -189,6 +189,8 @@ class Config(
             // v13: 업데이트 때 한 번만 칸을 기본 칠하기(선우가 PC로 칠한 칸)로 바꾼다. 그 뒤 저장한 칸은 그대로.
             if (o.optInt("v", 0) < 13) { c.cells.clear(); c.cellsSaved = false }
             if (o.optInt("v", 0) >= 11) o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
+            // v14: 업데이트 때 한 번만 선우가 정한 청주 비선호지역 칸을 더한다 (이미 넣은 칸은 그대로).
+            if (o.optInt("v", 0) < 14) addDefaultDislike(c)
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
             c.excludeTmap = o.optBoolean("excludeTmap", false)
             c.excludeOpen = o.optBoolean("excludeOpen", false)
@@ -203,6 +205,17 @@ class Config(
         }
 
         fun defaults() = Config()
+
+        /** 기본 비선호지역 (선우, 12-11): 가면 콜이 없어 갇히는 청주 동네. 설정 금액 2만원. */
+        const val DEFAULT_DISLIKE_PLACES = "탑동, 대성동, 용담동, 용정동, 금천동, 용암동, 영운동, 지북동, 효촌리, 장암동, 장성동, 휴암동, " +
+            "정봉동, 정상동, 정하동, 신성동, 서촌동, 지동동, 석교동, 신전동, 석곡동"
+        const val DEFAULT_DISLIKE_PRICE = 20_000
+
+        /** 기본 비선호지역 칸을 더한다 (같은 칸이 이미 있으면 안 더함). */
+        fun addDefaultDislike(c: Config) {
+            if (c.dislikes.any { Text.words(it.places) == Text.words(DEFAULT_DISLIKE_PLACES) }) return
+            c.dislikes += FixedArea(name = DEFAULT_DISLIKE_PLACES, places = DEFAULT_DISLIKE_PLACES, price = DEFAULT_DISLIKE_PRICE)
+        }
     }
 }
 
@@ -221,7 +234,7 @@ object ConfigStore {
         val c = runCatching {
             val f = file(context)
             if (f.exists()) Config.fromJson(JSONObject(f.readText())) else null
-        }.getOrNull() ?: Config.defaults()
+        }.getOrNull() ?: Config.defaults().also { Config.addDefaultDislike(it) }
         // 칸을 한 번도 저장하지 않았으면 기본 칠하기 (청주·증평·혁신도시 아파트·주택·상가 밀집 칸)
         if (!c.cellsSaved) {
             runCatching { context.assets.open("default_cells.txt").bufferedReader().readLines() }.getOrDefault(emptyList())
