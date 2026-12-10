@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 바로콜 아이콘: 운전대를 뚫고 가는 큰 번개. 마스크에 잘리지 않게 0.9배로 가운데 정렬. -->
+<!-- 바로콜 아이콘: 운전대를 뚫고 가는 큰 번개. 바탕은 메뉴 동그라미와 같은 빨강(#E00000). 마스크에 잘리지 않게 0.9배로 가운데 정렬. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
@@ -9,7 +9,7 @@
         <path android:fillColor="#00000000" android:strokeColor="#FFF5F2EC" android:strokeWidth="7"
             android:strokeLineCap="round"
             android:pathData="M23,54L42,54M66,54L85,54M54,66L54,87" />
-        <path android:fillColor="#FF1B2A4A" android:strokeColor="#FF1B2A4A" android:strokeWidth="10"
+        <path android:fillColor="#FFE00000" android:strokeColor="#FFE00000" android:strokeWidth="10"
             android:strokeLineJoin="round" android:pathData="M66,14L32,60L52,60L42,94L78,46L58,46Z" />
         <path android:fillColor="#FFF2C94C" android:pathData="M66,14L32,60L52,60L42,94L78,46L58,46Z" />
     </group>
