@@ -394,6 +394,8 @@ class Engine(
         if (o != null && detailSeenAt == 0L && now - openedAt < OPENED_MS && missAt != openedAt) {
             missAt = openedAt
             rejected[o.key] = now
+            // 팝업에서 연 콜이면 팝업 쪽 키로도 막는다 (같은 팝업을 다시 '확인'하지 않고 넘기게).
+            if (openedFromPopup.isNotEmpty()) rejected[openedFromPopup] = now
             val pkg = o.row?.pkg
             CallLog.addLater(ctx, "확인", "눌렀지만 상세 화면을 못 알아봄 → 이 콜은 잠깐 다시 안 누름 (아래 화면 글자 확인용)", o.describe(), appWhere(pkg, whole, "상세?")) {
                 whole.dump() to ""
