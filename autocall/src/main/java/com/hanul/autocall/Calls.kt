@@ -236,9 +236,10 @@ object CallReader {
      * 티맵 상세의 '콜수락' 버튼. 화면에 하나뿐일 때만 (목록 줄마다 콜수락이 있으면 상세가 아니다).
      */
     fun tmapAccept(s: Snapshot): Node? {
-        val w = Text.norm("콜수락")
-        val btns = s.nodes.filter { it.clickable && Text.norm(it.all) == w }
-        val list = btns.ifEmpty { s.nodes.filter { !it.clickable && Text.norm(it.text) == w } }
+        // 버튼 이름: '콜수락' 또는 '콜 수락하기' (2.8.1 선우 화면).
+        val ws = setOf(Text.norm("콜수락"), Text.norm("콜수락하기"))
+        val btns = s.nodes.filter { it.clickable && Text.norm(it.all) in ws }
+        val list = btns.ifEmpty { s.nodes.filter { !it.clickable && Text.norm(it.text) in ws } }
         return list.singleOrNull()
     }
 
@@ -403,10 +404,13 @@ object Judge {
         return null
     }
 
-    /** 시외 할증: 켜져 있고 도착지가 군·읍·면(리 포함)이면 (그 지역, 운행 1분당 [Config.RURAL_FARE]원 × 운행 분). */
+    /**
+     * 시외 할증: 켜져 있고 출발지나 도착지가 군·읍·면(리 포함)이면 (그 지역, 운행 1분당 [Config.RURAL_FARE]원 × 운행 분).
+     * 양방향(선우): 둘 다 군·읍·면이어도 한 번만 더한다.
+     */
     fun ruralFare(context: android.content.Context?, c: Call, cfg: Config): Pair<String, Int>? {
         if (!cfg.ruralFareOn || c.minutes == null) return null
-        val r = rural(context, c.dest) ?: return null
+        val r = rural(context, c.dest) ?: rural(context, c.start) ?: return null
         return r to c.minutes * Config.RURAL_FARE
     }
 
@@ -518,7 +522,7 @@ object Judge {
         if (up > 0) out += "· 업단가 ${c.minutes?.let { "${cfg.upStep(it)}단계(운행 ${it}분)" } ?: "(운행 시간 모름 → 가장 큰 단계)"} ${won(up)}: 필요한 금액에 더함"
         val dis = if (c.dest.isBlank()) null else dislike(context, c.dest, cfg)
         if (dis != null) out += "· 비선호지역 '${dis.name}' 설정 금액 ${won(dis.price)}: 이 금액 이상만 잡음"
-        val far = if (c.dest.isBlank()) null else ruralFare(context, c, cfg)
+        val far = ruralFare(context, c, cfg)
         if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${Config.RURAL_FARE}원 = ${won(far.second)} 더함"
         val need = cfg.needPrice(c.minutes)?.plus(up + (far?.second ?: 0))?.let { maxOf(it, dis?.price ?: 0) }
         out += when {

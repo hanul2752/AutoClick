@@ -859,7 +859,7 @@ class MainActivity : Activity() {
             addView(fieldLabel("안 맞는 콜 자동 닫기"))
             addView(unitRow(closeSec, "초 보여 준 뒤 닫기"), lp(MATCH, WRAP))
             addView(label("상세 화면을 바로콜이 열었든 직접 열었든, 조건이 맞으면 바로 수락하고 안 맞으면 이 시간 뒤에 닫아요 (1~30초).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(switchRow("시외 할증", ruralFareOn, "도착지가 군·읍·면(리 포함)이면 운행 1분당 150원을 더해서 판단 (예: 15분 → +2,250원)") { ruralFareOn = it }, lp(MATCH, WRAP))
+            addView(switchRow("시외 할증", ruralFareOn, "출발지나 도착지가 군·읍·면(리 포함)이면 운행 1분당 150원을 더해서 판단 (예: 15분 → +2,250원)") { ruralFareOn = it }, lp(MATCH, WRAP))
             addView(fieldLabel("군·읍·면 대기"))
             addView(label("도착지가 군·읍·면(리 포함)이고 20,000원 미만이면 조건이 맞아도 수락은 누르지 않고 5초 열어 둬요. 그동안 직접 수락하지 않으면 닫아요. 고정 금액 지역은 상관없이 금액만 봐요.", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
             addView(section("3. 우선순위 설정"))

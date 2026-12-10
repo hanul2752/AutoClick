@@ -52,6 +52,8 @@ class Engine(
     private var waitUntil = 0L
     /** 상세에서 '닫기'한 콜은 잠시 다시 열지 않는다. */
     private val rejected = HashMap<String, Long>()
+    /** 눌렀는데 상세를 못 알아본 콜: 멈출 때까지 다시 누르지 않는다 (선우 요청). */
+    private val stuck = HashSet<String>()
     /** 팝업에서 이미 판정한 콜(같은 팝업을 계속 기록하지 않게). */
     private var lastPopupKey = ""
     /** 목록·팝업에서 마지막으로 연 콜 (상세에서 거리 채우기·다시 안 열기용). */
@@ -69,6 +71,8 @@ class Engine(
     private var openedJ: Judgement? = null
     /** 콜을 누른 뒤 상세 화면이 처음 보인 때 (시간 기록용, 0이면 아직). */
     private var detailSeenAt = 0L
+    /** 상세를 못 알아본 것을 기록한 때의 [openedAt] (한 번만 기록). */
+    private var missAt = 0L
     /** 마지막으로 화면을 읽은 때 (화면 바뀜 알림이 너무 잦을 때 거르기). */
     private var lastLoopAt = 0L
     /** 이때까지는 화면 바뀜 알림으로 앞당기지 않는다 (닫기 뒤 화면이 자리 잡는 동안). */
@@ -89,6 +93,7 @@ class Engine(
         nextRefreshAt = SystemClock.uptimeMillis() + refreshDelay()
         waitUntil = 0L
         rejected.clear()
+        stuck.clear()
         holdKey = ""
         cardKey = ""
         locked = navigate
@@ -262,7 +267,7 @@ class Engine(
             later(200)
             return
         }
-        rejected.entries.removeAll { now - it.value > REJECT_MS }
+        rejected.entries.removeAll { now - it.value > REJECT_MS && it.key !in stuck }
         // 배정 완료 화면('밀어서 고객에게 도착알림')이면 수락된 것: 멈춘다 (직접 수락한 경우도).
         if (assigned(raw.only(target))) {
             // 콜을 누르고 상세 화면을 못 본 채 배정 화면이 뜨면 (직접 더 빨리 눌렀거나 상세를 못 읽음) 시간도 남긴다.
@@ -296,7 +301,8 @@ class Engine(
         val accept = s.button("수락") ?: homeBtn ?: CallReader.tmapAccept(s)
         val tmap = isTmap(accept?.pkg)
         val home = homeBtn != null && accept === homeBtn
-        val close = if (tmap || home) s.only(accept?.pkg).button("거절") else s.button("닫기")
+        // 티맵 상세는 '닫기'·'콜 수락하기' (예전 모양은 '거절'·'콜수락').
+        val close = if (tmap || home) s.only(accept?.pkg).let { it.button("거절") ?: it.button("닫기") } else s.button("닫기")
         val dw = if (home) "귀가지원콜" else "상세"
         if (accept != null) {
             if (opened != null && detailSeenAt == 0L && now - openedAt < OPENED_MS) detailSeenAt = now
@@ -386,6 +392,19 @@ class Engine(
         if (now < waitUntil) {
             later(WAIT_POLL_MS)
             return
+        }
+        // 눌렀는데 상세 화면을 못 알아봤으면: 그때 화면 글자를 기록하고, 그 콜은 멈출 때까지 다시 누르지 않는다 (계속 열기 막기).
+        val o = opened
+        if (o != null && detailSeenAt == 0L && now - openedAt < OPENED_MS && missAt != openedAt) {
+            missAt = openedAt
+            rejected[o.key] = now
+            stuck += o.key
+            // 팝업에서 연 콜이면 팝업 쪽 키로도 막는다 (같은 팝업을 다시 '확인'하지 않고 넘기게).
+            if (openedFromPopup.isNotEmpty()) { rejected[openedFromPopup] = now; stuck += openedFromPopup }
+            val pkg = o.row?.pkg
+            CallLog.addLater(ctx, "확인", "눌렀지만 상세 화면을 못 알아봄 → 이 콜은 다시 안 누름 (아래 화면 글자 확인용)", o.describe(), appWhere(pkg, whole, "상세?")) {
+                whole.dump() to ""
+            }
         }
         val refreshWords = Text.words(cfg.refreshText)
         // 3-1) 콜카드 (목록 위에 따로 뜨는 콜): 카드를 한 번 눌러 상세 화면을 열고, 상세에서 판정한다
