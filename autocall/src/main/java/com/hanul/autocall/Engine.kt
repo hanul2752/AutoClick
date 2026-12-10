@@ -629,8 +629,11 @@ class Engine(
             val calls = if (accept != null) listOf(CallReader.detail(app) to "상세") else CallReader.list(app, refreshWords).map { it to "목록" }
             for ((c, where) in calls) {
                 if (c.dest.isBlank() && c.price == null) continue
-                if (!seen.add("tmap:" + c.key)) continue
-                val j = Judge.judge(ctx, c, cfg, final = where == "상세")
+                // 같은 출발·도착·금액이라도 거리·시간이 다르면 다른 콜로 본다.
+                if (!seen.add("tmap:$where:" + c.key + "|" + c.startKm + "|" + c.minutes)) continue
+                var j = Judge.judge(ctx, c, cfg, final = where == "상세")
+                // 본 흐름과 같게: 상세에서 출발지 거리를 모르면 잡지 않고 직접 판단.
+                if (where == "상세" && j.verdict == Verdict.GRAB && c.startKm == null) j = Judgement(Verdict.OPEN, j.reason + " · 출발지 거리를 몰라 직접 판단")
                 record(Judgement(Verdict.SKIP, "$why · 판단했다면 ${j.verdict.label}: ${j.reason}"), c, app, where, notify = false, pkg = pkg)
             }
         }
