@@ -36,14 +36,13 @@ class DislikeTest {
     }
 
     @Test fun defaultDislikeOnce() {
-        // 예전 설정(v13)에 한 번만 더하고, 이미 있으면 다시 안 더함
-        val old = org.json.JSONObject(Config.defaults().toJson().toString()).put("v", 13)
-        val c = Config.fromJson(old)
+        // 한 번만 더하고, 이미 있으면 다시 안 더함 (업데이트 때 v14 미만이면 부름)
+        val c = Config.defaults()
+        Config.addDefaultDislike(c)
         assertEquals(1, c.dislikes.size)
         assertEquals(20000, c.dislikes[0].price)
         Config.addDefaultDislike(c)
         assertEquals(1, c.dislikes.size)
-        assertEquals(0, Config.fromJson(org.json.JSONObject(c.toJson().toString()).put("v", 14).put("dislikes", org.json.JSONArray())).dislikes.size)
         // 용암동 15,200원(계산 14,400원) → 열어 두기, 효촌리도 비선호
         assertEquals(Verdict.OPEN, Judge.judge(null, Call(1.0, 10, 15200, "율량동", "청주시 상당구 용암동 1", "용암동"), c, true).verdict)
         assertEquals(Verdict.OPEN, Judge.judge(null, Call(1.0, 10, 15200, "율량동", "청주시 상당구 남일면 효촌리 1", "효촌리"), c, true).verdict)
