@@ -18,7 +18,7 @@ for k in sel:
 LAT0, LON0, DLAT, DLON = 36.0, 126.5, 0.00225, 0.0028
 for (r, c), v in S.items():
     lat, lon = LAT0 + r * DLAT, LON0 + c * DLON
-    if 36.885 < lat < 36.925 and 127.515 < lon < 127.565 and v >= 80: keep.add((r, c))
+    if 36.885 < lat < 36.925 and 127.515 < lon < 127.565 and v >= 20: keep.add((r, c))
 # 구멍 메우기
 for _ in range(2):
     add = {k for k in set(x for k in keep for x in nb(*k)) if k not in keep and sum(1 for x in nb(*k) if x in keep) >= 6}
