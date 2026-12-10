@@ -280,6 +280,8 @@ class Engine(
         val whole = raw
         val s = if (judgeTmap || tmapPkgs.isEmpty()) raw else Snapshot(raw.nodes.filter { it.pkg !in tmapPkgs }, raw.packages - tmapPkgs)
         fun isTmap(pkg: String?) = pkg != null && CallApps.kind(pkg, whole) == CallApps.Kind.TMAP
+        // 티맵을 판단하지 않을 때도 티맵 화면에 뜬 콜은 한 번씩 기록한다 (판단했다면 어땠는지까지). 누르지는 않는다.
+        if (!judgeTmap && tmapPkgs.isNotEmpty()) noteTmap(raw, tmapPkgs, cfg, Text.words(cfg.refreshText))
 
         // 0) 귀가지원콜 (버튼: 자동 수락·거절). 귀가지원콜 수락을 끄면 아무것도 누르지 않고 그 화면이 사라질 때까지 기다린다.
         val homeBtn = homeCallAccept(s)
@@ -617,6 +619,22 @@ class Engine(
     /** 기록의 '어디서' 앞에 콜 앱 이름: '카카오 · 상세', '티맵 · 목록'. */
     private fun appWhere(pkg: String?, s: Snapshot, where: String): String =
         pkg?.let { "${CallApps.kind(it, s).label} · $where" } ?: where
+
+    /** 새로고침 앱이 '카카오만'일 때 티맵 화면의 콜: 판단 결과만 기록 (안 누름). */
+    private fun noteTmap(raw: Snapshot, tmapPkgs: Set<String>, cfg: Config, refreshWords: List<String>) {
+        val why = "티맵은 판단 안 함 (새로고침 앱: 카카오만) · 안 누름"
+        for (pkg in tmapPkgs) {
+            val app = raw.only(pkg)
+            val accept = CallReader.tmapAccept(app)
+            val calls = if (accept != null) listOf(CallReader.detail(app) to "상세") else CallReader.list(app, refreshWords).map { it to "목록" }
+            for ((c, where) in calls) {
+                if (c.dest.isBlank() && c.price == null) continue
+                if (!seen.add("tmap:" + c.key)) continue
+                val j = Judge.judge(ctx, c, cfg, final = where == "상세")
+                record(Judgement(Verdict.SKIP, "$why · 판단했다면 ${j.verdict.label}: ${j.reason}"), c, app, where, notify = false, pkg = pkg)
+            }
+        }
+    }
 
     private fun record(j: Judgement, call: Call, s: Snapshot, where: String, notify: Boolean = true, pkg: String? = call.row?.pkg) {
         val cfg = ConfigStore.get(ctx)

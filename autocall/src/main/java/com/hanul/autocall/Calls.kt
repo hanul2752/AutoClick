@@ -579,3 +579,20 @@ object Ranking {
 
     fun note(c: Call, cfg: Config) = if (preferred(c, cfg)) " (우선 선택 선호도착지)" else ""
 }
+
+/** 콜 앱의 운행 버튼: 누른 버튼 글자로 '운행 시작'/'운행 완료'를 가린다. */
+enum class TripButton {
+    START, DONE;
+
+    companion object {
+        fun of(words: List<String>): TripButton? {
+            // 짧은 글자(버튼 이름)만: 긴 안내문 속 '운행 시작'은 버튼이 아님.
+            val n = words.map { Text.norm(it) }.filter { it.length <= 10 }
+            return when {
+                n.any { it.contains("운행완료") } -> DONE
+                n.any { it.contains("운행시작") } -> START
+                else -> null
+            }
+        }
+    }
+}

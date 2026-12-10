@@ -92,11 +92,26 @@ class Controller(private val service: CallService) {
         refreshOnly.background = pressable(roundRect(if (only) Palette.ACCENT else 0x22FFFFFF, sdp(16).toFloat()), onDark = true)
         refreshOnly.setTextColor(if (only) Palette.CARD else Palette.ON_DARK)
         if (value && !collapsed) setCollapsed(true)
-        if (!value) {
-            bubbleText.text = "콜"
-            bubbleText.textSize = 18f * sc
-            count.visibility = View.GONE
-        }
+        if (!value) showTrip(trip)
+    }
+
+    /** 운행 중(콜 앱에서 '운행 시작'을 누름)이면 메뉴에 '운행 중'을 보인다. 아니면 보통 '콜'. */
+    private var trip = false
+
+    fun setTrip(on: Boolean) {
+        trip = on
+        if (shown && !running) showTrip(on)
+    }
+
+    private fun showTrip(on: Boolean) {
+        if (!shown) return
+        bubbleText.text = if (on) "운행 중" else "콜"
+        bubbleText.textSize = (if (on) 12f else 18f) * sc
+        bubbleText.maxLines = 1
+        bubbleText.setTextColor(if (on) 0xFF7DDB8A.toInt() else Palette.ON_DARK)
+        count.text = if (on) "운행 중" else ""
+        count.setTextColor(0xFF7DDB8A.toInt())
+        count.visibility = if (on) View.VISIBLE else View.GONE
     }
 
     private fun build() {
