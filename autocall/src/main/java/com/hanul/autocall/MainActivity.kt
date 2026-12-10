@@ -951,7 +951,7 @@ class MainActivity : Activity() {
             addView(excludeRow("업단가", upOn, "비·눈 올 때. 1분 ${Config.UP_FARE}원 더함 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
             addView(section("5. 제휴콜·콜 앱 설정"))
             addView(realSwitchRow("자동 복귀", autoReturn, "찾는 중 콜 대기 화면이면 '콜 리스트'를 눌러 들어가고, 수락 뒤 콜 대기 화면으로 돌아오면 다시 시작할지 물음 ('운행 완료'를 누르면 스위치와 상관없이 물어요)") { autoReturn = it }, lp(MATCH, WRAP))
-            addView(switchRow("귀가지원콜 수락", homeCall, "켜면 일반 콜처럼 판단해 '자동 수락'을 누름 (안 맞으면 거절). 끄면 아무것도 안 누르고 기다림") { homeCall = it }, lp(MATCH, WRAP))
+            addView(excludeRow("귀가지원콜 수락", homeCall, null, "적용") { homeCall = it }, lp(MATCH, WRAP))
             addView(excludeRow("티맵콜", exTmap, "'티맵콜'이라고 써 있는 콜") { exTmap = it }, lp(MATCH, WRAP))
             addView(excludeRow("오픈콜", exOpen, "'오픈콜'이라고 써 있는 콜") { exOpen = it }, lp(MATCH, WRAP))
             addView(excludeRow("제휴콜", exAff, "'제휴'라고 써 있는 콜 (카카오)") { exAff = it }, lp(MATCH, WRAP))
