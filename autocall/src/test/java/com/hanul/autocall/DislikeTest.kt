@@ -11,7 +11,11 @@ class DislikeTest {
 
     @Test fun setPrice() {
         // 운행 10분 최소 수락 요금 14,400원, 용암동 설정 금액 20,000원
-        assertEquals(Verdict.SKIP, v(cfg(20000), "청주시 상당구 용암동 123", 19900))
+        // 계산 금액(14,400원)은 넘고 설정 금액 미만 → 수락하지 않고 열어 둠 (선우: 율량동→용암동 15,200원)
+        assertEquals(Verdict.OPEN, v(cfg(20000), "청주시 상당구 용암동 123", 19900))
+        assertEquals(Verdict.OPEN, v(cfg(20000), "청주시 상당구 용암동 123", 15200))
+        // 계산 금액도 안 되면 안 잡음
+        assertEquals(Verdict.SKIP, v(cfg(20000), "청주시 상당구 용암동 123", 14300))
         assertEquals(Verdict.GRAB, v(cfg(20000), "청주시 상당구 용암동 123", 20000))
         // 다른 동은 최소 수락 요금
         assertEquals(Verdict.GRAB, v(cfg(20000), "청주시 상당구 금천동 12", 14400))
