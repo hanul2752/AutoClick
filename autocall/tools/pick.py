@@ -31,4 +31,9 @@ for r in range(math.floor((36.63-LAT0)/DLAT), math.floor((36.69-LAT0)/DLAT)+1):
 for _ in range(2):
     add = {k for k in set(x for k in keep for x in nb(*k)) if k not in keep and sum(1 for x in nb(*k) if x in keep) >= 6}
     keep |= add
+# 한 칸(약 250m) 바깥: 칠한 칸 바로 옆이고 건물이 있으면 칠한다 (선우: 도시를 살짝 벗어나도 건물이 보이면).
+B = {tuple(map(int, k.split(":"))): v for k, v in d.get("bld", {}).items()}
+keep |= {k for k in set(x for k in keep for x in nb(*k)) if k not in keep and B.get(k, 0) >= 1}
+# 넓힌 뒤 남은 구멍(사방이 칠한 칸)도 메운다
+keep |= {k for k in set(x for k in keep for x in nb(*k)) if k not in keep and sum(1 for x in nb(*k) if x in keep) >= 7}
 json.dump([f"{r}:{c}" for r, c in sorted(keep)], open(sys.argv[3], "w")); print(len(keep))
