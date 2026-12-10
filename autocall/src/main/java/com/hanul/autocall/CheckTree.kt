@@ -8,7 +8,7 @@ import android.view.View
 import android.widget.EditText
 
 /**
- * 지역 체크 목록 (화면 안에 바로 펼침): 도 → 시·군·구 → 구 → 읍.
+ * 지역 체크 목록 (화면 안에 바로 펼침): 도 → 시·군·구 → 구 → 읍·면·동 → 리 (동·리는 충청만).
  * 체크하면 그 안 전부가 체크되고, 안에서 하나를 풀면 그것만 빠진다. ▸를 누르면 펼친다.
  * 위 검색칸에 이름을 넣으면 맞는 지역만 보인다. [tokens]로 고른 지역(가장 윗단계만)을 읽는다.
  */
@@ -28,7 +28,7 @@ class CheckTree(
     }
     private val list = c.vbox()
     private val search: EditText = EditText(c).apply {
-        hint = "지역 이름 찾기 (예: 전라남도, 목포, 오창읍)"
+        hint = "지역 이름 찾기 (예: 오송읍, 봉명동, 목포)"
         setSingleLine()
         textSize = 15f
         setTextColor(Palette.TEXT)
