@@ -1,0 +1,46 @@
+package com.hanul.autocall
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+
+/** 군·읍·면 대기: 군·읍·면(리 포함)으로 가는 콜이 설정 금액 미만이면 조건이 맞아도 열기만. */
+class RuralTest {
+    @Before fun load() {
+        Korea.use(Korea.build(File("src/main/assets/korea.tsv").readLines()))
+        Regions.use(Regions.build(File("src/main/assets/regions.tsv").readLines()))
+    }
+
+    private fun j(dest: String, price: Int, c: Config = Config.defaults().apply { tmapPractice = false }) =
+        Judge.judge(null, Call(1.0, 10, price, "출발", dest, dest), c, true)
+
+    @Test fun names() {
+        assertEquals("오창읍", Judge.rural(null, "청주시 청원구 오창읍 양청리 123"))
+        assertEquals("낭성면", Judge.rural(null, "청주시 상당구 낭성면 관정리"))
+        assertEquals("내수읍", Judge.rural(null, "내수읍"))
+        assertNotNull(Judge.rural(null, "충북 증평군 증평읍 1"))
+        assertNull(Judge.rural(null, "청주시 상당구 용암동 123"))
+        assertNull(Judge.rural(null, "청주시 흥덕구 가경동 평양냉면"))
+    }
+
+    @Test fun waitUnderPrice() {
+        // 운행 10분 최소 수락 요금 14,400원: 조건은 맞지만 20,000원 미만이라 열기만 (5초)
+        val a = j("청주시 청원구 오창읍 양청리 1", 15000)
+        assertEquals(Verdict.OPEN, a.verdict)
+        assertEquals(5, a.holdSec)
+        // 20,000원 이상이면 보통대로 수락
+        assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 20000).verdict)
+        // 조건이 안 맞으면 그대로 안 잡음
+        assertEquals(Verdict.SKIP, j("청주시 청원구 오창읍 양청리 1", 14000).verdict)
+        // 동 지역은 상관없음
+        assertEquals(Verdict.GRAB, j("청주시 상당구 용암동 1", 15000).verdict)
+    }
+
+    @Test fun switchOff() {
+        val c = Config.defaults().apply { ruralOn = false }
+        assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 15000, c).verdict)
+    }
+}

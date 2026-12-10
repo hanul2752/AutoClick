@@ -354,7 +354,8 @@ object CallReader {
 /** 판정 결과. MAYBE는 목록에서 '열어 봐야 알 수 있음'. */
 enum class Verdict(val label: String) { GRAB("잡기"), OPEN("열기만"), SKIP("안 잡음"), MAYBE("열어서 확인") }
 
-class Judgement(val verdict: Verdict, val reason: String)
+/** [holdSec]: 열기만 할 때 상세를 열어 둘 시간(초). null이면 보통 시간. */
+class Judgement(val verdict: Verdict, val reason: String, val holdSec: Int? = null)
 
 /** 규칙으로 콜을 판정한다. final=true는 상세 화면(최종 결정), false는 목록·팝업(1차 거르기). */
 object Judge {
@@ -381,6 +382,31 @@ object Judge {
         val found = ROAD_NO.find(dest)?.let { m -> AddressBook.dong(context, dest, m.groupValues[1], m.groupValues[2].toInt()) }
             ?: AddressBook.dongByName(context, dest)
         return if (found == null) dest else "$dest $found"
+    }
+
+    private val RURAL_WORD = Regex("""[가-힣0-9]+(읍|면|리)(?![가-힣])""")
+
+    /**
+     * 도착지가 군·읍·면(그 아래 리 포함) 지역이면 그 이름, 아니면 null.
+     * 읍은 글자로, 면·리는 충청 지역 자료에 있는 이름만 ('냉면' 같은 가게 이름은 빼려고). 그 밖에는 지역 나무에서 군·읍.
+     */
+    fun rural(context: android.content.Context?, dest: String): String? {
+        if (dest.isBlank()) return null
+        val d = withDong(context, dest)
+        for (m in RURAL_WORD.findAll(d)) {
+            val w = m.value
+            if (w.endsWith("읍") && w.length >= 2) return w
+            if (Regions.named(w).isNotEmpty()) return w
+        }
+        val at = Korea.locate(context, d)
+        if (at.size == 1) generateSequence(at[0]) { it.parent }.firstOrNull { it.name.endsWith("군") || it.name.endsWith("읍") }?.let { return it.name }
+        return null
+    }
+
+    /** 군·읍·면 대기에 걸리면 그 지역 이름 (켜져 있고, 금액이 설정 금액 미만). */
+    fun ruralWait(context: android.content.Context?, c: Call, cfg: Config): String? {
+        if (!cfg.ruralOn || cfg.ruralPrice <= 0 || c.price == null || c.price >= cfg.ruralPrice) return null
+        return rural(context, c.dest)
     }
 
     /** 도착지가 든 비선호지역과 그 설정 금액 (여럿이면 가장 큰 금액). */
@@ -426,6 +452,10 @@ object Judge {
         // 목록에서 도착지가 잘렸으면 운행하지 않는 지역이 가려졌을 수 있어 열어서 본다.
         if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
         val label = "운행 ${c.minutes}분$plus %,d원 이상".format(need)
+        // 군·읍·면: 설정 금액 미만이면 조건이 맞아도 수락은 직접 (설정한 시간 열어 둠).
+        ruralWait(context, c, cfg)?.let { r ->
+            return Judgement(Verdict.OPEN, "$label · 군·읍·면 '$r' %,d원 미만 → ${cfg.ruralSec}초 열어 두고 수락은 직접".format(cfg.ruralPrice), cfg.ruralSec)
+        }
         val open = openWord(c)
         return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
     }
@@ -483,6 +513,10 @@ object Judge {
             c.price == null -> "· 운행 ${c.minutes}분 → ${won(need)} 이상 필요 (금액 못 읽음)"
             c.price >= need -> "✓ 운행 ${c.minutes}분 → ${won(need)} 이상"
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
+        }
+        if (cfg.ruralOn && c.dest.isNotBlank()) rural(context, c.dest)?.let { r ->
+            out += if (c.price != null && c.price < cfg.ruralPrice) "· 군·읍·면 '$r': ${won(cfg.ruralPrice)} 미만 → 조건이 맞아도 ${cfg.ruralSec}초 열어 두고 수락은 직접"
+            else "✓ 군·읍·면 '$r': ${won(cfg.ruralPrice)} 이상이라 보통대로"
         }
         if (affiliate(c)) out += "· 제휴 콜: 일반 콜과 같게"
         openWord(c)?.let { out += "· '$it' → 조건이 맞아도 열기만 (자동 닫기 시간, 최소 5초 뒤 닫음)" }
