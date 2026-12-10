@@ -521,7 +521,7 @@ class RegionPicker(
             background = pressable(roundRect(0, 0f))
             setOnClickListener {
                 if (lock && !hasKids) {
-                    android.widget.Toast.makeText(c, "공통 콜 선택 제외지역이에요 (공통 조건에서 바꿔요)", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(c, "공통 콜 선택 제외지역이에요 (기본설정에서 바꿔요)", android.widget.Toast.LENGTH_SHORT).show()
                 } else if (hasKids) {
                     at = r
                     render()

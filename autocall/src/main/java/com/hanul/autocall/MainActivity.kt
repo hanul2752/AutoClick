@@ -19,7 +19,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.Toast
 
-/** 바로콜 첫 화면: 띄우기, 공통 조건, 도착지 규칙 목록, 최근 기록. */
+/** 바로콜 첫 화면: 띄우기, 기본설정, 도착지 규칙 목록, 최근 기록. */
 /** 칸 파일 고르기 요청 번호. */
 private const val REQ_CELLS = 31
 
@@ -216,7 +216,7 @@ class MainActivity : Activity() {
         // 탈출모드: 콜 없는 시외에서 시내로 돌아올 때 (선우). 시내 콜을 수락하면 저절로 꺼짐.
         addView(switchRow("탈출모드", cfg.escapeOn, "도착지가 '동'인 콜만, %,d원 + 1분당 ${Config.ESCAPE_FARE}원. 시내(칠한 칸) 콜을 수락하면 저절로 꺼지고 켤 때 설정으로 되돌림".format(cfg.basePrice)) { on ->
             // 켤 때 지금 설정을 기억하고, 끌 때(직접 끄거나 시내 콜 수락) 그 설정으로 되돌린다.
-            if (on) ConfigStore.escapeStart(this) else ConfigStore.escapeEnd(this)
+            if (on) ConfigStore.escapeStart(this@MainActivity) else ConfigStore.escapeEnd(this@MainActivity)
             render()
         }.apply { setPadding(dp(8), 0, dp(8), 0) }, lp(MATCH, WRAP))
         addView(label(
@@ -300,11 +300,11 @@ class MainActivity : Activity() {
         setOnCheckedChangeListener { _, v -> onChange(v) }
     }
 
-    /** 공통 조건 요약: 누르면 편집 창. */
+    /** 기본설정 요약: 누르면 편집 창. */
     private fun commonCard() = card().apply {
         val c = cfg
         addView(hbox().apply {
-            addView(label("공통 조건", 17f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
+            addView(label("기본설정", 17f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
             addView(label("편집", 14f, Palette.ACCENT, BOLD))
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
@@ -856,7 +856,7 @@ class MainActivity : Activity() {
             addView(label("이 단어가 있는 콜은 조건이 맞아도 안 잡아요.", 12f, Palette.TEXT2))
         }
         AlertDialog.Builder(this)
-            .setTitle("공통 조건")
+            .setTitle("기본설정")
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("저장") { _, _ ->
                 c.maxStartKm = km.text.toString().trim().toDoubleOrNull()?.takeIf { it > 0 }?.coerceAtMost(1000.0) ?: c.maxStartKm
