@@ -22,6 +22,8 @@ import android.widget.Toast
 /** 바로콜 첫 화면: 띄우기, 기본설정, 도착지 규칙 목록, 최근 기록. */
 /** 칸 파일 고르기 요청 번호. */
 private const val REQ_CELLS = 31
+/** 설정 파일 고르기 요청 번호. */
+private const val REQ_SETTINGS = 32
 
 class MainActivity : Activity() {
 
@@ -362,6 +364,11 @@ class MainActivity : Activity() {
                 addView(label(v, 13f, Palette.TEXT, BOLD).apply { gravity = Gravity.END }, lp(0, WRAP, 1f))
             }, lp(MATCH, WRAP))
         }
+        // 설정 공유하기 / 가져오기 (선우): 설정 전체를 파일 하나로 주고받는다.
+        addView(hbox(8).apply {
+            addView(pillButton("설정 공유하기", Palette.ACCENT, Palette.CARD, heightDp = 44) { shareSettings() }, lp(0, WRAP, 1f))
+            addView(pillButton("설정 가져오기", Palette.BG, Palette.TEXT, heightDp = 44) { pickSettingsFile() }, lp(0, WRAP, 1f))
+        }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
         isClickable = true
         background = pressable(roundRect(Palette.CARD, dp(22).toFloat()))
         setOnClickListener { editCommon() }
@@ -492,7 +499,9 @@ class MainActivity : Activity() {
     @Deprecated("Activity 기본 방식")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQ_CELLS || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) return
+        if (requestCode == REQ_SETTINGS) { data?.data?.let { importSettings(it) }; return }
+        if (requestCode != REQ_CELLS) return
         val uri = data?.data ?: return
         val list = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } }
             .map { Grid.parseFile(it) }.getOrElse { emptyList() }
@@ -539,6 +548,53 @@ class MainActivity : Activity() {
             contentResolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
         }.isSuccess
         Toast.makeText(this, if (ok) "다운로드 폴더에 저장했어요: $name" else "기록을 저장하지 못했어요", Toast.LENGTH_LONG).show()
+    }
+
+    /** 설정 전체를 파일로 만들어 카톡·메일 등으로 보낸다. */
+    private fun shareSettings() {
+        val ok = runCatching { SettingsFile.write(this) }.isSuccess
+        if (!ok) {
+            Toast.makeText(this, "설정 파일을 만들지 못했어요", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val uri = LogProvider.settingsUri(this)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "바로콜 설정")
+            clipData = android.content.ClipData.newRawUri("바로콜 설정", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching { startActivity(Intent.createChooser(send, "설정 공유하기")) }
+            .onFailure { Toast.makeText(this, "보낼 앱이 없어요", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun pickSettingsFile() {
+        val i = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        runCatching { startActivityForResult(i, REQ_SETTINGS) }
+            .onFailure { Toast.makeText(this, "파일을 고를 수 없어요", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun importSettings(uri: android.net.Uri) {
+        val text = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+        val got = text?.let { SettingsFile.parse(it) }
+        if (got == null) {
+            Toast.makeText(this, "바로콜 설정 파일이 아니에요", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("설정을 바꿀까요?")
+            .setMessage("지금 설정을 파일의 설정으로 모두 바꿔요 (칸·지역·요금 포함). 테스트 모드는 그대로예요.")
+            .setPositiveButton("바꾸기") { _, _ ->
+                SettingsFile.apply(this, got)
+                render()
+                Toast.makeText(this, "설정을 가져왔어요", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("취소", null)
+            .showTinted()
     }
 
     /** 기록(설정·판정·화면 글자)을 파일 하나로 만들어 카톡·메일 등으로 보낸다. */
