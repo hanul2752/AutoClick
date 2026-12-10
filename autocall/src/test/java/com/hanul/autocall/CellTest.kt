@@ -53,6 +53,17 @@ class CellTest {
         assertEquals(Verdict.MAYBE, v("청주시 흥덕구 가경동 어딘가", final = false))
     }
 
+    @Test fun paintedBeatsNoGo() {
+        // 칠한 칸(가는 곳)이면서 운행하지 않는 지역에도 걸리면 수락 (칠한 칸이 먼저)
+        val c = Config.defaults().apply { cells += listOf("130:217"); noGo += "충청북도 청주시 흥덕구" }
+        fun j(d: String) = Judge.judge(null, Call(0.5, 20, 30_000, "", d, d), c, true).verdict
+        assertEquals(Verdict.GRAB, j("충북 청주시 흥덕구 덕암로103번길 28"))
+        // 칠하지 않은 칸은 운행하지 않는 지역 그대로
+        assertEquals(Verdict.SKIP, j("충북 청주시 흥덕구 오송생명14로 217"))
+        // 칸을 모르는 주소도 운행하지 않는 지역 그대로
+        assertEquals(Verdict.SKIP, j("청주시 흥덕구 가경동 어딘가"))
+    }
+
     @Test fun otherCityUnaffected() {
         assertEquals(Verdict.GRAB, v("진천군 중앙로 1"))
         assertEquals(Verdict.GRAB, v("세종 조치원읍"))

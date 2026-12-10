@@ -405,10 +405,11 @@ object Judge {
         fixed(c, cfg, context)?.let { (a, ok) -> if (ok) return Judgement(Verdict.GRAB, "고정 금액 지역 '${a.name}' %,d원 이상".format(a.price)) }
         Text.containsAny(c.full, Text.words(cfg.never))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
         if (c.dest.isBlank()) return later(final, "도착지를 못 읽음")
-        // 운행하지 않는 지역 (도·시·군·구·읍).
-        Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행하지 않는 지역 '${Korea.short(it)}'") }
         // 지도 칸: 칠한 칸이 있는 시·군에서는 칠한 칸(가는 곳)만.
-        when (CellBook.judge(context, c.dest, cfg.cells)) {
+        val cell = CellBook.judge(context, c.dest, cfg.cells)
+        // 운행하지 않는 지역 (도·시·군·구·읍). 단, 지도에서 칠한 칸(가는 곳)이면 칠한 칸이 먼저 (선우 규칙).
+        if (cell != "") Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행하지 않는 지역 '${Korea.short(it)}'") }
+        when (cell) {
             null, "" -> {}
             "?" -> return if (final) Judgement(Verdict.SKIP, "지도 칸을 몰라 안 잡음") else Judgement(Verdict.MAYBE, "지도 칸을 모름")
             else -> return Judgement(Verdict.SKIP, "칠하지 않은 칸")
@@ -459,7 +460,12 @@ object Judge {
                 else -> "· 도착지 지역 후보: " + at.joinToString(", ") { it.fullName }
             }
             val no = Korea.match(context, c.dest, cfg.noGo)
-            out += if (no != null) "✗ 운행하지 않는 지역 '${Korea.short(no)}'" else "✓ 운행하지 않는 지역 아님"
+            val painted = cfg.cells.isNotEmpty() && CellBook.judge(context, c.dest, cfg.cells) == ""
+            out += when {
+                no == null -> "✓ 운행하지 않는 지역 아님"
+                painted -> "✓ 운행하지 않는 지역 '${Korea.short(no)}'이지만 칠한 칸이라 가는 곳"
+                else -> "✗ 운행하지 않는 지역 '${Korea.short(no)}'"
+            }
             if (cfg.cells.isNotEmpty()) out += when (CellBook.judge(context, c.dest, cfg.cells)) {
                 null -> "· 지도 칸: 칠한 칸이 없는 지역 (또는 칸 자료 없음)"
                 "" -> "✓ 지도 칸: 칠한 칸(가는 곳)"
