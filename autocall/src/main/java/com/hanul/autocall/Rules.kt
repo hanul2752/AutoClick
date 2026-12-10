@@ -47,9 +47,9 @@ class Config(
     var preferred: String = "",
     /** 잡는 순서: price(금액)·near(가까운 순)을 쉼표로. */
     var order: String = "price,near",
-    /** 우선 선택 선호도착지 범위: 1등 콜보다 이만큼 싸도(원) 선호도착지를 먼저 잡는다. */
+    /** 선호도착지 범위: 1등 콜보다 이만큼 싸도(원) 선호도착지를 먼저 잡는다. */
     var prefPriceMargin: Int = 1000,
-    /** 우선 선택 선호도착지 범위: 1등 콜보다 출발지가 이만큼 멀어도(km) 선호도착지를 먼저 잡는다. */
+    /** 선호도착지 범위: 1등 콜보다 출발지가 이만큼 멀어도(km) 선호도착지를 먼저 잡는다. */
     var prefKmMargin: Double = 1.0,
     /** 테스트 모드: 잡을 콜이어도 '수락'은 누르지 않고 멈춘다 (기록만). */
     var practice: Boolean = true,

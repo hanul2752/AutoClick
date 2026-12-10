@@ -633,7 +633,7 @@ object Judge {
 
 /**
  * 목록에서 맞는 콜이 여럿이면 무엇부터 열지: 잡는 순서(금액 높은 순·출발지 가까운 순)로 1등을 고르고,
- * 1등보다 조금 싸거나(금액 범위) 조금 멀어도(거리 범위) 우선 선택 선호도착지 콜이 있으면 그 콜을 먼저.
+ * 1등보다 조금 싸거나(금액 범위) 조금 멀어도(거리 범위) 선호도착지 콜이 있으면 그 콜을 먼저.
  */
 object Ranking {
     fun preferred(c: Call, cfg: Config) = Judge.place(c.dest, Text.words(cfg.preferred)) != null
@@ -670,7 +670,7 @@ object Ranking {
         return sorted.firstOrNull { preferred(it.first, cfg) && withinMargin(it.first, top.first, cfg) } ?: top
     }
 
-    fun note(c: Call, cfg: Config) = if (preferred(c, cfg)) " (우선 선택 선호도착지)" else ""
+    fun note(c: Call, cfg: Config) = if (preferred(c, cfg)) " (선호도착지)" else ""
 }
 
 /** 콜 앱의 운행 버튼: 누른 버튼 글자로 '운행 시작'/'운행 완료'를 가린다. */
