@@ -318,6 +318,8 @@ class CallService : AccessibilityService() {
         if (watchPkg != null || pkg != prefs.callApp) return
         if (onTrip && !ConfigStore.get(this).autoReturn) return
         val now = android.os.SystemClock.uptimeMillis()
+        // '운행 완료'를 누른 직후 남은 배정 화면을 보고 다시 ⏸로 돌아가지 않게.
+        if (lastDoneAsk != 0L && now - lastDoneAsk < 60_000) return
         if (now - lastAssignedCheck < 2000) return
         lastAssignedCheck = now
         val s = runCatching { Snapshot.read(this, pkg) }.getOrNull() ?: return
