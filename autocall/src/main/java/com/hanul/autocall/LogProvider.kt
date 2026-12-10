@@ -11,28 +11,32 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileNotFoundException
 
-/** '기록 보내기' 파일 하나만 다른 앱(카톡·메일)에 잠깐 읽게 해 준다. */
+/** '기록 보내기'·'설정 공유하기' 파일만 다른 앱(카톡·메일)에 잠깐 읽게 해 준다. */
 class LogProvider : ContentProvider() {
     companion object {
         const val FILE = "barocall-log.txt"
+        const val SETTINGS_FILE = "barocall-settings.txt"
         private const val AUTHORITY = "com.hanul.autocall.log"
         fun uri(context: Context): Uri = Uri.parse("content://$AUTHORITY/$FILE")
+        fun settingsUri(context: Context): Uri = Uri.parse("content://$AUTHORITY/$SETTINGS_FILE")
     }
 
-    private fun file(): File = File(File(context!!.cacheDir, "share"), FILE)
+    private fun file(name: String = FILE): File = File(File(context!!.cacheDir, "share"), name)
 
     override fun onCreate() = true
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        if (uri.lastPathSegment != FILE) throw FileNotFoundException()
-        return ParcelFileDescriptor.open(file(), ParcelFileDescriptor.MODE_READ_ONLY)
+        val name = uri.lastPathSegment
+        if (name != FILE && name != SETTINGS_FILE) throw FileNotFoundException()
+        return ParcelFileDescriptor.open(file(name), ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
     override fun getType(uri: Uri) = "text/plain"
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
         val c = MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE))
-        c.addRow(arrayOf<Any>(FILE, file().length()))
+        val name = if (uri.lastPathSegment == SETTINGS_FILE) SETTINGS_FILE else FILE
+        c.addRow(arrayOf<Any>(name, file(name).length()))
         return c
     }
 

@@ -88,8 +88,8 @@ class Engine(
     fun start() {
         if (running) return
         running = true
-        val first = Snapshot.read(service)
-        target = startTarget ?: refreshPackage(first, Text.words(ConfigStore.get(ctx).refreshText)) ?: first.packages.firstOrNull()
+        val first = callOnly(Snapshot.read(service))
+        target = startTarget ?: refreshPackage(first, Text.words(ConfigStore.get(ctx).refreshText)) ?: first.packages.firstOrNull { CallApps.isCallApp(it, first) }
         nextRefreshAt = SystemClock.uptimeMillis() + refreshDelay()
         waitUntil = 0L
         rejected.clear()
@@ -237,6 +237,19 @@ class Engine(
     }
 
     /** 이 앱 창이 바뀌면 알려 달라는 것인지 (콜 앱만). 모르면(시작 직후) 전부. */
+    /** 탈출모드에서 시내(칠한 칸)로 가는 콜을 수락했으면 탈출모드를 끈다. */
+    private fun escapeDone(call: Call, cfg: Config) {
+        if (!Judge.escapeOver(ctx, call.dest, cfg)) return
+        ConfigStore.escapeEnd(ctx)
+        CallLog.add(ctx, "탈출", "시내(칠한 칸) 콜 수락 → 탈출모드 끔, 설정 되돌림", call.describe(), "화면", "")
+    }
+
+    /** 대리 콜 앱(과 그 앱의 팝업 창)만 남긴 화면. */
+    private fun callOnly(s: Snapshot): Snapshot {
+        val keep = s.packages.filter { it == target || it in popupPkgs || CallApps.isCallApp(it, s) }.toSet()
+        return if (keep.size == s.packages.size) s else Snapshot(s.nodes.filter { it.pkg in keep }, keep)
+    }
+
     fun watches(pkg: String): Boolean = callPkgs.isEmpty() || pkg in callPkgs || pkg in popupPkgs
 
     private fun loop() {
@@ -248,14 +261,16 @@ class Engine(
         // 팝업은 다른 창으로 뜰 수 있어 가끔(1초마다)은 모든 앱 창을 읽고, 그 사이에는 콜 앱 창만 읽는다.
         // 목록·새로고침은 시작한 앱에서만 누른다.
         val full = !locked || navUntil > 0 || callPkgs.isEmpty() || now - lastFullRead >= FULL_READ_MS
-        val raw = runCatching { if (full) Snapshot.read(service) else Snapshot.read(service, callPkgs + popupPkgs) }
+        val read = runCatching { if (full) Snapshot.read(service) else Snapshot.read(service, callPkgs + popupPkgs) }
             .getOrElse { Snapshot(emptyList(), emptySet()) }
+        // 대리 콜 앱 화면만 본다 (선우): 같이 띄운 채팅·브라우저 등의 글자는 읽지도 누르지도 않는다.
+        val raw = callOnly(read)
         fixTarget(raw, Text.words(cfg.refreshText))
         if (full) {
             lastFullRead = now
             callPkgs.clear()
             target?.let { callPkgs += it }
-            if (cfg.refreshApps != "kakao") callPkgs += raw.packages.filter { CallApps.kind(it, raw) == CallApps.Kind.TMAP }
+            if (cfg.refreshApps != "kakao") callPkgs += raw.packages.filter { CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }
         }
         if (navUntil > 0 && !navigateStep(raw, Text.words(cfg.refreshText), now)) return
         if (refreshOnly) {
@@ -280,7 +295,7 @@ class Engine(
         }
 
         // 티맵: 새로고침 앱에 티맵을 골랐을 때만 티맵 화면도 판단한다. 아니면 티맵 화면은 안 본다.
-        val tmapPkgs = raw.packages.filter { it != target && CallApps.kind(it, raw) == CallApps.Kind.TMAP }.toSet()
+        val tmapPkgs = raw.packages.filter { it != target && CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }.toSet()
         val judgeTmap = cfg.refreshApps != "kakao"
         val whole = raw
         val s = if (judgeTmap || tmapPkgs.isEmpty()) raw else Snapshot(raw.nodes.filter { it.pkg !in tmapPkgs }, raw.packages - tmapPkgs)
@@ -316,12 +331,13 @@ class Engine(
                 val q = Judge.quick(ctx, src, call, cfg)
                 if (q == null) {
                     if (cfg.practice || (tmap && cfg.tmapPractice)) {
-                        val why = if (cfg.practice) "테스트 모드" else "티맵테스트모드"
+                        val why = if (cfg.practice) "카카오 테스트 모드" else "티맵 테스트 모드"
                         hold(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · $why: 수락 안 누름)"), call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
                     } else {
                         click(accept)
                         val t = SystemClock.uptimeMillis()
                         record(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · 도착지 같음) · " + timing(t)), call, s, dw, pkg = accept.pkg)
+                        escapeDone(call, cfg)
                         onWatch(target, false)
                         stop()
                     }
@@ -336,12 +352,13 @@ class Engine(
             when (j.verdict) {
                 Verdict.GRAB -> if (cfg.practice || (tmap && cfg.tmapPractice)) {
                     // 테스트 모드: 수락은 안 누르고, 직접 수락할 시간을 준 뒤 닫고 계속 찾는다.
-                    val why = if (cfg.practice) "테스트 모드" else "티맵테스트모드"
+                    val why = if (cfg.practice) "카카오 테스트 모드" else "티맵 테스트 모드"
                     hold(Judgement(Verdict.GRAB, j.reason + " ($why: 수락 안 누름)"), call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
                 } else {
                     click(accept)
                     val t = SystemClock.uptimeMillis()
                     record(Judgement(j.verdict, j.reason + " · " + timing(t)), call, s, dw, pkg = accept.pkg)
+                    escapeDone(call, cfg)
                     onWatch(target, false)
                     stop()
                 }
@@ -532,14 +549,15 @@ class Engine(
     private fun navigateStep(s: Snapshot, words: List<String>, now: Long): Boolean {
         val app = s.only(target)
         // 목록·상세·팝업 화면이면 들어간 것.
-        if (words.isEmpty() || findRefresh(app, words) != null || s.button("수락") != null || s.button("확인") != null) {
+        // 대상 앱(카카오) 화면만 본다: 옆에 띄운 티맵 목록의 새로고침·버튼을 보고 들어갔다고 착각하지 않게.
+        if (words.isEmpty() || findRefresh(app, words) != null || app.button("수락") != null || app.button("확인") != null) {
             navUntil = 0L
             return true
         }
         if (now > navUntil) {
             navUntil = 0L
             CallLog.add(ctx, "이동", "콜 리스트 화면을 못 찾아 멈춤 (대상 $target, 보인 앱 ${s.packages.joinToString()})", "", "화면", s.dump())
-            onEvent(Verdict.SKIP, "콜 리스트 화면을 못 찾았어요. 콜 리스트를 열고 다시 시작하세요")
+            onEvent(Verdict.SKIP, "콜 리스트 화면을 못 찾았습니다. 콜 리스트를 열고 다시 시작하십시오")
             stop()
             return false
         }
@@ -578,7 +596,7 @@ class Engine(
         if (words.isEmpty() || now - navTapAt < 1500 || !ConfigStore.get(ctx).autoReturn) return false
         val app = s.only(target)
         if (findRefresh(app, words) != null) return false
-        val btn = navButton(app) ?: navButton(s) ?: return false
+        val btn = navButton(app) ?: s.packages.filter { CallApps.isCallApp(it, s) }.firstNotNullOfOrNull { navButton(s.only(it)) } ?: return false
         navTapAt = now
         CallLog.add(ctx, "이동", "콜 대기 화면 → '$NAV_WORD' 누름", "", "화면", "")
         click(btn)

@@ -75,7 +75,7 @@ class JudgePanel(private val service: CallService) {
         }
         title.text = "판정 보기 · ${rows.size}건"
         if (rows.isEmpty()) {
-            list.addView(c.label("콜을 찾지 못했어요. 콜 목록·팝업·상세 화면에서 눌러 보세요.", 13f, Palette.TEXT2))
+            list.addView(c.label("콜을 찾지 못했습니다. 콜 목록·팝업·상세 화면에서 눌러 보십시오.", 13f, Palette.TEXT2))
             return
         }
         rows.forEach { (where, call) ->
@@ -115,7 +115,7 @@ class JudgePanel(private val service: CallService) {
             addView(title, lp(0, WRAP, 1f))
             addView(c.circleButton(R.drawable.ic_close, "닫기", Palette.SOFT, Palette.TEXT) { dismiss() })
         }, lp(MATCH, WRAP))
-        content.addView(c.label("누르지 않고 판정만 보여 줘요. 초록 = 잡기, 파랑 = 열기만, 회색 = 안 잡음.", 12f, Palette.TEXT2))
+        content.addView(c.label("누르지 않고 판정만 보여 줍니다. 초록 = 잡기, 파랑 = 열기만, 회색 = 안 잡음.", 12f, Palette.TEXT2))
         list = c.vbox()
         content.addView(ScrollView(c).apply { addView(list) }, lp(MATCH, 0, 1f))
         content.addView(c.pillButton("다시 읽기", Palette.ACCENT, Palette.CARD, heightDp = 46) { refresh() }, lp(MATCH, c.dp(46)))

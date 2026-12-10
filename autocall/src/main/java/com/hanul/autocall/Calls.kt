@@ -391,6 +391,45 @@ object Judge {
      * 도착지가 군·읍·면(그 아래 리 포함) 지역이면 그 이름, 아니면 null.
      * 읍은 글자로, 면·리는 충청 지역 자료에 있는 이름만 ('냉면' 같은 가게 이름은 빼려고). 그 밖에는 지역 나무에서 군·읍.
      */
+    /** 동 이름 (예: 복대동, 가경1동). 아파트 '102동'은 아님. */
+    private val ESCAPE_DONG = Regex("(?<![가-힣0-9])[가-힣]{1,6}[0-9]?동(?![가-힣])")
+
+    /** 도착지의 동 이름 (없으면 null). */
+    fun dong(context: android.content.Context?, dest: String): String? =
+        if (dest.isBlank()) null else ESCAPE_DONG.find(withDong(context, dest))?.value
+
+    /**
+     * 탈출모드 (선우): 콜 없는 시외에서 시내로 돌아올 때.
+     * 칠한 칸이 있는 시·군에서는 콜수락지도에 칠한 칸만 (선우 12-11: 탈출이어도 안 가는 곳은 안 감).
+     * 칠한 칸이 없는 곳이면 도착지가 '동'인 콜만 (군·읍·면·리 제외), 운행 제외 지역은 지킨다.
+     * 금액은 평소 계산(단계·업단가·할증·비선호)을 무시하고 기본 시간까지 기본 금액, 그 뒤 1분당 [Config.ESCAPE_FARE]원.
+     */
+    private fun escape(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
+        val cell = CellBook.judge(context, c.dest, cfg.cells)
+        val where = when (cell) {
+            "" -> "칠한 곳"
+            "?" -> return if (final) Judgement(Verdict.SKIP, "탈출모드: 지도 칸을 몰라 안 잡음") else Judgement(Verdict.MAYBE, "탈출모드: 지도 칸을 모름")
+            null -> {
+                rural(context, c.dest)?.let { return Judgement(Verdict.SKIP, "탈출모드: 군·읍·면 '$it' 도착") }
+                val dong = dong(context, c.dest) ?: return if (final) Judgement(Verdict.SKIP, "탈출모드: 도착지가 동이 아님") else Judgement(Verdict.MAYBE, "탈출모드: 동인지 모름")
+                Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행 제외 지역 '${Korea.short(it)}'") }
+                dong
+            }
+            else -> return Judgement(Verdict.SKIP, "탈출모드: 칠하지 않은 칸")
+        }
+        if (c.price == null) return later(final, "금액을 못 읽음")
+        val need = cfg.escapePrice(c.minutes) ?: return later(final, "운행 시간을 못 읽음")
+        val label = "탈출모드 '$where' 운행 ${c.minutes}분 %,d원".format(need)
+        if (c.price < need) return Judgement(Verdict.SKIP, "$label 미만")
+        if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
+        val open = openWord(c)
+        return if (open != null) Judgement(Verdict.OPEN, "$label 이상 + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, "$label 이상")
+    }
+
+    /** 탈출모드에서 이 도착지 콜을 잡으면 탈출 끝(시내 = 칠한 칸)인지. */
+    fun escapeOver(context: android.content.Context?, dest: String, cfg: Config) =
+        cfg.escapeOn && dest.isNotBlank() && CellBook.judge(context, dest, cfg.cells) == ""
+
     fun rural(context: android.content.Context?, dest: String): String? {
         if (dest.isBlank()) return null
         val d = withDong(context, dest)
@@ -439,13 +478,14 @@ object Judge {
             return Judgement(Verdict.SKIP, "출발지 ${Text.km(c.startKm)}km (${Text.km(cfg.maxStartKm)}km 초과)")
         }
         // 고정 금액 지역: 최대 출발지 거리만 보고, 금액 이상이면 무조건 수락.
-        fixed(c, cfg, context)?.let { (a, ok) -> if (ok) return Judgement(Verdict.GRAB, "고정 금액 지역 '${a.name}' %,d원 이상".format(a.price)) }
+        fixed(c, cfg, context)?.let { (a, ok) -> if (ok) return Judgement(Verdict.GRAB, "귀환모드 '${a.name}' %,d원 이상".format(a.price)) }
         Text.containsAny(c.full, Text.words(cfg.never))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
         if (c.dest.isBlank()) return later(final, "도착지를 못 읽음")
+        if (cfg.escapeOn) return escape(context, c, cfg, final)
         // 지도 칸: 칠한 칸이 있는 시·군에서는 칠한 칸(가는 곳)만.
         val cell = CellBook.judge(context, c.dest, cfg.cells)
-        // 운행하지 않는 지역 (도·시·군·구·읍). 단, 지도에서 칠한 칸(가는 곳)이면 칠한 칸이 먼저 (선우 규칙).
-        if (cell != "") Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행하지 않는 지역 '${Korea.short(it)}'") }
+        // 운행 제외 지역 (도·시·군·구·읍). 단, 지도에서 칠한 칸(가는 곳)이면 칠한 칸이 먼저 (선우 규칙).
+        if (cell != "") Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행 제외 지역 '${Korea.short(it)}'") }
         when (cell) {
             null, "" -> {}
             "?" -> return if (final) Judgement(Verdict.SKIP, "지도 칸을 몰라 안 잡음") else Judgement(Verdict.MAYBE, "지도 칸을 모름")
@@ -462,7 +502,12 @@ object Judge {
         val need = maxOf(base + extra, dis?.price ?: 0)
         val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") +
             (far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: "")
-        if (c.price < base + extra) return Judgement(Verdict.SKIP, "운행 ${c.minutes}분$plus → %,d원 미만".format(base + extra))
+        if (c.price < base + extra) {
+            val why = "운행 ${c.minutes}분$plus → %,d원 미만".format(base + extra)
+            // 선호도착지 열기(스위치): 출발지 거리는 맞고 금액만 모자라면 상세를 열어 두고 수락은 직접 (선우).
+            if (cfg.preferOpen && Ranking.preferred(c, cfg)) return Judgement(Verdict.OPEN, "$why · 선호도착지 → ${cfg.closeSec}초 열어 두고 수락은 직접")
+            return Judgement(Verdict.SKIP, why)
+        }
         // 비선호지역: 계산 금액은 넘지만 설정 금액(예: 2만원) 미만이면 수락하지 않고 상세를 열어 둔다 (선우).
         if (dis != null && c.price < dis.price) {
             val why = "운행 ${c.minutes}분$plus %,d원 이상 · 비선호 '${dis.name}' %,d원 미만".format(base + extra, dis.price)
@@ -470,7 +515,7 @@ object Judge {
                 Judgement(Verdict.OPEN, "$why → ${cfg.closeSec}초 열어 두고 수락은 직접")
             else Judgement(Verdict.MAYBE, "도착지가 잘림")
         }
-        // 목록에서 도착지가 잘렸으면 운행하지 않는 지역이 가려졌을 수 있어 열어서 본다.
+        // 목록에서 도착지가 잘렸으면 운행 제외 지역이 가려졌을 수 있어 열어서 본다.
         if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
         val label = "운행 ${c.minutes}분$plus %,d원 이상".format(need) + (dis?.takeIf { it.price > base + extra }?.let { " (비선호 '${it.name}' 설정 금액)" } ?: "")
         // 군·읍·면: 설정 금액 미만이면 조건이 맞아도 수락은 직접 (설정한 시간 열어 둠).
@@ -499,8 +544,8 @@ object Judge {
             else -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 최대 ${Text.km(cfg.maxStartKm)}km"
         }
         fixed(c, cfg, context)?.let { (a, ok) ->
-            out += if (ok) "✓ 고정 금액 지역 '${a.name}': ${won(c.price!!)} ≥ ${won(a.price)} → 무조건 수락"
-            else "✗ 고정 금액 지역 '${a.name}': 금액 ${c.price?.let { won(it) } ?: "?"} < ${won(a.price)} → 일반 판단"
+            out += if (ok) "✓ 귀환모드 '${a.name}': ${won(c.price!!)} ≥ ${won(a.price)} → 무조건 수락"
+            else "✗ 귀환모드 '${a.name}': 금액 ${c.price?.let { won(it) } ?: "?"} < ${won(a.price)} → 일반 판단"
         }
         // 도착지 지역 (시·군·구·읍)
         if (c.dest.isNotBlank()) {
@@ -513,9 +558,9 @@ object Judge {
             val no = Korea.match(context, c.dest, cfg.noGo)
             val painted = cfg.cells.isNotEmpty() && CellBook.judge(context, c.dest, cfg.cells) == ""
             out += when {
-                no == null -> "✓ 운행하지 않는 지역 아님"
-                painted -> "✓ 운행하지 않는 지역 '${Korea.short(no)}'이지만 칠한 칸이라 가는 곳"
-                else -> "✗ 운행하지 않는 지역 '${Korea.short(no)}'"
+                no == null -> "✓ 운행 제외 지역 아님"
+                painted -> "✓ 운행 제외 지역 '${Korea.short(no)}'이지만 칠한 칸이라 가는 곳"
+                else -> "✗ 운행 제외 지역 '${Korea.short(no)}'"
             }
             if (cfg.cells.isNotEmpty()) out += when (CellBook.judge(context, c.dest, cfg.cells)) {
                 null -> "· 지도 칸: 칠한 칸이 없는 지역 (또는 칸 자료 없음)"
@@ -598,7 +643,7 @@ object Judge {
 
 /**
  * 목록에서 맞는 콜이 여럿이면 무엇부터 열지: 잡는 순서(금액 높은 순·출발지 가까운 순)로 1등을 고르고,
- * 1등보다 조금 싸거나(금액 범위) 조금 멀어도(거리 범위) 우선 선택 선호도착지 콜이 있으면 그 콜을 먼저.
+ * 1등보다 조금 싸거나(금액 범위) 조금 멀어도(거리 범위) 선호도착지 콜이 있으면 그 콜을 먼저.
  */
 object Ranking {
     fun preferred(c: Call, cfg: Config) = Judge.place(c.dest, Text.words(cfg.preferred)) != null
@@ -614,13 +659,6 @@ object Ranking {
 
     fun label(cfg: Config) = order(cfg).joinToString(" → ") { KEYS.getValue(it) }
 
-    /** 선호도착지 콜 [p]가 1등 [top]과 비교해 범위 안인지 (금액·거리를 모르면 아님). */
-    fun withinMargin(p: Call, top: Call, cfg: Config): Boolean {
-        val priceOk = p.price != null && top.price != null && p.price >= top.price - cfg.prefPriceMargin
-        val kmOk = p.startKm != null && top.startKm != null && p.startKm <= top.startKm + cfg.prefKmMargin + 1e-9
-        return priceOk && kmOk
-    }
-
     fun best(cands: List<Pair<Call, Judgement>>, cfg: Config): Pair<Call, Judgement>? {
         var cmp: Comparator<Pair<Call, Judgement>> = Comparator { _, _ -> 0 }
         for (k in order(cfg)) {
@@ -630,12 +668,11 @@ object Ranking {
             }
         }
         val sorted = cands.sortedWith(cmp)
-        val top = sorted.firstOrNull() ?: return null
-        if (preferred(top.first, cfg)) return top
-        return sorted.firstOrNull { preferred(it.first, cfg) && withinMargin(it.first, top.first, cfg) } ?: top
+        // 선호도착지 콜이 있으면 금액·거리와 상관없이 먼저 (범위 설정 삭제, 선우 12-11).
+        return sorted.firstOrNull { preferred(it.first, cfg) } ?: sorted.firstOrNull()
     }
 
-    fun note(c: Call, cfg: Config) = if (preferred(c, cfg)) " (우선 선택 선호도착지)" else ""
+    fun note(c: Call, cfg: Config) = if (preferred(c, cfg)) " (선호도착지)" else ""
 }
 
 /** 콜 앱의 운행 버튼: 누른 버튼 글자로 '운행 시작'/'운행 완료'를 가린다. */

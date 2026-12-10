@@ -91,6 +91,8 @@ class CallService : AccessibilityService() {
     private fun onClicked(e: AccessibilityEvent) {
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) return
+        // 대리 콜 앱에서 누른 것만 (다른 앱의 '운행 시작'·'수락' 글자는 무시).
+        if (pkg != prefs.callApp && !CallApps.isCallName(pkg) && engine?.watches(pkg) != true) return
         val words = clickWords(e)
         val now = android.os.SystemClock.uptimeMillis()
         when (TripButton.of(words)) {
@@ -110,15 +112,21 @@ class CallService : AccessibilityService() {
                 stopWatch()
                 setTrip(false)
                 CallLog.add(this, "운행", "'운행 완료' 누름 → 다시 시작할지 물음", "", "화면", "")
-                OverlayAsk.show(this, "운행 완료", "바로콜을 다시 시작할까요, 대기 모드로 둘까요?\n다시 시작을 누르면 콜 리스트로 가서 찾아요.",
+                OverlayAsk.show(this, "운행 완료", "바로콜을 다시 시작하시겠습니까, 대기 모드로 두시겠습니까?\n다시 시작을 누르면 콜 리스트로 가서 찾습니다.",
                     "다시 시작", "대기 모드", onYes = { startRun(target = pkg) })
             }
             TripButton.ACCEPT -> {
                 // 카카오든 티맵이든 한쪽에서 콜을 잡으면 바로 멈추고 ⏸ — 다른 앱 콜을 또 잡지 않게 (선우).
-                val low = pkg.lowercase()
-                if (pkg != prefs.callApp && "kakao" !in low && "tmap" !in low) return
                 if (now - lastAcceptSeen < 3000) return
                 lastAcceptSeen = now
+                // 탈출모드: 직접 누른 수락도 시내(칠한 칸) 콜이면 탈출모드를 끄고 원래대로 (선우). 누른 순간의 상세 화면에서 도착지를 읽는다.
+                val cfg = ConfigStore.get(this)
+                if (cfg.escapeOn) runCatching { CallReader.detail(Snapshot.read(this, pkg)) }.getOrNull()?.let { call ->
+                    if (Judge.escapeOver(this, call.dest, cfg)) {
+                        ConfigStore.escapeEnd(this)
+                        CallLog.add(this, "탈출", "시내(칠한 칸) 콜 직접 수락 → 탈출모드 끔, 설정 되돌림", call.describe(), "화면", "")
+                    }
+                }
                 val was = running
                 if (was) engine?.stop()
                 CallLog.add(this, "수락", "수락 누름 → " + (if (was) "찾기 멈춤, " else "") + "운행 중(⏸)", "", "화면", "")
@@ -219,9 +227,18 @@ class CallService : AccessibilityService() {
         val words = Text.words(ConfigStore.get(this).refreshText)
         val app = prefs.callApp
         val now = runCatching { Snapshot.read(this) }.getOrNull()
+        fun showsRefresh(snap: Snapshot) = snap.nodes.any { n -> !n.desc && words.any { w -> Text.norm(n.text).contains(Text.norm(w)) } }
+        // 카카오를 새로고침하는 설정(카카오만·둘 다)인데 카카오가 콜 대기 첫 화면이면, 옆의 티맵 목록과 상관없이 카카오로 들어간다.
+        // (예전엔 화면 어디든 새로고침이 보이면 목록으로 보고 티맵을 대상으로 잡아, 카카오는 '콜 리스트'를 안 눌렀음)
+        val mode = ConfigStore.get(this).refreshApps
+        val kakao = if (mode != "tmap" && now != null && words.isNotEmpty())
+            now.packages.firstOrNull { pkg ->
+                "kakao" in pkg.lowercase() || (CallApps.kind(pkg, now) == CallApps.Kind.KAKAO &&
+                    now.only(pkg).nodes.any { Text.norm(it.text).contains(Text.norm("콜 리스트")) })
+            } else null
+        val kakaoWaiting = kakao != null && !showsRefresh(now!!.only(kakao))
         // 목록 화면(새로고침 글자가 보임)이면 그대로 시작.
-        val onList = words.isEmpty() || now == null ||
-            now.nodes.any { n -> !n.desc && words.any { w -> Text.norm(n.text).contains(Text.norm(w)) } }
+        val onList = !kakaoWaiting && (words.isEmpty() || now == null || showsRefresh(now))
         // 목록 화면이면 그 앱을 콜 앱으로 기억해 둔다 (다음에 다른 화면에서 시작할 때 열 수 있게).
         if (onList && now != null) {
             CallApps.mainPackage(now, words)?.let { if (prefs.callApp != it) prefs.callApp = it }
@@ -230,7 +247,12 @@ class CallService : AccessibilityService() {
         val appInFront = !onList && app != null && now != null && app in now.packages
         var nav = false
         var startTarget = target
-        if (appInFront) {
+        if (kakaoWaiting) {
+            nav = true
+            startTarget = kakao
+            if (prefs.callApp != kakao) prefs.callApp = kakao
+            CallLog.add(this, "이동", "카카오가 콜 대기 화면 → '콜 리스트' 눌러 들어감", "", "시작", "")
+        } else if (appInFront) {
             nav = true
             startTarget = app
         } else if (!onList) {
@@ -238,11 +260,11 @@ class CallService : AccessibilityService() {
             when {
                 app == null -> {
                     CallLog.add(this, "이동", "콜 앱을 아직 몰라 열지 못함", "", "시작", "")
-                    Toast.makeText(this, "콜 리스트 화면에서 한 번 시작해 주세요 (그다음부터는 자동으로 콜 앱을 열어요)", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "콜 리스트 화면에서 한 번 시작해 주십시오 (그다음부터는 자동으로 콜 앱을 엽니다)", Toast.LENGTH_LONG).show()
                 }
                 launch == null -> {
                     CallLog.add(this, "이동", "콜 앱($app)을 여는 방법을 못 찾음", "", "시작", "")
-                    Toast.makeText(this, "콜 앱을 열지 못했어요", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "콜 앱을 열지 못했습니다", Toast.LENGTH_LONG).show()
                 }
                 else -> {
                     launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -255,7 +277,7 @@ class CallService : AccessibilityService() {
                         }
                         .onFailure {
                             CallLog.add(this, "이동", "콜 앱을 열지 못함: ${it.message}", "", "시작", "")
-                            Toast.makeText(this, "콜 앱을 열지 못했어요", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "콜 앱을 열지 못했습니다", Toast.LENGTH_LONG).show()
                         }
                 }
             }
@@ -349,8 +371,8 @@ class CallService : AccessibilityService() {
                 stopWatch()
                 if (onTrip) setTrip(false)
                 OverlayAsk.show(this,
-                    if (done) "운행이 끝난 것 같아요" else "콜 목록으로 돌아왔어요",
-                    if (done) "콜 대기 화면으로 돌아왔어요. 바로콜을 다시 시작할까요?\n시작을 누르면 콜 리스트로 들어가서 찾아요." else "배정 완료 화면이 안 보였어요 (수락이 안 됐을 수 있어요). 바로콜을 다시 시작할까요?",
+                    if (done) "운행이 끝난 것 같습니다" else "콜 목록으로 돌아왔습니다",
+                    if (done) "콜 대기 화면으로 돌아왔습니다. 바로콜을 다시 시작하시겠습니까?\n시작을 누르면 콜 리스트로 들어가서 찾습니다." else "배정 완료 화면이 안 보였습니다 (수락이 안 됐을 수 있습니다). 바로콜을 다시 시작하시겠습니까?",
                     "시작", "아니요", onYes = { startRun(target = pkg) })
                 return
             }

@@ -47,10 +47,6 @@ class Config(
     var preferred: String = "",
     /** 잡는 순서: price(금액)·near(가까운 순)을 쉼표로. */
     var order: String = "price,near",
-    /** 우선 선택 선호도착지 범위: 1등 콜보다 이만큼 싸도(원) 선호도착지를 먼저 잡는다. */
-    var prefPriceMargin: Int = 1000,
-    /** 우선 선택 선호도착지 범위: 1등 콜보다 출발지가 이만큼 멀어도(km) 선호도착지를 먼저 잡는다. */
-    var prefKmMargin: Double = 1.0,
     /** 테스트 모드: 잡을 콜이어도 '수락'은 누르지 않고 멈춘다 (기록만). */
     var practice: Boolean = true,
     /** 최소 수락 요금: 운행 [baseMinutes]분까지는 이 금액 이상이면 수락. */
@@ -95,13 +91,29 @@ class Config(
     /** 업단가 (비·눈 올 때 카카오가 올려 주는 단가, 선우): 켜면 운행 1분당 [UP_FARE]원을 필요한 금액에 더한다. 운행 시간을 모르면 0. */
     var upOn: Boolean = false
 
+    /** 탈출모드 (선우): 켜면 도착지가 '동'인 콜만, 금액은 기본 금액 + 기본 시간 뒤 1분당 [ESCAPE_FARE]원. 칠한 칸(시내) 콜을 수락하면 저절로 꺼짐. */
+    var escapeOn: Boolean = false
+
+    /** 탈출모드를 켤 때의 설정 (끌 때 되돌림, 선우). 비어 있으면 없음. */
+    var escapeSaved: String = ""
+
+    /** 탈출모드 금액: 기본 시간까지 기본 금액, 그 뒤 1분(남는 분 올림)마다 [ESCAPE_FARE]원. */
+    fun escapePrice(minutes: Int?): Int? {
+        if (minutes == null) return null
+        val over = Math.ceil(minutes - baseMinutes - 1e-9).toInt().coerceAtLeast(0)
+        return basePrice + over * ESCAPE_FARE
+    }
+
+    /** 선호도착지 열기 (선우, 늘 켜짐): 선호도착지로 가는 콜은 금액이 모자라도 상세를 열어 두고(자동 닫기 시간) 수락은 직접. */
+    val preferOpen: Boolean get() = true
+
     /** 업단가: 운행 시간 × [UP_FARE]원 (고정 금액 지역은 빼고). */
     fun upFor(minutes: Int?): Int = if (upOn && minutes != null) minutes * UP_FARE else 0
 
     /** 고정 금액 지역 목록. */
     val fixedAreas: MutableList<FixedArea> = mutableListOf()
 
-    /** 운행하지 않는 지역 (전국 칸 글자: '전라남도', '충청북도 청주시 청원구 오창읍'). 이 안으로 가는 콜은 안 잡음. */
+    /** 운행 제외 지역 (전국 칸 글자: '전라남도', '충청북도 청주시 청원구 오창읍'). 이 안으로 가는 콜은 안 잡음. */
     val noGo: MutableList<String> = mutableListOf()
     /** 지도 칸(250m, [Grid])에서 칠한 칸 = 가는 곳. 칠한 칸이 있는 시·군은 칠한 칸으로 가는 콜만. */
     val cells: MutableSet<String> = linkedSetOf()
@@ -115,7 +127,6 @@ class Config(
         .put("maxStartKm", maxStartKm).put("never", never)
         .put("refreshText", refreshText)
         .put("practice", practice).put("preferred", preferred).put("order", order)
-        .put("prefPriceMargin", prefPriceMargin).put("prefKmMargin", prefKmMargin)
         .put("basePrice", basePrice).put("baseMinutes", baseMinutes).put("stepMinutes", stepMinutes).put("stepPrice", stepPrice)
         .put("refreshOnly", refreshOnly)
         .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
@@ -124,9 +135,11 @@ class Config(
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
-        .put("upOn", upOn)
+        .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
 
     companion object {
+        /** 탈출모드: 기본 시간 뒤 1분당 금액. */
+        const val ESCAPE_FARE = 300
         /** 업단가: 운행 1분당 더하는 금액. */
         const val UP_FARE = 150
         /** 시외 할증: 운행 1분당 더하는 금액. */
@@ -166,8 +179,6 @@ class Config(
                 REFRESH_MS,
                 preferred = o.optString("preferred", ""),
                 order = o.optString("order", "price,near"),
-                prefPriceMargin = o.optInt("prefPriceMargin", 1000).coerceAtLeast(0),
-                prefKmMargin = o.dbl("prefKmMargin", 1.0).coerceAtLeast(0.0),
                 practice = o.optBoolean("practice", true),
                 basePrice = o.optInt("basePrice", 12_000).coerceAtLeast(0),
                 baseMinutes = Math.round(o.dbl("baseMinutes", 5.0).coerceAtLeast(0.0)).toDouble(),
@@ -201,6 +212,8 @@ class Config(
             c.closeSec = o.optInt("closeSec", 3).coerceIn(1, 30)
             c.ruralFareOn = o.optBoolean("ruralFareOn", false)
             c.upOn = o.optBoolean("upOn", false)
+            c.escapeOn = o.optBoolean("escapeOn", false)
+            c.escapeSaved = o.optString("escapeSaved", "")
             return c
         }
 
@@ -259,6 +272,35 @@ object ConfigStore {
     fun replace(context: Context, c: Config) {
         cache = c
         save(context)
+    }
+
+    /** 탈출모드 켜기: 지금 설정을 기억해 둔다. */
+    fun escapeStart(context: Context) {
+        val c = get(context)
+        if (c.escapeOn) return
+        c.escapeSaved = c.toJson().put("escapeOn", false).put("escapeSaved", "").toString()
+        c.escapeOn = true
+        save(context)
+    }
+
+    /**
+     * 탈출모드 끄기: 켤 때 기억한 설정으로 되돌린다 (선우: 켠 뒤 바꾼 출발지 거리 등도 원래대로).
+     * 테스트 모드 두 스위치는 지금 값을 그대로 둔다.
+     */
+    fun escapeEnd(context: Context) {
+        val c = get(context)
+        val back = c.escapeSaved.takeIf { it.isNotBlank() }?.let { runCatching { Config.fromJson(JSONObject(it)) }.getOrNull() }
+        if (back == null) {
+            c.escapeOn = false
+            c.escapeSaved = ""
+            save(context)
+            return
+        }
+        back.practice = c.practice
+        back.tmapPractice = c.tmapPractice
+        back.escapeOn = false
+        back.escapeSaved = ""
+        replace(context, back)
     }
 }
 

@@ -15,7 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 
 /**
- * 플로팅 메뉴: ▶/■, 판정 보기, 화면 글자, 접기, 닫기.
+ * 플로팅 메뉴: ▶/■, 설정, 접기, 닫기 (판정·글자 버튼은 기록으로 대신해 삭제, 선우).
  * 아무 곳이나 누른 채 끌면 옮겨지고, 위치는 화면 크기(폴드 접힘/펼침)별로 기억한다.
  */
 class Controller(private val service: CallService) {
@@ -42,7 +42,8 @@ class Controller(private val service: CallService) {
     private val root = DragFrame(ctx)
     private val pill = ctx.vbox(2)
     private val bubble = FrameLayout(ctx)
-    private lateinit var play: ImageView
+    private lateinit var play: FrameLayout
+    private lateinit var playIcon: StateIcon
     private lateinit var playSpin: Spinner
     private lateinit var bubbleSpin: Spinner
     private var shown = false
@@ -84,7 +85,7 @@ class Controller(private val service: CallService) {
     fun setRunning(value: Boolean) {
         running = value
         if (!shown) return
-        play.setImageResource(if (value) R.drawable.ic_stop else R.drawable.ic_play)
+        playIcon.shape = if (value) StateIcon.Shape.STOP else StateIcon.Shape.PLAY
         play.contentDescription = if (value) "정지" else "시작"
         playSpin.spin(value)
         bubbleSpin.spin(value)
@@ -105,12 +106,13 @@ class Controller(private val service: CallService) {
     private var notFound = false
 
     /**
-     * 접힌 동그라미의 상태 모양 (선우 요청): 찾는 중 ▶, 운행 중 ⏸, 정지 ■ (빨간 바탕에 흰색).
+     * 접힌 동그라미의 상태 모양 (선우 요청): 찾는 중 바로콜 마크(번개 반짝임), 운행 중 ⏸, 정지 ■ (빨간 바탕에 흰색).
      * 새로고침을 못 찾으면 예전처럼 '못찾음' 글자.
      */
     private fun showState() {
         if (!shown) return
         if (running && notFound) {
+            bubbleSpin.visibility = View.VISIBLE
             bubbleIcon.visibility = View.GONE
             bubbleText.visibility = View.VISIBLE
             bubbleText.text = "못찾음"
@@ -121,12 +123,14 @@ class Controller(private val service: CallService) {
             bubbleText.visibility = View.GONE
             bubbleIcon.visibility = View.VISIBLE
             val shape = when {
-                running -> StateIcon.Shape.PLAY
+                running -> StateIcon.Shape.MARK
                 trip -> StateIcon.Shape.PAUSE
                 else -> StateIcon.Shape.STOP
             }
             bubbleIcon.shape = shape
             bubbleIcon.color = Palette.ON_DARK
+            // 찾는 중은 바로콜 아이콘만 (도는 테두리 없이 번개만 반짝임, 선우).
+            bubbleSpin.visibility = if (shape == StateIcon.Shape.MARK) View.GONE else View.VISIBLE
         }
         bubble.contentDescription = when {
             running && notFound -> "새로고침 못 찾음, 메뉴 펼치기"
@@ -148,14 +152,17 @@ class Controller(private val service: CallService) {
         pill.setPadding(sdp(6), sdp(8), sdp(6), sdp(8))
         pill.elevation = sdp(10).toFloat()
         pill.gravity = Gravity.CENTER_HORIZONTAL
-        play = ImageView(ctx).apply {
-            setImageResource(R.drawable.ic_play)
-            imageTintList = android.content.res.ColorStateList.valueOf(Palette.CARD)
+        // ▶/■ 모양은 접힌 동그라미와 같은 크기 (선우): 안쪽 반지름이 둘 다 (54/2 - 7)dp = 20dp.
+        playIcon = StateIcon(ctx, (sdp(52) - sdp(54)) / 2f + sdp(3).toFloat() + sdp(4).toFloat()).apply {
+            shape = StateIcon.Shape.PLAY
+            color = Palette.CARD
+        }
+        play = FrameLayout(ctx).apply {
             background = pressable(oval(Palette.ACCENT), onDark = true)
-            val pad = sdp(14)
-            setPadding(pad, pad, pad, pad)
+            isClickable = true
             contentDescription = "시작"
             setOnClickListener { service.toggleRun() }
+            addView(playIcon, FrameLayout.LayoutParams(MATCH, MATCH))
         }
         // 작동 중이면 버튼 둘레에 도는 테두리.
         val playBox = FrameLayout(ctx)
@@ -165,8 +172,6 @@ class Controller(private val service: CallService) {
         pill.addView(playBox, lp(sdp(62), sdp(62)))
         count = ctx.label("", 11f * sc, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         pill.addView(count, lp(sdp(52), WRAP).apply { topMargin = sdp(4) })
-        pill.addView(textButton("판정") { service.toggleJudgePanel() })
-        pill.addView(textButton("글자") { service.toggleTextPanel() })
         pill.addView(iconButton(R.drawable.ic_settings, "바로콜 설정 화면") { openApp() })
         pill.addView(iconButton(R.drawable.ic_minimize, "접기") { setCollapsed(true) })
         pill.addView(iconButton(R.drawable.ic_close, "닫기") { service.closeController() })
@@ -210,13 +215,6 @@ class Controller(private val service: CallService) {
         val i = android.content.Intent(service, MainActivity::class.java)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         runCatching { service.startActivity(i) }
-    }
-
-    private fun textButton(text: String, onClick: () -> Unit) = ctx.label(text, 13f * sc, Palette.ON_DARK, BOLD).apply {
-        gravity = Gravity.CENTER
-        background = pressable(roundRect(0x22FFFFFF, sdp(16).toFloat()), onDark = true)
-        setOnClickListener { onClick() }
-        layoutParams = lp(sdp(52), sdp(40)).apply { topMargin = sdp(6) }
     }
 
     private fun iconButton(res: Int, desc: String, onClick: () -> Unit) = ImageView(ctx).apply {

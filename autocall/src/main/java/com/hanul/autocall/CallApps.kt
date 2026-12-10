@@ -13,10 +13,32 @@ object CallApps {
         return if (app.nodes.any { val t = Text.norm(it.text); t.contains("콜카드") || t.contains("오픈콜") || t.contains("티맵") }) Kind.TMAP else Kind.KAKAO
     }
 
-    /** 앱마다 화면에 보이는 새로고침 글자 노드 (아이콘의 숨은 이름표는 빼고, 맨 아래 것). */
+    /** 콜 앱이 아닌 게 분명한 앱 (같이 띄운 채팅·브라우저 등의 '새로고침' 글자를 누르지 않게). */
+    private val NOT_CALL = listOf("anthropic", "claude", "chrome", "browser", "launcher", "systemui", "settings",
+        "youtube", "naver", "google", "samsung.android", "sec.android", "kakao.talk", "messag")
+
+    /**
+     * 콜 앱(카카오·티맵 대리)인지: 앱 이름에 kakao(카카오톡 빼고)·tmap·driver가 있거나,
+     * 그 밖의 앱은 화면에 콜 앱 글자('콜 리스트'·'콜카드'·'오픈콜'·'콜 찾기', 팝업 '넘기기'·'콜 수락' 버튼)가 있을 때만.
+     */
+    fun isCallApp(pkg: String, s: Snapshot): Boolean {
+        if (isCallName(pkg)) return true
+        val p = pkg.lowercase()
+        if (NOT_CALL.any { it in p }) return false
+        return s.only(pkg).nodes.any { n -> Text.norm(n.text).let { it.contains("콜리스트") || it.contains("콜카드") || it.contains("오픈콜") || it.contains("콜찾기") || it == "넘기기" || it == "콜수락" || it == "콜수락하기" } }
+    }
+
+    /** 앱 이름만으로 대리 콜 앱인지 (kakao(카카오톡 빼고)·tmap·driver). */
+    fun isCallName(pkg: String): Boolean {
+        val p = pkg.lowercase()
+        return "kakao.talk" !in p && ("kakao" in p || "tmap" in p || "driver" in p)
+    }
+
+    /** 콜 앱마다 화면에 보이는 새로고침 글자 노드 (아이콘의 숨은 이름표는 빼고, 맨 아래 것). 콜 앱이 아닌 앱은 빼고. */
     fun refreshButtons(s: Snapshot, words: List<String>): Map<String, Node> {
         val out = LinkedHashMap<String, Node>()
         for (pkg in s.packages) {
+            if (!isCallApp(pkg, s)) continue
             val app = s.only(pkg)
             words.firstNotNullOfOrNull { w ->
                 app.nodes.filter { !it.desc && Text.norm(it.text).contains(Text.norm(w)) }.maxByOrNull { it.bounds.top }

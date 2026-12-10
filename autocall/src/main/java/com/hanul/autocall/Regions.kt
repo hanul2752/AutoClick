@@ -359,7 +359,7 @@ class RegionPicker(
             addView(head, lp(MATCH, WRAP))
             addView(chipScroll, lp(MATCH, WRAP))
             addView(listScroll, lp(MATCH, 0, 1f))
-            addView(c.label("동그라미를 누르면 고르고, 다시 누르면 빠져요. 위 단계를 고르면 그 안이 모두 들어가고, 안에서 하나를 누르면 그것만 빠져요. –는 일부만 고른 곳이에요. 이름을 누르면 안으로 들어가요.", 12f, Palette.TEXT2)
+            addView(c.label("동그라미를 누르면 고르고, 다시 누르면 빠집니다. 위 단계를 고르면 그 안이 모두 들어가고, 안에서 하나를 누르면 그것만 빠집니다. –는 일부만 고른 곳입니다. 이름을 누르면 안으로 들어갑니다.", 12f, Palette.TEXT2)
                 .apply { setPadding(c.dp(4), 0, c.dp(4), 0) })
             addView(bottom, lp(MATCH, WRAP))
         }
@@ -382,7 +382,7 @@ class RegionPicker(
 
     fun show() {
         if (roots.isEmpty()) {
-            android.widget.Toast.makeText(context, "지역 자료를 읽지 못했어요", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(context, "지역 자료를 읽지 못했습니다", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         render()
@@ -521,7 +521,7 @@ class RegionPicker(
             background = pressable(roundRect(0, 0f))
             setOnClickListener {
                 if (lock && !hasKids) {
-                    android.widget.Toast.makeText(c, "공통 콜 선택 제외지역이에요 (공통 조건에서 바꿔요)", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(c, "공통 콜 선택 제외지역입니다 (기본설정에서 바꿀 수 있습니다)", android.widget.Toast.LENGTH_SHORT).show()
                 } else if (hasKids) {
                     at = r
                     render()
