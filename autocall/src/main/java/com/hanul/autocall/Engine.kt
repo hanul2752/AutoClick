@@ -89,7 +89,7 @@ class Engine(
         if (running) return
         running = true
         val first = Snapshot.read(service)
-        target = startTarget ?: refreshPackage(first, Text.words(ConfigStore.get(ctx).refreshText)) ?: first.packages.firstOrNull()
+        target = startTarget ?: refreshPackage(first, Text.words(ConfigStore.get(ctx).refreshText)) ?: first.packages.firstOrNull { CallApps.isCallApp(it, first) }
         nextRefreshAt = SystemClock.uptimeMillis() + refreshDelay()
         waitUntil = 0L
         rejected.clear()
@@ -255,7 +255,7 @@ class Engine(
             lastFullRead = now
             callPkgs.clear()
             target?.let { callPkgs += it }
-            if (cfg.refreshApps != "kakao") callPkgs += raw.packages.filter { CallApps.kind(it, raw) == CallApps.Kind.TMAP }
+            if (cfg.refreshApps != "kakao") callPkgs += raw.packages.filter { CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }
         }
         if (navUntil > 0 && !navigateStep(raw, Text.words(cfg.refreshText), now)) return
         if (refreshOnly) {
@@ -280,7 +280,7 @@ class Engine(
         }
 
         // 티맵: 새로고침 앱에 티맵을 골랐을 때만 티맵 화면도 판단한다. 아니면 티맵 화면은 안 본다.
-        val tmapPkgs = raw.packages.filter { it != target && CallApps.kind(it, raw) == CallApps.Kind.TMAP }.toSet()
+        val tmapPkgs = raw.packages.filter { it != target && CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }.toSet()
         val judgeTmap = cfg.refreshApps != "kakao"
         val whole = raw
         val s = if (judgeTmap || tmapPkgs.isEmpty()) raw else Snapshot(raw.nodes.filter { it.pkg !in tmapPkgs }, raw.packages - tmapPkgs)
@@ -579,7 +579,7 @@ class Engine(
         if (words.isEmpty() || now - navTapAt < 1500 || !ConfigStore.get(ctx).autoReturn) return false
         val app = s.only(target)
         if (findRefresh(app, words) != null) return false
-        val btn = navButton(app) ?: navButton(s) ?: return false
+        val btn = navButton(app) ?: s.packages.filter { CallApps.isCallApp(it, s) }.firstNotNullOfOrNull { navButton(s.only(it)) } ?: return false
         navTapAt = now
         CallLog.add(ctx, "이동", "콜 대기 화면 → '$NAV_WORD' 누름", "", "화면", "")
         click(btn)
