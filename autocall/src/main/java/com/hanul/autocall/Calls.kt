@@ -468,7 +468,7 @@ object Judge {
             return Judgement(Verdict.SKIP, "출발지 ${Text.km(c.startKm)}km (${Text.km(cfg.maxStartKm)}km 초과)")
         }
         // 고정 금액 지역: 최대 출발지 거리만 보고, 금액 이상이면 무조건 수락.
-        fixed(c, cfg, context)?.let { (a, ok) -> if (ok) return Judgement(Verdict.GRAB, "고정 금액 지역 '${a.name}' %,d원 이상".format(a.price)) }
+        fixed(c, cfg, context)?.let { (a, ok) -> if (ok) return Judgement(Verdict.GRAB, "귀환모드 '${a.name}' %,d원 이상".format(a.price)) }
         Text.containsAny(c.full, Text.words(cfg.never))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
         if (c.dest.isBlank()) return later(final, "도착지를 못 읽음")
         if (cfg.escapeOn) return escape(context, c, cfg, final)
@@ -534,8 +534,8 @@ object Judge {
             else -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 최대 ${Text.km(cfg.maxStartKm)}km"
         }
         fixed(c, cfg, context)?.let { (a, ok) ->
-            out += if (ok) "✓ 고정 금액 지역 '${a.name}': ${won(c.price!!)} ≥ ${won(a.price)} → 무조건 수락"
-            else "✗ 고정 금액 지역 '${a.name}': 금액 ${c.price?.let { won(it) } ?: "?"} < ${won(a.price)} → 일반 판단"
+            out += if (ok) "✓ 귀환모드 '${a.name}': ${won(c.price!!)} ≥ ${won(a.price)} → 무조건 수락"
+            else "✗ 귀환모드 '${a.name}': 금액 ${c.price?.let { won(it) } ?: "?"} < ${won(a.price)} → 일반 판단"
         }
         // 도착지 지역 (시·군·구·읍)
         if (c.dest.isNotBlank()) {
