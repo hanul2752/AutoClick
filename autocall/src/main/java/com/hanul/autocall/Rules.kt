@@ -6,19 +6,6 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-/** 운행 시간별 업단가 한 단계: 운행 [maxMinutes]분까지(마지막 단계는 나머지 전부) [price]원을 더한다. */
-class UpTier(
-    var enabled: Boolean = true,
-    var maxMinutes: Int = 0,
-    var price: Int = 0,
-) {
-    fun toJson(): JSONObject = JSONObject().put("on", enabled).put("max", maxMinutes).put("price", price)
-
-    companion object {
-        fun fromJson(o: JSONObject) = UpTier(o.optBoolean("on", true), o.optInt("max", 0).coerceAtLeast(0), o.optInt("price", 0).coerceAtLeast(0))
-    }
-}
-
 /**
  * 금액을 정한 지역 묶음.
  * 고정 금액 지역: 이 지역으로 가는 콜은 [price]원 이상이면 수락.
@@ -106,27 +93,11 @@ class Config(
     /** 귀가지원콜 수락: 켜면 일반 콜처럼 판단해 '자동 수락'을 누르고, 끄면 아무것도 누르지 않고 기다린다. */
     var homeCall: Boolean = false
 
-    /** 업단가 전체 켜기 (끄면 단계와 상관없이 안 더함). */
+    /** 업단가 (비·눈 올 때 카카오가 올려 주는 단가, 선우): 켜면 운행 1분당 [UP_FARE]원을 필요한 금액에 더한다. 운행 시간을 모르면 0. */
     var upOn: Boolean = false
-    /** 업단가 단계 (운행 시간별, 기본 3단계, 최대 [UP_MAX]단계). 마지막 단계 전까지는 '몇 분까지', 마지막 단계는 나머지. */
-    val upTiers: MutableList<UpTier> = mutableListOf(UpTier(true, 20, 0), UpTier(true, 40, 0), UpTier(true, 0, 0))
 
-    /**
-     * 업단가: 운행 시간 금액에 더하는 금액 (고정 금액 지역은 빼고).
-     * 운행 시간이 든 단계 하나의 금액 (그 단계를 끄면 0). 운행 시간을 모르면 켠 단계 중 가장 큰 금액.
-     */
-    fun upFor(minutes: Int?): Int {
-        if (!upOn || upTiers.isEmpty()) return 0
-        if (minutes == null) return upTiers.filter { it.enabled }.maxOfOrNull { it.price } ?: 0
-        val t = upTiers[upStep(minutes) - 1]
-        return if (t.enabled) t.price.coerceAtLeast(0) else 0
-    }
-
-    /** 운행 [minutes]분이 몇 단계인지 (1~단계 수). */
-    fun upStep(minutes: Int): Int {
-        for (i in 0 until upTiers.size - 1) if (minutes <= upTiers[i].maxMinutes) return i + 1
-        return upTiers.size.coerceAtLeast(1)
-    }
+    /** 업단가: 운행 시간 × [UP_FARE]원 (고정 금액 지역은 빼고). */
+    fun upFor(minutes: Int?): Int = if (upOn && minutes != null) minutes * UP_FARE else 0
 
     /** 고정 금액 지역 목록. */
     val fixedAreas: MutableList<FixedArea> = mutableListOf()
@@ -154,11 +125,11 @@ class Config(
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
-        .put("upOn", upOn).put("upTiers", JSONArray().apply { upTiers.forEach { put(it.toJson()) } })
+        .put("upOn", upOn)
 
     companion object {
-        /** 업단가 단계는 최대 이만큼까지 추가할 수 있다. */
-        const val UP_MAX = 10
+        /** 업단가: 운행 1분당 더하는 금액. */
+        const val UP_FARE = 150
         /** 시외 할증: 운행 1분당 더하는 금액. */
         const val RURAL_FARE = 150
         /** 새로고침 간격 (고정). */
@@ -228,12 +199,7 @@ class Config(
             c.homeCall = o.optBoolean("homeCall", false)
             c.closeSec = o.optInt("closeSec", 3).coerceIn(1, 30)
             c.ruralFareOn = o.optBoolean("ruralFareOn", false)
-            val tiers = o.optJSONArray("upTiers")
-            if (tiers != null && tiers.length() >= 3) {
-                c.upOn = o.optBoolean("upOn", false)
-                c.upTiers.clear()
-                for (i in 0 until minOf(tiers.length(), UP_MAX)) c.upTiers += UpTier.fromJson(tiers.getJSONObject(i))
-            }
+            c.upOn = o.optBoolean("upOn", false)
             return c
         }
 
