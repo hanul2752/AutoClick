@@ -175,6 +175,10 @@ class Engine(
             CallLog.add(ctx, "알림", "상단 알림 (콜 아님) → 안 누름", all, "${CallApps.kind(pkg, Snapshot(emptyList(), setOf(pkg))).label} · 상단 알림", "")
             return
         }
+        Text.containsAny(all, Text.words(cfg.never))?.let {
+            CallLog.add(ctx, Verdict.SKIP.label, "상단 알림: 콜 제외 단어 '$it' → 안 누름", all, "상단 알림", "")
+            return
+        }
         // 이미 상세를 열었거나 기다리는 중이면 그 콜부터 끝낸다.
         if (now < waitUntil || holdKey.isNotEmpty()) {
             CallLog.add(ctx, "알림", "상단 알림 콜 (다른 콜을 보는 중이라 안 누름)", all, "상단 알림", "")
@@ -350,9 +354,11 @@ class Engine(
             val call = CallReader.popup(s)
             // (팝업은 카카오 모양: 확인·넘기기)
             val pk = popupKey(call)
-            val again = (pk.isNotEmpty() && pk in rejected) || (pk.isEmpty() && now - lastPopupRejectAt < POPUP_AGAIN_MS)
+            val never = Text.containsAny(s.nodes.joinToString(" ") { it.text }, Text.words(cfg.never))
+            val again = never != null || (pk.isNotEmpty() && pk in rejected) || (pk.isEmpty() && now - lastPopupRejectAt < POPUP_AGAIN_MS)
             if (again) {
-                if (pk != lastPopupKey) record(Judgement(Verdict.SKIP, "상세에서 안 잡은 콜 → 넘기기"), call, s, "팝업", notify = false, pkg = pass.pkg)
+                val why = if (never != null) "콜 제외 단어 '$never' → 넘기기" else "상세에서 안 잡은 콜 → 넘기기"
+                if (pk != lastPopupKey) record(Judgement(Verdict.SKIP, why), call, s, "팝업", notify = false, pkg = pass.pkg)
                 lastPopupKey = pk
                 tap(pass, cfg.jitter)
                 settle(600)
@@ -389,11 +395,13 @@ class Engine(
             val card = CallReader.card(app) ?: continue
             cardBox = card.box
             val c = card.call
-            if (c.key in rejected) {
+            val never = Text.containsAny(c.full, Text.words(cfg.never))
+            if (never != null || c.key in rejected) {
                 if (card.close != null && cardKey != c.key) {
                     cardKey = c.key
                     tap(card.close, cfg.jitter)
-                    CallLog.add(ctx, "콜카드", "상세에서 안 잡은 콜카드 → X로 지움", c.describe(), appWhere(pkg, app, "콜카드"), "")
+                    val why = if (never != null) "콜카드: 콜 제외 단어 '$never' → 안 누르고 X로 지움" else "상세에서 안 잡은 콜카드 → X로 지움"
+                    CallLog.add(ctx, "콜카드", why, c.describe(), appWhere(pkg, app, "콜카드"), "")
                     settle(600)
                     return
                 }

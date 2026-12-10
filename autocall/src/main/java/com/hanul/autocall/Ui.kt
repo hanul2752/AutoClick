@@ -35,8 +35,8 @@ object Palette {
     val LINE = 0xFFE4DED3.toInt()
     val DARK = 0xFF24211D.toInt()
     val ON_DARK = 0xFFF5F2EC.toInt()
-    val ACCENT = 0xFFC8461F.toInt()
-    val ACCENT_SOFT = 0xFFFBE3D9.toInt()
+    val ACCENT = 0xFF2F6FB5.toInt()
+    val ACCENT_SOFT = 0xFFDDE8F5.toInt()
     val LONG = 0xFF2F6B4F.toInt()
     val SWIPE = 0xFF4B4FC9.toInt()
 }
@@ -389,7 +389,8 @@ fun Context.slider(min: Int, max: Int, value: Int, format: (Int) -> String, onCh
 /** 스위치 모양: 크게, 켜짐은 주황 꽉 채움·꺼짐은 진한 회색, 안에 '켜짐/꺼짐' 글자. */
 fun android.widget.Switch.warmStyle() {
     val c = context
-    val knob = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Palette.CARD) }
+    // 손잡이: 흰 동그라미에 진한 테두리 (바탕이 흰색이어도 또렷하게).
+    val knob = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Palette.CARD); setStroke(c.dp(2), SWITCH_KNOB_EDGE) }
     thumbDrawable = SizedDrawable(android.graphics.drawable.InsetDrawable(knob, c.dp(3)), c.dp(32), c.dp(32))
     trackDrawable = SwitchTrack(c)
     thumbTintList = null
@@ -431,7 +432,7 @@ private class SwitchTrack(private val c: Context) : Drawable() {
         val b = bounds
         rect.set(b)
         val r = b.height() / 2f
-        bg.color = if (on) Palette.ACCENT else SWITCH_OFF
+        bg.color = if (on) SWITCH_ON else SWITCH_OFF
         bg.alpha = a
         canvas.drawRoundRect(rect, r, r, bg)
         val knob = b.height().toFloat()
@@ -448,5 +449,11 @@ private class SwitchTrack(private val c: Context) : Drawable() {
     override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
 
-/** 꺼진 스위치 바탕색: 흰 카드 위에서도 또렷한 진한 회색. */
-private const val SWITCH_OFF = 0xFFA39B8F.toInt()
+/** 스위치 손잡이 테두리: 진한 글자색. */
+private const val SWITCH_KNOB_EDGE = 0xFF24211D.toInt()
+
+/** 켜진 스위치 바탕색: 녹색. */
+private const val SWITCH_ON = 0xFF2E9E5B.toInt()
+
+/** 꺼진 스위치 바탕색: 빨간색. */
+private const val SWITCH_OFF = 0xFFD64541.toInt()

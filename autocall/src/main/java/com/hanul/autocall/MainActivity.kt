@@ -212,10 +212,10 @@ class MainActivity : Activity() {
         }.apply { setPadding(dp(8), dp(4), dp(8), 0) }, lp(MATCH, WRAP))
         addView(label(
             if (cfg.practice) "연습 모드 · 수락은 누르지 않아요" else "실전 · 맞는 콜은 수락까지 눌러요",
-            13f, if (cfg.practice) 0xFF2F6FED.toInt() else Palette.ACCENT, HEAVY,
+            13f, if (cfg.practice) Palette.TEXT2 else Palette.ACCENT, HEAVY,
         ).apply {
             gravity = Gravity.CENTER
-            background = roundRect(if (cfg.practice) 0xFFE0E9FC.toInt() else Palette.ACCENT_SOFT, dp(14).toFloat())
+            background = roundRect(if (cfg.practice) Palette.SOFT else Palette.ACCENT_SOFT, dp(14).toFloat())
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }, lp(WRAP, WRAP).apply { topMargin = dp(10) })
     }
@@ -321,7 +321,7 @@ class MainActivity : Activity() {
             "선호도착지 범위" to "%,d원 싸도 · ${Text.km(c.prefKmMargin)}km 멀어도".format(c.prefPriceMargin),
             "팝업" to "확인 눌러 상세에서 판정",
             "운행하지 않는 지역" to "${c.noGo.size}곳",
-            "비선호지역" to "${c.dislikes.count { it.enabled }}개 켜짐",
+            "비선호지역" to (c.dislikes.firstOrNull { it.enabled }?.let { "${Text.words(it.places).size}곳 +%,d원".format(it.price) } ?: "없음"),
             "고정 금액 지역" to "${c.fixedAreas.count { it.enabled }}개 켜짐",
             "연습 모드" to (if (c.practice) "켜짐 (수락 안 누름)" else "꺼짐 (수락 누름)"),
         )
@@ -358,7 +358,7 @@ class MainActivity : Activity() {
             warmStyle()
             setOnCheckedChangeListener { _, v -> f.enabled = v; save(); render(); onChange() }
         })
-        setOnClickListener { if (dislike) editDislike(f) else editFixed(f, onChange) }
+        setOnClickListener { editFixed(f, onChange) }
         layoutParams = lp(MATCH, WRAP).apply { bottomMargin = dp(8) }
     }
 
@@ -468,88 +468,85 @@ class MainActivity : Activity() {
     }
 
     /** 지역 설정 탭: 운행하지 않는 지역, 비선호지역. */
-    private fun areaTab() {
-        val c = cfg
-        content.addView(sectionTitle("운행하지 않는 지역", "+ 추가", 24f) { pickNoGo() })
-        content.addView(label("여기 넣은 지역으로 가는 콜은 안 잡아요. 나머지 지역은 모두 최소 수락 요금(운행 시간)으로 판단해요. " +
-            "도·시·군·구·읍으로 고를 수 있고, 도를 고르면 그 안 전부가 빠져요.", 12f, Palette.TEXT2)
-            .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
+    /** 지역 체크 목록들 (다시 그려도 체크한 것이 남게 화면에 하나씩만 둔다). */
+    private val trees = HashMap<String, CheckTree>()
+    private val treeSave = HashMap<String, android.widget.TextView>()
+    private val treeSaved = HashMap<String, () -> List<String>>()
+    private var dislikePriceField: EditText? = null
+
+    private fun showTreeSave(key: String, extraDirty: Boolean = false) {
+        val b = treeSave[key] ?: return
+        val t = trees[key] ?: return
+        val n = t.tokens().size
+        val dirty = extraDirty || t.tokens().toSet() != treeSaved[key]?.invoke()?.toSet()
+        b.text = if (dirty) "저장 (${n}곳)" else "저장됨 (${n}곳)"
+        b.alpha = if (dirty) 1f else 0.5f
+    }
+
+    /** 제목·설명·체크 목록·저장 버튼. [extra]는 목록과 저장 버튼 사이에 넣을 칸(비선호 금액). */
+    private fun treeSection(key: String, title: String, desc: String, current: () -> List<String>,
+                            extra: View? = null, extraDirty: () -> Boolean = { false }, onSave: (List<String>) -> Unit) {
+        treeSaved[key] = current
+        content.addView(header(title))
+        content.addView(label(desc, 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
+        val tree = trees[key] ?: CheckTree(this, Korea.detailed(this), current()) { showTreeSave(key, extraDirty()) }.also { trees[key] = it }
+        (tree.view.parent as? android.view.ViewGroup)?.removeView(tree.view)
         content.addView(card().apply {
-            if (c.noGo.isEmpty()) addView(label("아직 없어요. '+ 추가'로 골라요.", 13f, Palette.TEXT2))
-            c.noGo.forEachIndexed { i, t ->
-                if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
-                addView(hbox(8).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    minimumHeight = dp(48)
-                    addView(label(Korea.short(t), 15f, Palette.TEXT, BOLD), lp(0, WRAP, 1f))
-                    addView(label("✕", 16f, Palette.TEXT2, BOLD).apply {
-                        gravity = Gravity.CENTER
-                        isClickable = true
-                        background = pressable(oval(0))
-                        contentDescription = "${Korea.short(t)} 빼기"
-                        setOnClickListener { c.noGo.remove(t); save(); render() }
-                    }, lp(dp(44), dp(44)))
-                }, lp(MATCH, WRAP))
+            addView(tree.view, lp(MATCH, WRAP))
+            if (extra != null) {
+                (extra.parent as? android.view.ViewGroup)?.removeView(extra)
+                addView(extra, lp(MATCH, WRAP).apply { topMargin = dp(10) })
             }
         })
-        content.addView(sectionTitle("비선호지역", "+ 추가", 24f) { editDislike(null) }, lp(MATCH, WRAP).apply { topMargin = dp(12) })
-        content.addView(label("여기 넣은 지역으로 가는 콜은 최소 수락 요금(운행 시간)에 정한 금액을 더해서, 그 이상이면 잡아요.", 12f, Palette.TEXT2)
-            .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
-        if (c.dislikes.isEmpty()) content.addView(card().apply { addView(label("아직 없어요.", 13f, Palette.TEXT2)) })
-        c.dislikes.forEach { content.addView(fixedRow(it, Palette.CARD, dislike = true) {}) }
-    }
-
-    private fun pickNoGo() {
-        val c = cfg
-        RegionPicker(this, "운행하지 않는 지역", c.noGo, { words ->
-            c.noGo.clear()
-            c.noGo += words.distinct()
+        val saveBtn = pillButton("저장", Palette.ACCENT, Palette.CARD, heightDp = 52) {
+            val t = trees[key] ?: return@pillButton
+            onSave(t.tokens())
             save()
-            render()
-        }, eupOnly = true, tree = Korea.roots(this)).show()
+            Toast.makeText(this, "$title ${t.tokens().size}곳 저장", Toast.LENGTH_SHORT).show()
+            showTreeSave(key)
+        }
+        treeSave[key] = saveBtn.getChildAt(saveBtn.childCount - 1) as android.widget.TextView
+        content.addView(saveBtn)
+        showTreeSave(key, extraDirty())
     }
 
-    private fun editDislike(f: FixedArea?) {
-        val item = f ?: FixedArea()
-        val name = textField(item.name.takeIf { f != null }.orEmpty(), "이름 (예: 시골 방면)")
-        var places = Text.words(item.places)
-        val placesLabel = label("", 14f, Palette.TEXT, BOLD).apply { setLineSpacing(0f, 1.2f) }
-        fun showPlaces() { placesLabel.text = places.joinToString(", ") { Korea.short(it) }.ifEmpty { "고른 지역 없음" } }
-        showPlaces()
-        val price = numberField(item.price.toLong(), "0")
-        val box = vbox(2).apply {
-            setPadding(dp(22), dp(4), dp(22), 0)
-            addView(fieldLabel("이름"))
-            addView(name, lp(MATCH, WRAP))
-            addView(fieldLabel("지역"))
-            addView(placesLabel, lp(MATCH, WRAP))
-            addView(pickLink("지역 고르기 ›") {
-                RegionPicker(this@MainActivity, "비선호지역", places, { w -> places = w.distinct(); showPlaces() },
-                    eupOnly = true, tree = Korea.roots(this@MainActivity)).show()
-            })
-            addView(fieldLabel("추가 금액"))
+    /** 지역 설정 탭: 운행하지 않는 지역, 비선호지역. 모두 바로 체크하고 저장. */
+    private fun areaTab() {
+        val c = cfg
+        content.addView(header("지도에서 가는 곳 칠하기"))
+        content.addView(label("지도 위 500m 칸을 눌러 가는 곳을 빨갛게 칠해요. 칠한 칸이 있는 시·군에서는 칠한 칸으로 가는 콜만 잡고, " +
+            "나머지는 열어서 3초 보여 준 뒤 닫아요. 지도를 볼 때만 인터넷을 써요.", 12f, Palette.TEXT2)
+            .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
+        content.addView(pillButton(if (c.cells.isEmpty()) "지도 열기 (칠한 칸 없음)" else "지도 열기 (가는 곳 ${c.cells.size}칸)",
+            Palette.CARD, Palette.TEXT, heightDp = 52) {
+            startActivity(android.content.Intent(this, GridActivity::class.java))
+        })
+        content.addView(View(this), lp(MATCH, dp(12)))
+        treeSection("noGo", "운행하지 않는 지역",
+            "체크한 지역으로 가는 콜은 안 잡아요. 나머지 지역은 모두 최소 수락 요금(운행 시간)으로 판단해요. " +
+                "도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼쳐요. 충북·충남·세종은 동·리까지 있어요. 다 고른 뒤 '저장'을 누르세요.",
+            { c.noGo }) { c.noGo.clear(); c.noGo += it }
+        content.addView(View(this), lp(MATCH, dp(12)))
+        val first = c.dislikes.firstOrNull()
+        val price = dislikePriceField ?: numberField((first?.price ?: 0).toLong(), "0").also { dislikePriceField = it }
+        val priceRow = vbox(2).apply {
+            addView(fieldLabel("추가 금액 (체크한 곳 모두)"))
+            (price.parent as? android.view.ViewGroup)?.removeView(price)
             addView(unitRow(price, "원 더함"), lp(MATCH, WRAP))
         }
-        val b = AlertDialog.Builder(this)
-            .setTitle(if (f == null) "새 비선호지역" else "비선호지역")
-            .setView(ScrollView(this).apply { addView(box) })
-            .setPositiveButton("저장") { _, _ ->
-                item.places = places.joinToString(", ")
-                item.name = name.text.toString().trim().ifEmpty { places.firstOrNull()?.let { Korea.short(it) } ?: "지역" }
-                item.price = price.longValue(0, 0, 10_000_000).toInt()
-                if (f == null) cfg.dislikes += item
-                save()
-                render()
-            }
-            .setNegativeButton("취소", null)
-        if (f != null) b.setNeutralButton("삭제") { _, _ ->
-            AlertDialog.Builder(this)
-                .setTitle("'${f.name}'을(를) 삭제할까요?")
-                .setPositiveButton("삭제") { _, _ -> cfg.dislikes.remove(f); save(); render() }
-                .setNegativeButton("취소", null)
-                .showTinted()
+        fun priceNow() = price.longValue(0, 0, 10_000_000).toInt()
+        price.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) { showTreeSave("dislike", priceNow() != (cfg.dislikes.firstOrNull()?.price ?: 0)) }
+        })
+        treeSection("dislike", "비선호지역",
+            "체크한 지역으로 가는 콜은 최소 수락 요금(운행 시간)에 아래 금액을 더해서, 그 이상이면 잡아요.",
+            { c.dislikes.filter { it.enabled }.flatMap { Text.words(it.places) }.distinct() },
+            extra = priceRow, extraDirty = { priceNow() != (cfg.dislikes.firstOrNull()?.price ?: 0) }) { tokens ->
+            c.dislikes.clear()
+            if (tokens.isNotEmpty()) c.dislikes += FixedArea(name = "비선호지역", places = tokens.joinToString(", "), price = priceNow())
         }
-        b.showTinted()
     }
 
     /** 분(소수) → '5분', '1분 30초'. */
@@ -621,7 +618,6 @@ class MainActivity : Activity() {
         val c = cfg
         val km = decimalField(c.maxStartKm)
         val never = textField(c.never, "예: 예약, 대리운전 아님")
-        val interval = TimeField(this, c.refreshMs, listOf(TimeUnitChoice.SEC, TimeUnitChoice.MS))
         var jitter = c.jitter
         val preferred = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         val prefPrice = numberField(c.prefPriceMargin.toLong(), "0")
@@ -793,9 +789,8 @@ class MainActivity : Activity() {
             addView(fieldLabel("새로고침을 누를 앱"))
             addView(appGroup, lp(MATCH, WRAP))
             addView(label("폴드폰에 카카오와 티맵을 같이 띄웠을 때 어느 앱의 새로고침을 누를지 골라요. 둘 다면 왼쪽 것을 누르고 0.2초 뒤 오른쪽 것을 눌러요. 티맵만·둘 다를 고르면 티맵 콜도 판단해요 (콜수락·거절).", 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.2f) })
-            addView(fieldLabel("새로고침 간격"))
-            addView(interval.view, lp(MATCH, WRAP))
-            addView(switchRow("탐지 방지", jitter, "간격~간격+1초 무작위 (2초면 2~3초), 누르는 위치 ±30%") { jitter = it }, lp(MATCH, WRAP))
+            addView(label("새로고침 간격은 3초로 정해져 있어요.", 12f, Palette.TEXT2))
+            addView(switchRow("탐지 방지", jitter, "3~4초 사이 무작위, 누르는 위치 ±30%") { jitter = it }, lp(MATCH, WRAP))
             addView(sectionTitle("8. 고정 금액 지역", "+ 추가", 16f) { editFixed(null) { drawFixed() } }, lp(MATCH, WRAP).apply { topMargin = dp(14) })
             addView(fixedBox, lp(MATCH, WRAP))
         }
@@ -805,7 +800,6 @@ class MainActivity : Activity() {
             .setPositiveButton("저장") { _, _ ->
                 c.maxStartKm = km.text.toString().trim().toDoubleOrNull()?.takeIf { it > 0 }?.coerceAtMost(1000.0) ?: c.maxStartKm
                 c.never = never.text.toString().trim()
-                c.refreshMs = interval.valueMs(2000, 500, 600_000)
                 c.jitter = jitter
                 c.preferred = preferred.text.toString().trim()
                 c.order = order.joinToString(",")

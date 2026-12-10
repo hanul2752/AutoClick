@@ -298,4 +298,69 @@ class ScreensTest {
         val wait = snap(listOf(t("콜 찾기 종료", 0, 100, 300, 160), t("콜 리스트", 300, 1780, 600, 1840, clickable = true), t("N", 620, 1760, 660, 1800)))
         assertEquals(true, Engine.waitScreen(wait))
     }
+
+    @Test fun noGoWithBuildingGlued() {
+        val c = Call(1.0, 30, 50_000, "가경동", "오송읍오송역서한이다음노블리스아파트", "가경동 오송읍오송역서한이다음노블리스아파트 50,000원")
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }, false).verdict)
+    }
+
+    /** 상세에서 도착 주소가 '읍까지'와 '아파트 이름' 두 칸으로 나뉜 콜: 둘을 이어 읽어 오송읍으로 판단. */
+    @Test fun detail_destSplitIntoAddressAndApartment() {
+        val s = snap(listOf(
+            t("출발", 20, 300, 100, 340), t("청주시 흥덕구 가경동", 120, 300, 600, 340),
+            t("도착", 20, 400, 100, 440), t("충북 청주시 흥덕구 오송읍", 120, 395, 600, 425),
+            t("오송역서한이다음노블리스아파트", 120, 428, 640, 458),
+            t("1.0km", 20, 500, 200, 540), t("약 30분 운행", 220, 500, 400, 540), t("50,000원", 420, 500, 600, 540),
+            t("닫기", 20, 900, 300, 1000, true), t("수락", 320, 900, 700, 1000, true),
+        ))
+        val c = CallReader.detail(s)
+        assertEquals("충북 청주시 흥덕구 오송읍 오송역서한이다음노블리스아파트", c.dest)
+        assertEquals("청주시 흥덕구 가경동", c.start)
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults(), true).verdict)
+        val no = Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, no, true).verdict)
+    }
+
+    /** 사진(12/9 21:24) 콜 그대로: 도착지에 동 없이 도로명만. 예전엔 '콜 선택 지역 밖'으로 안 잡음 → 이제 잡음. */
+    @Test fun photo_roadOnlyDest_grabs() {
+        val d = "충북 청주시 흥덕구 덕암로103번길 28"
+        val c = Call(0.3, 4, 12_800, "", d, "0.3km $d 4분 12,800원")
+        val j = Judge.judge(null, c, Config.defaults(), true)
+        assertEquals(j.reason, Verdict.GRAB, j.verdict)
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 흥덕구" }, true).verdict)
+    }
+
+    /** 읍 뒤에 상세주소 대신 아파트 이름만 있는 도착지. */
+    @Test fun eupThenApartment_grabs() {
+        val d = "충북 청주시 흥덕구 오송읍 오송역서한이다음노블리스아파트"
+        val c = Call(0.3, 20, 30_000, "", d, "0.3km $d 20분 30,000원")
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults(), true).verdict)
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }, true).verdict)
+    }
+
+    /** 고정 금액 지역 '흥덕구 봉명동': 도착지에서 구와 동 사이에 도로명이 끼어 있어도 맞음. */
+    @Test fun fixedArea_roadBetweenGuAndDong() {
+        val cfg = Config.defaults().apply { fixedAreas += FixedArea(name = "봉명", places = "흥덕구 봉명동", price = 10_000) }
+        val c = Call(0.3, 4, 12_800, "", "충북 청주시 흥덕구 덕암로103번길 28 봉명동", "")
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, cfg, true).verdict)
+        assertEquals("흥덕구 봉명동", Judge.place(c.dest, listOf("흥덕구 봉명동")))
+        // 다른 구의 봉명동은 아님
+        assertEquals(null, Judge.place("충남 천안시 동남구 봉명동", listOf("흥덕구 봉명동")))
+    }
+
+    /** 도로명이 어디에 있든 지역(시·구·읍)은 같게 읽음. */
+    @Test fun roadAnywhere_sameArea() {
+        val no = Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }
+        for (d in listOf(
+            "충북 청주시 흥덕구 오송읍 오송생명14로 217",
+            "충북 청주시 흥덕구 오송읍 오송역서한이다음노블리스아파트",
+            "충북 청주시 흥덕구 오송생명14로 217 오송읍",
+            "청주시흥덕구 오송읍",
+        )) {
+            val c = Call(0.3, 20, 30_000, "", d, "")
+            assertEquals(d, Verdict.SKIP, Judge.judge(null, c, no, true).verdict)
+        }
+        val c = Call(0.3, 20, 30_000, "", "충북 청주시 흥덕구 덕암로103번길 28", "")
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, no, true).verdict)
+    }
 }

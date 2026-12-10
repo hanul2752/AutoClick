@@ -204,7 +204,11 @@ object CallReader {
             return texts.filter {
                 it !== l && it.bounds.left >= l.bounds.right - 4 && kotlin.math.abs(it.bounds.centerY() - cy) < h * 1.2 &&
                     it.text != "♥" && !isInfo(it.text)
-            }.maxByOrNull { it.text.length }?.text.orEmpty()
+            }
+                // 주소와 건물 이름이 두 칸(두 줄)으로 나뉘어 있으면 위→아래, 왼→오 순서로 이어 붙인다
+                // ('충북 청주시 흥덕구 오송읍' + '오송역서한이다음노블리스아파트'). 한 칸만 고르면 건물 이름이 뽑혀 지역을 놓친다.
+                .sortedWith(compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left })
+                .map { it.text }.distinct().joinToString(" ")
         }
         val order = compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left }
         val all = texts.sortedWith(order).map { it.text }
@@ -356,7 +360,28 @@ class Judgement(val verdict: Verdict, val reason: String)
 object Judge {
     /** 지역 글자 중 도착지에 맞는 것 (이름이 같은 지역은 시·군·구까지 확인). 고정 금액 지역·선호도착지용. */
     fun place(dest: String, words: List<String>, area: String = ""): String? =
-        words.firstOrNull { w -> Text.containsAny(dest, listOf(w)) != null && Regions.sameArea(dest, w, area) }
+        words.firstOrNull { w -> has(dest, w) && Regions.sameArea(dest, w, area) }
+
+    /**
+     * 지역 글자가 도착지에 있는지. '흥덕구 봉명동'처럼 여러 낱말이면 낱말마다 따로 찾는다
+     * (도착지는 '흥덕구 덕암로103번길 28 봉명동'처럼 사이에 도로명이 끼는 일이 많다).
+     */
+    private fun has(dest: String, w: String): Boolean {
+        val parts = w.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (parts.size <= 1) return Text.containsAny(dest, listOf(w)) != null
+        return parts.all { Text.containsAny(dest, listOf(it)) != null }
+    }
+
+    private val ROAD_NO = Regex("""([가-힣0-9]+(?:로|길))\s*(\d+)""")
+    private val DONG_WORD = Regex("""[가-힣0-9.]+(동|읍|면|리|가)(?![가-힣])""")
+
+    /** 도착지에 동·읍·면 이름이 없으면 도로명+번호나 건물 이름으로 주소표에서 동을 찾아 붙인다. */
+    fun withDong(context: android.content.Context?, dest: String): String {
+        if (context == null || dest.isBlank() || DONG_WORD.containsMatchIn(dest)) return dest
+        val found = ROAD_NO.find(dest)?.let { m -> AddressBook.dong(context, dest, m.groupValues[1], m.groupValues[2].toInt()) }
+            ?: AddressBook.dongByName(context, dest)
+        return if (found == null) dest else "$dest $found"
+    }
 
     /** 도착지가 든 비선호지역과 그 금액 (여럿이면 가장 큰 금액). */
     fun dislike(context: android.content.Context?, dest: String, cfg: Config): FixedArea? =
@@ -372,11 +397,17 @@ object Judge {
             return Judgement(Verdict.SKIP, "출발지 ${Text.km(c.startKm)}km (${Text.km(cfg.maxStartKm)}km 초과)")
         }
         // 고정 금액 지역: 최대 출발지 거리만 보고, 금액 이상이면 무조건 수락.
-        fixed(c, cfg)?.let { (a, ok) -> if (ok) return Judgement(Verdict.GRAB, "고정 금액 지역 '${a.name}' %,d원 이상".format(a.price)) }
+        fixed(c, cfg, context)?.let { (a, ok) -> if (ok) return Judgement(Verdict.GRAB, "고정 금액 지역 '${a.name}' %,d원 이상".format(a.price)) }
         Text.containsAny(c.full, Text.words(cfg.never))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
         if (c.dest.isBlank()) return later(final, "도착지를 못 읽음")
         // 운행하지 않는 지역 (도·시·군·구·읍).
         Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행하지 않는 지역 '${Korea.short(it)}'") }
+        // 지도 칸: 칠한 칸이 있는 시·군에서는 칠한 칸(가는 곳)만.
+        when (CellBook.judge(context, c.dest, cfg.cells)) {
+            null, "" -> {}
+            "?" -> return if (final) Judgement(Verdict.SKIP, "지도 칸을 몰라 안 잡음") else Judgement(Verdict.MAYBE, "지도 칸을 모름")
+            else -> return Judgement(Verdict.SKIP, "칠하지 않은 칸")
+        }
         if (c.price == null) return later(final, "금액을 못 읽음")
         val base = cfg.needPrice(c.minutes) ?: return later(final, "운행 시간을 못 읽음")
         // 최소 수락 요금(운행 시간별) + 업단가 + 비선호지역 금액.
@@ -409,7 +440,7 @@ object Judge {
             c.startKm > cfg.maxStartKm -> "✗ 출발지 ${Text.km(c.startKm)}km > 최대 ${Text.km(cfg.maxStartKm)}km"
             else -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 최대 ${Text.km(cfg.maxStartKm)}km"
         }
-        fixed(c, cfg)?.let { (a, ok) ->
+        fixed(c, cfg, context)?.let { (a, ok) ->
             out += if (ok) "✓ 고정 금액 지역 '${a.name}': ${won(c.price!!)} ≥ ${won(a.price)} → 무조건 수락"
             else "✗ 고정 금액 지역 '${a.name}': 금액 ${c.price?.let { won(it) } ?: "?"} < ${won(a.price)} → 일반 판단"
         }
@@ -423,6 +454,12 @@ object Judge {
             }
             val no = Korea.match(context, c.dest, cfg.noGo)
             out += if (no != null) "✗ 운행하지 않는 지역 '${Korea.short(no)}'" else "✓ 운행하지 않는 지역 아님"
+            if (cfg.cells.isNotEmpty()) out += when (CellBook.judge(context, c.dest, cfg.cells)) {
+                null -> "· 지도 칸: 칠한 칸이 없는 지역 (또는 칸 자료 없음)"
+                "" -> "✓ 지도 칸: 칠한 칸(가는 곳)"
+                "?" -> "✗ 지도 칸을 몰라 안 잡음"
+                else -> "✗ 지도 칸: 칠하지 않은 칸"
+            }
         }
         val up = cfg.upFor(c.minutes)
         if (up > 0) out += "· 업단가 ${c.minutes?.let { "${cfg.upStep(it)}단계(운행 ${it}분)" } ?: "(운행 시간 모름 → 가장 큰 단계)"} ${won(up)}: 필요한 금액에 더함"
@@ -444,9 +481,13 @@ object Judge {
      * 고정 금액 지역에 드는 콜이면 (그 지역, 금액 이상이라 수락하는지). 안 들면 null.
      * 제휴+경유·경유 콜은 설정에서 켰을 때만 고정 금액 지역으로 본다. 금액이 모자라면 일반 판단으로 넘어간다.
      */
-    fun fixed(c: Call, cfg: Config): Pair<FixedArea, Boolean>? {
+    fun fixed(c: Call, cfg: Config, context: android.content.Context? = null): Pair<FixedArea, Boolean>? {
         if (c.dest.isBlank()) return null
-        val a = cfg.fixedAreas.firstOrNull { it.enabled && it.price > 0 && place(c.dest, Text.words(it.places)) != null } ?: return null
+        val on = cfg.fixedAreas.filter { it.enabled && it.price > 0 }
+        if (on.isEmpty()) return null
+        val a = on.firstOrNull { place(c.dest, Text.words(it.places)) != null }
+            ?: withDong(context, c.dest).takeIf { it != c.dest }?.let { d -> on.firstOrNull { place(d, Text.words(it.places)) != null } }
+            ?: return null
         if (via(c) && !(if (affiliate(c)) cfg.fixedAffVia else cfg.fixedVia)) return null
         return a to (c.price != null && c.price >= a.price)
     }
@@ -463,7 +504,7 @@ object Judge {
             val withKm = if (detail.startKm == null && list.startKm != null) detail.withStartKm(list.startKm) else detail
             return judge(context, withKm, cfg, final = true).takeIf { it.verdict != Verdict.GRAB }
         }
-        if (fixed(list, cfg)?.second == true) return null
+        if (fixed(list, cfg, context)?.second == true) return null
         openWord(detail)?.let { return Judgement(Verdict.OPEN, "'$it' → 수락은 직접") }
         return null
     }

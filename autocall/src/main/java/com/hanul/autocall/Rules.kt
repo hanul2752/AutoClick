@@ -51,10 +51,11 @@ class Config(
     /** 출발지까지 최대 거리(km). 넘으면 무조건 안 잡음 (0 이하는 기본값 3km). */
     var maxStartKm: Double = 3.0,
     /** 콜 제외 단어: 이 글자가 있는 콜은 무조건 안 잡음 (쉼표로 여러 개). */
-    var never: String = "",
+    var never: String = DEFAULT_NEVER,
     /** 맞는 콜이 없을 때 누를 버튼 글자와 간격. */
     var refreshText: String = "새로고침",
-    var refreshMs: Long = 2000,
+    /** 새로고침 간격은 3초로 고정 (설정에서 바꾸지 않음). */
+    var refreshMs: Long = REFRESH_MS,
     /** 탐지 방지: 새로고침 간격을 간격~간격+1초 사이 무작위로, 누르는 위치도 흔든다. */
     var jitter: Boolean = true,
     /** 선호 도착지: 맞는 콜이 여럿이면 이 지역으로 가는 콜부터 연다 (쉼표로 여러 개). */
@@ -130,13 +131,17 @@ class Config(
 
     /** 운행하지 않는 지역 (전국 칸 글자: '전라남도', '충청북도 청주시 청원구 오창읍'). 이 안으로 가는 콜은 안 잡음. */
     val noGo: MutableList<String> = mutableListOf()
+    /** 지도 칸(500m, [Grid])에서 칠한 칸 = 가는 곳. 칠한 칸이 있는 시·군은 칠한 칸으로 가는 콜만. */
+    val cells: MutableSet<String> = linkedSetOf()
+    /** 칸을 저장한 적이 있는지. 없으면 기본 칠하기(assets/default_cells.txt)를 넣는다. */
+    var cellsSaved: Boolean = false
     /** 비선호지역: 이 지역으로 가는 콜은 필요한 금액에 정한 금액을 더한다. */
     val dislikes: MutableList<FixedArea> = mutableListOf()
 
     fun toJson(): JSONObject = JSONObject()
-        .put("v", 9)
+        .put("v", 10)
         .put("maxStartKm", maxStartKm).put("never", never)
-        .put("refreshText", refreshText).put("refreshMs", refreshMs).put("jitter", jitter)
+        .put("refreshText", refreshText).put("jitter", jitter)
         .put("practice", practice).put("preferred", preferred).put("order", order)
         .put("prefPriceMargin", prefPriceMargin).put("prefKmMargin", prefKmMargin)
         .put("basePrice", basePrice).put("baseMinutes", baseMinutes).put("stepMinutes", stepMinutes).put("stepPrice", stepPrice)
@@ -144,6 +149,7 @@ class Config(
         .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
         .put("fixedAffVia", fixedAffVia).put("fixedVia", fixedVia)
         .put("noGo", JSONArray().apply { noGo.forEach { put(it) } })
+        .put("cells", JSONArray().apply { cells.forEach { put(it) } })
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall)
@@ -152,15 +158,23 @@ class Config(
     companion object {
         /** 업단가 단계는 최대 이만큼까지 추가할 수 있다. */
         const val UP_MAX = 10
+        /** 새로고침 간격 (고정). */
+        const val REFRESH_MS = 3000L
+        /** 콜 제외 단어 기본값. 예전 설정에도 한 번 넣어 준다 (지우면 다시 안 넣음). */
+        const val DEFAULT_NEVER = "탁송"
+
+        fun addWord(list: String, w: String): String =
+            if (Text.words(list).any { Text.norm(it) == Text.norm(w) }) list
+            else listOf(list.trim().trimEnd(','), w).filter { it.isNotBlank() }.joinToString(", ")
 
         private fun JSONObject.dbl(key: String, def: Double) = optDouble(key, def).takeIf { !it.isNaN() } ?: def
 
         fun fromJson(o: JSONObject): Config {
             val c = Config(
                 o.dbl("maxStartKm", 3.0).takeIf { it > 0 } ?: 3.0,
-                o.optString("never", ""),
+                o.optString("never", "").let { if (o.optInt("v", 0) < 10) addWord(it, DEFAULT_NEVER) else it },
                 o.optString("refreshText", "새로고침").ifBlank { "새로고침" },
-                o.optLong("refreshMs", 2000).coerceAtLeast(500),
+                REFRESH_MS,
                 o.optBoolean("jitter", true),
                 preferred = o.optString("preferred", ""),
                 order = o.optString("order", "price,near"),
@@ -177,6 +191,8 @@ class Config(
             c.fixedAffVia = o.optBoolean("fixedAffVia", false)
             c.fixedVia = o.optBoolean("fixedVia", false)
             o.optJSONArray("noGo")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { c.noGo += it } }
+            c.cellsSaved = o.has("cells")
+            o.optJSONArray("cells")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.contains(':') }?.let { c.cells += it } }
             o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
             c.excludeTmap = o.optBoolean("excludeTmap", false)
@@ -214,6 +230,12 @@ object ConfigStore {
             val f = file(context)
             if (f.exists()) Config.fromJson(JSONObject(f.readText())) else null
         }.getOrNull() ?: Config.defaults()
+        // 칸을 한 번도 저장하지 않았으면 기본 칠하기 (청주·증평·혁신도시 아파트·주택·상가 밀집 칸)
+        if (!c.cellsSaved) {
+            runCatching { context.assets.open("default_cells.txt").bufferedReader().readLines() }.getOrDefault(emptyList())
+                .map { it.trim() }.filter { it.contains(':') }.forEach { c.cells += it }
+            c.cellsSaved = true
+        }
         cache = c
         return c
     }

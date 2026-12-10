@@ -33,7 +33,7 @@ object Regions {
             val lines = runCatching {
                 context.assets.open("regions.tsv").bufferedReader().readLines()
             }.getOrDefault(emptyList())
-            return build(lines).also { roots = it; index = null }
+            return build(lines).also { roots = it; index = null; fullIndex = null }
         }
     }
 
@@ -54,7 +54,7 @@ object Regions {
     }
 
     /** 테스트용: 지역 자료를 직접 넣는다. */
-    fun use(list: List<Region>) { roots = list; index = null }
+    fun use(list: List<Region>) { roots = list; index = null; fullIndex = null }
 
     /** 이미 읽어 둔 지역 자료 (없으면 null). */
     fun loaded(): List<Region>? = roots
@@ -74,6 +74,59 @@ object Regions {
     fun named(name: String): List<Region> {
         val all = roots ?: return emptyList()
         return index(all)[Text.norm(name)].orEmpty()
+    }
+
+    @Volatile private var fullIndex: Map<String, Region>? = null
+
+    /** 전체 이름(청주시 흥덕구 봉명동) → 지역. */
+    fun byFullName(full: String): Region? {
+        val all = roots ?: return null
+        val m = fullIndex ?: HashMap<String, Region>().also { m ->
+            fun walk(r: Region) { m.putIfAbsent(Text.norm(r.fullName), r); r.children.forEach { walk(it) } }
+            all.forEach { walk(it) }
+            fullIndex = m
+        }
+        return m[Text.norm(full)]
+    }
+
+    private val ROAD_NO = Regex("""([가-힣0-9]+(?:로|길))\s*(\d+)""")
+    private val SPLIT = Regex("""[\s,()\[\]/·]+""")
+
+    /**
+     * 도착지가 가리키는 가장 아래 지역 (리 > 읍·면·동 > 구 > 시·군). 못 찾으면 null.
+     * 도착지 글자 + 주소표(도로명+번호, 건물 이름)로 찾은 동을 함께 보고, 윗단계 이름이 많이 보이는 후보를 고른다.
+     * 같은 이름이 여럿이고 윗단계로도 못 가리면 청주권 것.
+     */
+    fun place(context: Context?, dest: String): Region? {
+        val all = (if (context != null) roots(context) else roots) ?: return null
+        if (dest.isBlank()) return null
+        var full = dest
+        if (context != null) {
+            val w = ROAD_NO.find(dest)?.let { m -> AddressBook.where(context, dest, m.groupValues[1], m.groupValues[2].toInt()) }
+                ?: AddressBook.whereByName(context, dest)
+            if (w != null) full = "$dest ${w.first} ${w.second}"
+        }
+        val n = Text.norm(full)
+        val words = full.split(SPLIT).map { Text.norm(it) }.filter { it.isNotEmpty() }.toSet()
+        val idx = index(all)
+        val cands = mutableListOf<Region>()
+        for ((k, rs) in idx) {
+            if (k.length < 2) continue
+            if (if (k.length == 2) k in words else n.contains(k)) cands += rs
+        }
+        for (s in all) {
+            val bare = s.name.dropLast(1)
+            if (n.contains(Text.norm(s.name)) || (bare.length >= 2 && words.any { it.startsWith(bare) })) cands += s
+        }
+        if (cands.isEmpty()) return null
+        fun chain(r: Region) = generateSequence(r.parent) { it.parent }.toList()
+        fun score(r: Region) = chain(r).count { a -> n.contains(Text.norm(a.name)) || (a.parent == null && n.contains(Text.norm(a.name.dropLast(1)))) }
+        fun depth(r: Region) = chain(r).size
+        val best = cands.distinct().groupBy { score(it) }.maxBy { it.key }.value
+        val deep = best.groupBy { depth(it) }.maxBy { it.key }.value
+        if (deep.size == 1) return deep[0]
+        val home = deep.filter { (chain(it).lastOrNull() ?: it).name in CHEONGJU }
+        return home.singleOrNull()
     }
 
     /** 시·군·구 단위: 구가 있는 시는 구, 아니면 시·군. */

@@ -47,7 +47,7 @@ object Korea {
     }
 
     /** 테스트용: 자료를 직접 넣는다. */
-    fun use(list: List<Region>) { roots = list; index = null }
+    fun use(list: List<Region>) { roots = list; index = null; detail = null; shallowTokens = null }
 
     fun loaded(): List<Region>? = roots
 
@@ -114,6 +114,27 @@ object Korea {
         return null
     }
 
+    /**
+     * [segment]가 못 나눈 낱말: 지역 이름 뒤에 아파트·건물 이름이 띄어쓰기 없이 붙은 경우
+     * ('오송읍오송역서한이다음노블리스아파트' → 오송읍). 뒤에 붙은 글자는 '시·군·구·읍' 같은 온이름 뒤에서만 버린다
+     * ('청주대학교'의 '청주'처럼 뗀 이름은 아님).
+     */
+    private fun loose(t: String, m: Map<String, List<Key>>): List<String>? {
+        for (len in minOf(t.length, 8) downTo 2) {
+            val k = t.substring(0, len)
+            val ks = m[k] ?: continue
+            val rest = t.substring(len)
+            val tail = segment(rest, m) ?: if (TAIL.matches(rest)) emptyList() else loose(rest, m)
+                ?: if (ks.any { !it.bare }) emptyList() else null
+            if (tail != null) return listOf(k) + tail
+        }
+        return null
+    }
+
+    /** 낱말 안의 동·읍·면·리 이름 후보 (뒤에 다른 글자가 붙어 있어도). '가경동아파트' → 가경동. */
+    private fun dongPrefixes(word: String): List<String> =
+        (2..word.length).map { word.substring(0, it) }.filter { it.last() in "동읍면리가" }.reversed()
+
     private fun isUnder(r: Region, p: Region) = generateSequence(r) { it.parent }.any { it === p }
 
     /**
@@ -129,7 +150,7 @@ object Korea {
         var low = false
         for (word in dest.split(SPLIT)) {
             if (word.isEmpty()) continue
-            val parts = segment(word, m)
+            val parts = segment(word, m) ?: loose(word, m)
             if (parts == null) {
                 // 동·면·리 이름이 나오면 그 뒤의 '영동'·'청주' 같은 낱말은 시·군 이름이 아니다.
                 if (TAIL.matches(word)) low = true
@@ -169,6 +190,11 @@ object Korea {
         // 동·읍·면·리 이름 → 충청 지역 자료
         if (context != null) Regions.roots(context)
         for (d in DONG.findAll(dest).map { it.value }) {
+            val found = Regions.named(d).mapNotNull { fromChungcheong(list, it) }.distinct()
+            if (found.isNotEmpty()) return found
+        }
+        // 동 이름 뒤에 건물 이름이 붙은 경우 ('가경동아파트')
+        for (w in dest.split(SPLIT)) for (d in dongPrefixes(w)) {
             val found = Regions.named(d).mapNotNull { fromChungcheong(list, it) }.distinct()
             if (found.isNotEmpty()) return found
         }
@@ -212,11 +238,77 @@ object Korea {
      */
     fun match(context: Context?, dest: String, tokens: List<String>): String? {
         if (tokens.isEmpty() || dest.isBlank()) return null
+        val (wide, deep) = tokens.partition { shallow(it) }
+        deepMatch(context, dest, deep)?.let { return it }
+        if (wide.isEmpty()) return null
+        return wideMatch(context, dest, wide)
+    }
+
+    private fun wideMatch(context: Context?, dest: String, tokens: List<String>): String? {
         val c = locate(context, dest)
         if (c.isEmpty()) return null
         val hits = c.map { r -> tokens.firstOrNull { inside(r, it) } }
         return if (hits.all { it != null }) hits.first() else null
     }
+
+    // region 동·리까지 (충청)
+
+    @Volatile private var detail: List<Region>? = null
+    @Volatile private var shallowTokens: Set<String>? = null
+
+    /**
+     * 체크 목록용 나무: 전국(읍까지) + 충북·충남·세종은 동·면·리까지 (assets/regions.tsv).
+     * 칸 글자는 그대로 전체 이름 ('충청북도 청주시 흥덕구 봉명동', '충청북도 청주시 흥덕구 오송읍 봉산리').
+     */
+    fun detailed(context: Context?): List<Region> {
+        detail?.let { return it }
+        val base = roots(context)
+        val reg = (if (context != null) Regions.roots(context) else Regions.loaded()) ?: emptyList()
+        if (base.isEmpty()) return base
+        fun copy(r: Region, p: Region?): Region = Region(r.name, r.token, p).also { n -> r.children.forEach { n.children += copy(it, n) } }
+        val out = base.map { copy(it, null) }
+        val collator = java.text.Collator.getInstance(java.util.Locale.KOREAN)
+        fun graft(from: Region, to: Region) {
+            var added = false
+            for (rc in from.children) {
+                val kc = to.children.firstOrNull { it.name == rc.name }
+                    ?: Region(rc.name, "${to.token} ${rc.name}", to).also { to.children += it; added = true }
+                graft(rc, kc)
+            }
+            if (added) to.children.sortWith { a, b -> collator.compare(a.name, b.name) }
+        }
+        for (s in reg) {
+            val k = if (s.name == "세종시") out.firstOrNull { it.name == "세종특별자치시" }
+            else out.filter { it.name in HOME }.firstNotNullOfOrNull { sd -> sd.children.firstOrNull { it.name == s.name } }
+            if (k != null) graft(s, k)
+        }
+        if (reg.isNotEmpty()) detail = out
+        return out
+    }
+
+    /** 전국 나무(읍까지)에 있는 칸 글자인지. 아니면 동·면·리 칸 글자. */
+    private fun shallow(token: String): Boolean {
+        val set = shallowTokens ?: (roots?.let { all(it).map { r -> r.token }.toSet() } ?: return true).also { shallowTokens = it }
+        return token.trim() in set
+    }
+
+    /** 칸 글자 → 충청 지역 자료(regions.tsv)의 지역. '충청북도 청주시 흥덕구 봉명동' → 청주시 흥덕구 봉명동. */
+    fun toRegions(token: String): Region? {
+        val p = token.trim().split(' ').filter { it.isNotEmpty() }
+        if (p.size < 2) return null
+        val rest = if (p[0] == "세종특별자치시") listOf("세종시") + p.drop(1) else p.drop(1)
+        return Regions.byFullName(rest.joinToString(" "))
+    }
+
+    /** 동·면·리 칸 글자 중 도착지가 든 것 (충청 자료로). */
+    private fun deepMatch(context: Context?, dest: String, deep: List<String>): String? {
+        if (deep.isEmpty()) return null
+        val r = Regions.place(context, dest) ?: return null
+        val up = generateSequence(r) { it.parent }.toSet()
+        return deep.firstOrNull { t -> toRegions(t)?.let { it in up } == true }
+    }
+
+    // endregion
 
     /** 칸 글자를 보기 좋게: '충청북도 청주시 상당구' → '청주시 상당구' (시도 단위면 그대로). */
     fun short(token: String): String {

@@ -36,6 +36,16 @@ class KoreaTest {
         assertEquals(listOf("경기도 광주시"), at("경기 광주시 오포읍"))
     }
 
+    /** 지역 이름 바로 뒤에 아파트·건물 이름이 띄어쓰기 없이 붙은 도착지. */
+    @Test fun nameGluedToBuilding() {
+        assertEquals(listOf("충청북도 청주시 흥덕구 오송읍"), at("청주시흥덕구 오송읍오송역서한이다음노블리스아파트"))
+        assertEquals(listOf("충청북도 청주시 흥덕구 오송읍"), at("오송읍오송역서한이다음노블리스아파트"))
+        assertEquals(listOf("충청북도 청주시 흥덕구"), at("청주시흥덕구 가경동아파트"))
+        assertEquals(listOf("충청북도 청주시 흥덕구"), at("흥덕구청"))
+        // 뗀 이름('청주') 뒤에 붙은 글자는 지역으로 안 봄
+        assertEquals(emptyList<String>(), at("청주대학교앞"))
+    }
+
     /** '상당구 영동'의 영동은 동 이름 (영동군 아님). */
     @Test fun dongNamedLikeGun() {
         assertEquals(listOf("충청북도 청주시 상당구"), at("청주시상당구 영동"))
