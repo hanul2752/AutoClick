@@ -26,4 +26,13 @@ class MinutesTest {
         assertEquals(24, CallReader.minutes(listOf("도보 1.1km / 약 18분", "약 24분 운행")))
         assertEquals(11, CallReader.minutes(listOf("콜받도착 | 11분")))
     }
+
+    @Test fun hoursToMinutes() {
+        assertEquals(80, CallReader.minutes(listOf("약 1시간 20분 운행")))
+        assertEquals(60, CallReader.minutes(listOf("1시간 운행")))
+        assertEquals(65, CallReader.minutes(listOf("콜받도착 | 1시간 5분")))
+        assertEquals(90, CallReader.minutes(listOf("1시간 30분")))
+        // 예약콜 표시('2시간 후')는 운행 시간이 아니다.
+        assertEquals(null, CallReader.minutes(listOf("예약 | 2시간 후")))
+    }
 }

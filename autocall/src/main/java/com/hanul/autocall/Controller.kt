@@ -46,12 +46,10 @@ class Controller(private val service: CallService) {
     private lateinit var playSpin: Spinner
     private lateinit var bubbleSpin: Spinner
     private var shown = false
-    private lateinit var where: android.widget.TextView
     private lateinit var refreshOnly: android.widget.TextView
     private lateinit var bubbleText: android.widget.TextView
     /** 펼친 메뉴의 ▶ 아래: 새로고침 횟수. */
     private lateinit var count: android.widget.TextView
-    private val onConfig: () -> Unit = { where.post { showWhere() } }
 
     private fun key(): String {
         val p = Screen.size(service)
@@ -67,7 +65,6 @@ class Controller(private val service: CallService) {
         params.y = pos?.y ?: (screen.y / 3)
         root.alpha = Prefs.alphaFor(prefs.controllerTransparency)
         runCatching { wm.addView(root, params) }.onSuccess { shown = true }
-        ConfigStore.addListener(onConfig)
         apply()
     }
 
@@ -81,7 +78,6 @@ class Controller(private val service: CallService) {
 
     fun dismiss() {
         if (shown) runCatching { wm.removeViewImmediate(root) }
-        ConfigStore.removeListener(onConfig)
         shown = false
     }
 
@@ -126,10 +122,6 @@ class Controller(private val service: CallService) {
         pill.addView(playBox, lp(sdp(62), sdp(62)))
         count = ctx.label("", 11f * sc, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         pill.addView(count, lp(sdp(52), WRAP).apply { topMargin = sdp(4) })
-        // 내 위치: 누를 때마다 다음 대표지역으로 (마지막 다음은 대표지역 외).
-        where = textButton("") { nextSpot() }.apply { textSize = 12f * sc }
-        showWhere()
-        pill.addView(where)
         // 새로고침만: 콜 판단 없이 새로고침 버튼만 2초마다 누른다.
         refreshOnly = textButton("새로고침만") { service.toggleRefreshOnly() }.apply { textSize = 10f * sc }
         pill.addView(refreshOnly)
@@ -179,50 +171,6 @@ class Controller(private val service: CallService) {
         val i = android.content.Intent(service, MainActivity::class.java)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         runCatching { service.startActivity(i) }
-    }
-
-    private fun showWhere() {
-        val c = ConfigStore.get(service)
-        where.text = c.spot()?.name ?: "미설정"
-        where.contentDescription = "내 위치 ${c.hereLabel()}, 누르면 바꿈"
-    }
-
-    /** 버튼을 연달아 누르기 전 위치. 다 고른 뒤(1.5초 뒤) 한 번만 지금 위치를 확인하고, 멀면 되돌릴지 묻는다. */
-    private var beforeCycle: String? = null
-    private val checkCycle = Runnable {
-        val c = ConfigStore.get(service)
-        val before = beforeCycle ?: return@Runnable
-        beforeCycle = null
-        val s = c.spot() ?: return@Runnable
-        if (s.name == before || s.lat == null || !Gps.allowed(service)) return@Runnable
-        Gps.once(service) { l ->
-            if (l == null || c.here != s.name) return@once
-            val m = Near.meters(s, l.latitude, l.longitude) ?: return@once
-            if (m < 1000) return@once
-            OverlayAsk.show(service, "대표 위치와 현재 위치가 달라요",
-                "지금 위치가 ${s.name} 기준 주소(${s.addr})에서 ${Near.km(m)} 떨어져 있어요.\n그래도 ${s.name}(으)로 설정할까요?",
-                "설정", "되돌리기", onYes = {}, onNo = {
-                    c.here = before
-                    ConfigStore.save(service)
-                    android.widget.Toast.makeText(service, "내 위치: ${c.hereLabel()}", android.widget.Toast.LENGTH_SHORT).show()
-                })
-        }
-    }
-
-    private fun nextSpot() {
-        val c = ConfigStore.get(service)
-        if (beforeCycle == null) beforeCycle = c.here
-        where.removeCallbacks(checkCycle)
-        where.postDelayed(checkCycle, 1500)
-        val i = c.spots.indexOfFirst { it.name == c.here }
-        c.here = when {
-            c.spots.isEmpty() -> ""
-            i < 0 -> c.spots[0].name
-            i == c.spots.size - 1 -> ""
-            else -> c.spots[i + 1].name
-        }
-        ConfigStore.save(service)
-        android.widget.Toast.makeText(service, "내 위치: ${c.hereLabel()}", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun textButton(text: String, onClick: () -> Unit) = ctx.label(text, 13f * sc, Palette.ON_DARK, BOLD).apply {

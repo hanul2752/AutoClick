@@ -11,7 +11,6 @@ class FixedTest {
     private fun cfg() = Config.defaults().apply {
         fixedAreas += FixedArea(name = "세종", places = "세종시", price = 30000)
         never = "대리"
-        here = spots.first().name
     }
 
     private fun v(c: Call, cfg: Config = cfg()) = Judge.judge(null, c, cfg, true).verdict
@@ -23,7 +22,7 @@ class FixedTest {
     @Test fun maxStartKm_skip() = assertEquals(Verdict.SKIP, v(call("세종 조치원읍", 50000, km = 5.0)))
 
     @Test fun underPrice_normal() {
-        // 금액이 모자라면 일반 판단: 세종은 콜 선택 지역이 아니라 제외
+        // 금액이 모자라면 일반 판단: 운행 60분 최소 수락 요금(41,600원)보다 적어 안 잡음
         assertEquals(Verdict.SKIP, v(call("세종 조치원읍", 29000)))
     }
 
@@ -40,15 +39,6 @@ class FixedTest {
     }
 
     @Test fun affiliateOnly_noExtra() = assertEquals(Verdict.GRAB, v(call("세종 조치원읍", 30000, extra = "제휴")))
-
-    @Test fun outside_switch() {
-        // 켜면(기본) 대표지역 외에서도 적용
-        assertEquals(Verdict.GRAB, v(call("세종특별자치시 조치원읍 신안리", 30000), cfg().apply { here = "" }))
-        // 끄면 대표지역 외에서는 안 쓰고 일반 판단 (세종은 콜 선택 지역이 아니라 제외)
-        assertEquals(Verdict.SKIP, v(call("세종특별자치시 조치원읍 신안리", 30000), cfg().apply { here = ""; fixedOutside = false }))
-        // 꺼도 대표지역 안이면 적용
-        assertEquals(Verdict.GRAB, v(call("세종특별자치시 조치원읍 신안리", 30000), cfg().apply { fixedOutside = false }))
-    }
 
     @Test fun disabled_normal() =
         assertEquals(Verdict.SKIP, v(call("세종 조치원읍", 30000), cfg().apply { fixedAreas[0].enabled = false }))

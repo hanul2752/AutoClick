@@ -70,6 +70,12 @@ object Regions {
         return m.also { index = it }
     }
 
+    /** 이름이 [name]인 지역들 (시·군 아래 단계: 구·동·읍·면·리). 지역 자료를 아직 안 읽었으면 빈 목록. */
+    fun named(name: String): List<Region> {
+        val all = roots ?: return emptyList()
+        return index(all)[Text.norm(name)].orEmpty()
+    }
+
     /** 시·군·구 단위: 구가 있는 시는 구, 아니면 시·군. */
     private fun unit(r: Region): Region {
         val chain = generateSequence(r) { it.parent }.toList().reversed()
@@ -241,8 +247,10 @@ class RegionPicker(
     private val scope: Region? = null,
     /** 시·군·구·읍까지만 보이기 (면·동·리 없음). 윗단계는 직접 눌렀을 때만 고른다. */
     private val eupOnly: Boolean = false,
+    /** 다른 지역 나무 (전국: [Korea]). 주면 그것으로 고른다. */
+    private val tree: List<Region>? = null,
 ) {
-    private val roots = Regions.roots(context).let { if (eupOnly) Regions.eupTree(it) else it }
+    private val roots = tree ?: Regions.roots(context).let { if (eupOnly) Regions.eupTree(it) else it }
     private val byToken = run {
         val out = mutableListOf<Region>()
         fun walk(r: Region) { out += r; r.children.forEach { walk(it) } }
@@ -380,13 +388,13 @@ class RegionPicker(
         val c = context
         val here = at
         back.visibility = if (here == null || here == scope) View.INVISIBLE else View.VISIBLE
-        crumb.text = here?.fullName ?: "충북·세종·충남"
+        crumb.text = here?.fullName ?: if (tree != null) "전국" else "충북·세종·충남"
         // 칩
         chips.removeAllViews()
         val keep = picked()
         chipScroll.visibility = if (keep.isEmpty() && others.isEmpty()) View.GONE else View.VISIBLE
         (others.map { it to null as Region? } + keep.map { it.token to it }).forEach { (text, r) ->
-            chips.addView(c.label("$text  ✕", 13f, Palette.ACCENT, BOLD).apply {
+            chips.addView(c.label("${if (tree != null) Korea.short(text) else text}  ✕", 13f, Palette.ACCENT, BOLD).apply {
                 background = roundRect(Palette.ACCENT_SOFT, c.dp(16).toFloat())
                 setPadding(c.dp(12), c.dp(7), c.dp(12), c.dp(7))
                 isClickable = true

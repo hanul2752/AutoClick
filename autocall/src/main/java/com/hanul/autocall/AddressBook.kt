@@ -17,6 +17,27 @@ object AddressBook {
 
     fun dong(context: Context, dest: String, road: String, number: Int): String? = lookup(load(context), dest, road, number)
 
+    /** 도로명+건물번호로 (시군구, 동). 못 찾거나 애매하면 null. */
+    fun where(context: Context, dest: String, road: String, number: Int): Pair<String, String>? = lookupWhere(load(context), dest, road, number)
+
+    fun lookupWhere(table: Map<String, List<Entry>>, dest: String, road: String, number: Int): Pair<String, String>? {
+        val list = table[road] ?: return null
+        val d = Text.norm(dest)
+        val hits = list.filter { number in it.from..it.to }
+        val pick = hits.filter { inArea(d, it.sigungu) }.ifEmpty { hits }.distinctBy { it.sigungu to it.dong }
+        return pick.singleOrNull()?.let { it.sigungu to it.dong }
+    }
+
+    /** 건물 이름으로 (시군구, 동). 못 찾거나 애매하면 null. */
+    fun whereByName(context: Context, dest: String): Pair<String, String>? {
+        val d = Text.norm(dest)
+        val hits = loadNames(context).filter { d.contains(it.name) }
+        if (hits.isEmpty()) return null
+        val inArea = hits.filter { inArea(d, it.sigungu) }.ifEmpty { hits }
+        val longest = inArea.maxOf { it.name.length }
+        return inArea.filter { it.name.length == longest }.distinctBy { it.sigungu to it.dong }.singleOrNull()?.let { it.sigungu to it.dong }
+    }
+
     fun lookup(table: Map<String, List<Entry>>, dest: String, road: String, number: Int): String? {
         val list = table[road] ?: return null
         val d = Text.norm(dest)
