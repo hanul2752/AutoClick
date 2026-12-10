@@ -115,7 +115,7 @@ class MainActivity : Activity() {
 
     private fun renderTabs() {
         tabBar.removeAllViews()
-        val items = listOf("●" to "홈", "☰" to "지역 설정", "?" to "상세설명")
+        val items = listOf("●" to "홈", "☰" to "지역 설정", "💡" to "상세설명")
         items.forEachIndexed { i, (icon, name) ->
             val color = if (i == tab) Palette.ACCENT else Palette.TEXT2
             tabBar.addView(vbox().apply {
