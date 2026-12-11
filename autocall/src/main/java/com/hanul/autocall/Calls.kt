@@ -80,8 +80,17 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
                 pkgs += pkg
                 walk(pkg, root, out, w)
             }
-            return Snapshot(out, pkgs)
+            val width = runCatching { Screen.size(service).x }.getOrDefault(0)
+            return Snapshot(onScreen(out, width), pkgs)
         }
+
+        /**
+         * 화면 밖(가로 가운데가 화면 밖인) 글자는 뺀다. 카카오 콜카드가 옆에서 밀려 들어오는 중이면
+         * 카드 글자가 화면 오른쪽 밖(x 1137~2256, 화면 폭 1080)에 잡히는데, 그때 누르면 상세가 안 뜬다 (12-11 22:41 기록).
+         * 다 들어와 화면 안에 보일 때 누른다. [width]를 모르면(0) 그대로.
+         */
+        fun onScreen(nodes: List<Node>, width: Int): List<Node> =
+            if (width <= 0) nodes else nodes.filter { it.bounds.centerX() in 0 until width }
 
         private fun walk(pkg: String, node: AccessibilityNodeInfo, out: MutableList<Node>, w: Int): String {
             if (!node.isVisibleToUser) return ""
@@ -266,7 +275,8 @@ object CallReader {
     }
 
     /** 콜카드: 콜 리스트 위쪽에 따로 뜨는 카드 (가깝거나 우선배차 콜). [close]는 카드를 지우는 X 버튼 (못 찾으면 null). */
-    class Card(val call: Call, val box: Box, val close: Node?)
+    /** [waitConfirm]: '프로 단독배정' 콜카드인데 '확인' 버튼이 아직 안 보임 (카드를 눌러도 상세가 안 뜬다 · 선우 12-11). */
+    class Card(val call: Call, val box: Box, val close: Node?, val waitConfirm: Boolean = false)
 
     /**
      * 콜카드 읽기: '출발'·'도착'·'요금' 이름표가 위에서 아래로 같은 열에 있는 카드.
@@ -277,12 +287,14 @@ object CallReader {
         val texts = s.nodes.filter { it.text.isNotEmpty() && !it.desc }
         val st = texts.filter { it.text == "출발" }
         val de = texts.filter { it.text == "도착" }
-        val pr = texts.filter { it.text == "요금" }
+        // 금액 이름표: 일반 콜카드는 '요금', 프로 단독배정 콜카드는 '실제 수익' (12-11 22:41 기록).
+        val pr = texts.filter { Text.norm(it.text) in PRICE_LABELS }
         for (a in st) {
             val b = de.filter { it.bounds.top > a.bounds.top && kotlin.math.abs(it.bounds.left - a.bounds.left) < 40 }.minByOrNull { it.bounds.top } ?: continue
             val c = pr.filter { it.bounds.top > b.bounds.top && kotlin.math.abs(it.bounds.left - a.bounds.left) < 40 }.minByOrNull { it.bounds.top } ?: continue
             // 카드 범위: 출발 줄 위부터 요금 줄 아래(배지 한 줄)까지, 가로는 화면 끝까지.
-            val h = c.bounds.height().coerceAtLeast(20)
+            // 줄 높이는 '출발' 이름표로 ('실제 수익'은 두 줄이라 높아서 카드 아래 목록까지 들어온다).
+            val h = a.bounds.height().coerceAtLeast(20)
             val top = a.bounds.top - h
             val bottom = c.bounds.bottom + h * 2
             val inCard = texts.filter { it.bounds.top >= top && it.bounds.bottom <= bottom }
@@ -303,15 +315,19 @@ object CallReader {
                     (n.bounds.right - n.bounds.left) < 250 && Text.norm(n.all).let { it.isEmpty() || it == "닫기" || it == "x" || it == "X" || it == "✕" }
             }.maxByOrNull { it.bounds.right }
             // '확인' 버튼이 있는 콜카드는 그 버튼을, 없으면 카드 아무 곳(카드 칸)을 누른다.
-            val ok = s.nodes.filter { it.clickable && Text.norm(it.all) == "확인" && it.bounds.top >= top && it.bounds.top <= bottom + h * 3 }
+            val ok = s.nodes.filter { it.clickable && Text.norm(it.all) == "확인" && it.bounds.top >= top && it.bounds.top <= bottom + h * 5 }
                 .minByOrNull { it.bounds.top }
             val row = ok ?: s.nodes.filter { it.clickable && it.bounds.contains(b.bounds) && it.bounds.contains(c.bounds) }
                 .minByOrNull { (it.bounds.right - it.bounds.left).toLong() * it.bounds.height() }
                 ?: Node(b.pkg, b.info, b.text, b.text, b.bounds, true, b.window)
-            return Card(Call(km, minutes(all), price, start, dest, all.joinToString(" "), row), box, close)
+            // 프로 단독배정 콜카드는 '확인'을 눌러야 상세가 뜬다. '확인'이 안 보이면 누르지 않고 기다린다.
+            val waitConfirm = ok == null && all.any { Text.norm(it).contains("단독배정") }
+            return Card(Call(km, minutes(all), price, start, dest, all.joinToString(" "), row), box, close, waitConfirm)
         }
         return null
     }
+
+    private val PRICE_LABELS = setOf("요금", "실제수익")
 
     /** '예약콜 리스트' 제목 아래쪽 경계 (없으면 null). 이 아래 줄은 예약콜. */
     fun reservedTop(s: Snapshot): Int? =
