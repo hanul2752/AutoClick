@@ -443,7 +443,7 @@ class Engine(
                 val dump = missDump(whole)
                 CallLog.addLater(ctx, "확인", "눌렀지만 상세 화면을 못 알아봄 → 이 콜은 다시 안 누름 (아래 화면 글자 확인용)", o.describe(), appWhere(pkg, whole, "상세?")) {
                     dump() to ""
-            }
+                }
             }
         }
         val refreshWords = Text.words(cfg.refreshText)
