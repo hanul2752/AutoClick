@@ -180,7 +180,7 @@ class Engine(
             CallLog.add(ctx, "알림", "상단 알림 (콜 아님) → 안 누름", all, "${CallApps.kind(pkg, Snapshot(emptyList(), setOf(pkg))).label} · 상단 알림", "")
             return
         }
-        Text.containsAny(all, Text.words(cfg.never))?.let {
+        Text.containsAny(all, Text.words(cfg.activeNever))?.let {
             CallLog.add(ctx, Verdict.SKIP.label, "상단 알림: 콜 제외 단어 '$it' → 안 누름", all, "상단 알림", "")
             return
         }
@@ -305,7 +305,7 @@ class Engine(
 
         // 0) 귀가지원콜 (버튼: 자동 수락·거절). 귀가지원콜 수락을 끄면 아무것도 누르지 않고 그 화면이 사라질 때까지 기다린다.
         val homeBtn = homeCallAccept(s)
-        if (homeBtn != null && !cfg.homeCall) {
+        if (homeBtn != null && !cfg.activeHomeCall) {
             if (now - homeSeenAt > 3000) CallLog.add(ctx, "대기", "귀가지원콜 (자동 수락 보임) → 아무것도 안 누르고 기다림", "", appWhere(homeBtn.pkg, s, "귀가지원콜"), "")
             homeSeenAt = now
             later(300)
@@ -379,7 +379,7 @@ class Engine(
             val call = CallReader.popup(s)
             // (팝업은 카카오 모양: 확인·넘기기)
             val pk = popupKey(call)
-            val never = Text.containsAny(s.nodes.joinToString(" ") { it.text }, Text.words(cfg.never))
+            val never = Text.containsAny(s.nodes.joinToString(" ") { it.text }, Text.words(cfg.activeNever))
             val again = never != null || (pk.isNotEmpty() && pk in rejected) || (pk.isEmpty() && now - lastPopupRejectAt < POPUP_AGAIN_MS)
             if (again) {
                 val why = if (never != null) "콜 제외 단어 '$never' → 넘기기" else "상세에서 안 잡은 콜 → 넘기기"
@@ -433,7 +433,7 @@ class Engine(
             val card = CallReader.card(app) ?: continue
             cardBox = card.box
             val c = card.call
-            val never = Text.containsAny(c.full, Text.words(cfg.never))
+            val never = Text.containsAny(c.full, Text.words(cfg.activeNever))
             if (never != null || c.key in rejected) {
                 if (card.close != null && cardKey != c.key) {
                     cardKey = c.key

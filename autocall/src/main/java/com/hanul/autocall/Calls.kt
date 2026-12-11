@@ -486,7 +486,7 @@ object Judge {
         }
         // 고정 금액 지역: 최대 출발지 거리만 보고, 금액 이상이면 무조건 수락.
         fixed(c, cfg, context)?.let { (a, ok) -> if (ok) return Judgement(Verdict.GRAB, "귀환모드 '${a.name}' %,d원 이상".format(a.price)) }
-        Text.containsAny(c.full, Text.words(cfg.never))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
+        Text.containsAny(c.full, Text.words(cfg.activeNever))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
         if (c.dest.isBlank()) return later(final, "도착지를 못 읽음")
         if (cfg.escapeOn) return escape(context, c, cfg, final)
         // 지도 칸: 칠한 칸이 있는 시·군에서는 칠한 칸(가는 곳)만.
@@ -553,7 +553,7 @@ object Judge {
         out += "읽음: 출발 ${c.startKm?.let { Text.km(it) + "km" } ?: "?"} · 운행 ${c.minutes?.let { "${it}분" } ?: "?"} · 금액 ${c.price?.let { won(it) } ?: "?"}"
         out += "도착지 글자: ${c.dest.ifBlank { "(못 읽음)" }}"
         excluded(c, cfg)?.let { out += "✗ 콜 앱 설정: $it 제외" }
-        val never = Text.containsAny(c.full, Text.words(cfg.never))
+        val never = Text.containsAny(c.full, Text.words(cfg.activeNever))
         out += if (never != null) "✗ 콜 제외 단어 '$never' 있음" else "✓ 콜 제외 단어 없음"
         out += when {
             c.startKm == null -> "· 출발지 거리 못 읽음"
@@ -619,7 +619,7 @@ object Judge {
      * 제휴·경유와 상관없이 금액만 본다. 금액이 모자라면 일반 판단으로 넘어간다.
      */
     fun fixed(c: Call, cfg: Config, context: android.content.Context? = null): Pair<FixedArea, Boolean>? {
-        if (c.dest.isBlank()) return null
+        if (c.dest.isBlank() || !cfg.detailOn) return null // 상세 설정 꺼지면 귀환모드 안 씀
         val on = cfg.fixedAreas.filter { it.enabled && it.price > 0 }
         if (on.isEmpty()) return null
         val a = on.firstOrNull { place(c.dest, Text.words(it.places)) != null }
@@ -635,7 +635,7 @@ object Judge {
      */
     fun quick(context: android.content.Context?, list: Call, detail: Call, cfg: Config): Judgement? {
         excluded(detail, cfg)?.let { return Judgement(Verdict.SKIP, "$it 제외") }
-        Text.containsAny(detail.full, Text.words(cfg.never))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
+        Text.containsAny(detail.full, Text.words(cfg.activeNever))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
         if (affiliate(detail) != affiliate(list) || via(detail) != via(list)) {
             val withKm = if (detail.startKm == null && list.startKm != null) detail.withStartKm(list.startKm) else detail
             return judge(context, withKm, cfg, final = true).takeIf { it.verdict != Verdict.GRAB }
@@ -647,6 +647,7 @@ object Judge {
 
     /** 콜 앱 설정에서 제외한 콜 종류 (티맵콜·오픈콜·제휴콜). 아니면 null. */
     fun excluded(c: Call, cfg: Config): String? {
+        if (!cfg.detailOn) return null // 상세 설정 꺼짐
         val t = Text.norm(c.full)
         return when {
             cfg.excludeTmap && t.contains("티맵콜") -> "티맵콜"
@@ -685,7 +686,8 @@ object Ranking {
         // 자동 수락 조건에 맞는 콜이 열어 두기 콜보다 먼저 (금액이 낮아도, 선우 12-11).
         fun tier(p: Pair<Call, Judgement>) = if (p.second.verdict == Verdict.GRAB) 0 else 1
         var cmp: Comparator<Pair<Call, Judgement>> = compareBy { tier(it) }
-        for (k in order(cfg)) {
+        // 상세 설정 꺼지면 콜 우선순위는 기본(금액 높은 순 → 가까운 순).
+        for (k in if (cfg.detailOn) order(cfg) else KEYS.keys.toList()) {
             cmp = when (k) {
                 "price" -> cmp.thenByDescending { it.first.price ?: 0 }
                 else -> cmp.thenBy { it.first.startKm ?: Double.MAX_VALUE }

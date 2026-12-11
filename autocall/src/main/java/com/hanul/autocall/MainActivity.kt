@@ -350,6 +350,9 @@ class MainActivity : Activity() {
                 null to "(시외 할증과 업단가를 둘 다 켜면 1분당 300원입니다.)",
                 "비선호지역" to "칸마다 지역명(쉼표로 여러 개)과 금액을 넣습니다. 정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액보다 적으면 잡지 않습니다. 계산 금액이 더 크면 계산 금액을 쓰고, 여러 칸에 들면 가장 큰 금액을 씁니다.",
             ),
+            "상세 설정" to listOf(
+                "전체 스위치" to "끄면 콜 우선순위는 금액 높은 순으로 하고, 귀환모드·콜 종류 제외·콜 제외 단어·귀가지원콜 수락은 쓰지 않습니다. 최대 출발지 거리와 앱 동작은 그대로 씁니다. 안에 넣어 둔 값은 기억해 두었다가 다시 켜면 그대로 씁니다.",
+            ),
             "앱 동작" to listOf(
                 "자동 복귀" to "콜 대기 화면이면 콜 리스트로 들어갑니다.",
                 "설정 공유" to "콜수락지도·지역·요금 등 설정 전체를 파일 하나로 주고받습니다. PC에서 칠한 칸 파일도 가져올 수 있습니다.",
@@ -397,6 +400,7 @@ class MainActivity : Activity() {
             "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
             "추가 요금" to "${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
             "할인 구간" to (if (c.stepDownOn && c.discounts.isNotEmpty()) Config.discountPlan(c.discounts).joinToString("\n") { it.text() + " 할인" }.ifEmpty { "안 함" } else "안 함"),
+            "상세 설정" to if (c.detailOn) "켜짐" else "꺼짐",
             "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
             "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
             "새로고침" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
@@ -1087,6 +1091,34 @@ class MainActivity : Activity() {
             } else if (v is android.view.ViewGroup) for (i in 0 until v.childCount) whiten(v.getChildAt(i))
         }
         whiten(box)
+        // 기본 설정(요금) / 상세 설정(나머지, 전체 스위치) 으로 나눔 (선우 12-11). 항목·체크·스위치는 그대로, 자리만 옮김.
+        val groups = (0 until box.childCount).map { box.getChildAt(it) }
+        box.removeAllViews()
+        box.addView(label("기본 설정", 22f, Palette.TEXT, HEAVY).apply { setPadding(dp(4), dp(6), 0, 0) })
+        box.addView(groups[1], lp(MATCH, WRAP))
+        var detailOn = c.detailOn
+        val detailBody = vbox(10)
+        listOf(groups[0], groups[2], groups[3], groups[4]).forEach { detailBody.addView(it, lp(MATCH, WRAP)) }
+        val detail = vbox(10).apply {
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            fun paint() {
+                background = roundRect(if (detailOn) 0xFFFFF8F6.toInt() else 0xFFEFEBE4.toInt(), dp(22).toFloat(), dp(2), if (detailOn) Palette.ACCENT else 0xFFCFC8BD.toInt())
+                detailBody.alpha = if (detailOn) 1f else 0.4f
+            }
+            addView(hbox().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), 0, 0, 0)
+                addView(label("상세 설정", 22f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
+                addView(Switch(context).apply {
+                    isChecked = detailOn
+                    warmStyle()
+                    setOnCheckedChangeListener { _, v -> detailOn = v; paint() }
+                })
+            }, lp(MATCH, WRAP))
+            addView(detailBody, lp(MATCH, WRAP))
+            paint()
+        }
+        box.addView(detail, lp(MATCH, WRAP).apply { topMargin = dp(6) })
         AlertDialog.Builder(this)
             .setTitle("기본설정")
             .setView(ScrollView(this).apply { addView(box) })
@@ -1108,6 +1140,7 @@ class MainActivity : Activity() {
                 c.stepMinutes = stepMinField.longValue(0, 0, 10_000) + stepSecField.longValue(0, 0, 59) / 60.0
                 c.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
                 c.stepDownOn = stepDownOn
+                c.detailOn = detailOn
                 c.discounts.clear()
                 discountRows.forEach { trip ->
                     val (f, t, p) = trip

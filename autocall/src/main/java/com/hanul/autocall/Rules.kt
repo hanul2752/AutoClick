@@ -132,6 +132,14 @@ class Config(
     /** 이 콜에 쓰는 최대 출발지 거리: 선호도착지면 둘 중 먼 쪽. */
     fun maxKmFor(preferred: Boolean): Double = if (preferred && preferKm > 0) maxStartKm + preferKm else maxStartKm
 
+    /**
+     * 상세 설정 전체 스위치 (선우, 12-11). 끄면 콜 우선순위(→ 금액 높은 순)·귀환모드·콜 종류 제외·
+     * 콜 제외 단어·귀가지원콜 수락을 쓰지 않는다. 최대 출발지 거리·앱 동작은 그대로. 각 값은 기억해 둔다.
+     */
+    var detailOn: Boolean = true
+    val activeNever: String get() = if (detailOn) never else ""
+    val activeHomeCall: Boolean get() = detailOn && homeCall
+
     /** 선호도착지 열기 (선우, 늘 켜짐): 선호도착지로 가는 콜은 금액이 모자라도 상세를 열어 두고(자동 닫기 시간) 수락은 직접. */
     val preferOpen: Boolean get() = true
 
@@ -165,7 +173,7 @@ class Config(
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
         .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
         .put("stepDownOn", stepDownOn)
-        .put("preferKm", preferKm)
+        .put("preferKm", preferKm).put("detailOn", detailOn)
         .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price).put("on", it.on)) } })
 
     companion object {
@@ -250,6 +258,7 @@ class Config(
             if (o.optInt("v", 0) < 13) { c.cells.clear(); c.cellsSaved = false }
             if (o.optInt("v", 0) >= 11) o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
             c.preferKm = o.dbl("preferKm", 0.0).coerceIn(0.0, 1000.0)
+            c.detailOn = o.optBoolean("detailOn", true)
             // v14: 업데이트 때 한 번만 선우가 정한 청주 비선호지역 칸을 더한다 (이미 넣은 칸은 그대로).
             if (o.optInt("v", 0) < 14) addDefaultDislike(c)
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
