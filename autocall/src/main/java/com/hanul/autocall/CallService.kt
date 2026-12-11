@@ -46,6 +46,12 @@ class CallService : AccessibilityService() {
         // 판정 자료를 뒤에서 미리 읽어 둔다 (첫 콜이 늦지 않게).
         Thread({ runCatching { Judge.warm(applicationContext) } }, "barocall-warm").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }.start()
         getSystemService(android.hardware.display.DisplayManager::class.java).registerDisplayListener(displayListener, main)
+        // 메뉴를 띄워 둔 채 바로콜이 다시 켜졌으면(앱 업데이트, 오류로 꺼짐, 휴대폰이 정리) 메뉴도 되살린다.
+        // 예전엔 메뉴 없이 클릭만 지켜보다가, '운행 완료' 뒤 다시 시작하면 메뉴 없이 새로고침만 돌았다 (선우).
+        if (prefs.controllerOn) {
+            CallLog.add(this, "메뉴", "바로콜이 다시 켜짐 → 메뉴 되살림", "", "시작", "")
+            ensureController()
+        }
         changed()
     }
 
@@ -204,7 +210,9 @@ class CallService : AccessibilityService() {
      */
     private fun ensureController() {
         val c = controller
-        if (c != null && c.isVisible) return
+        prefs.controllerOn = true
+        // 떠 있으면 지금 화면 크기에 맞는 자리로 (화면 밖에 남지 않게).
+        if (c != null && c.isVisible) { c.onScreenChanged(); return }
         c?.dismiss()
         controller = Controller(this).also { it.show(); it.setTrip(onTrip); if (running) it.setRunning(true) }
         val ok = controller?.isVisible == true
@@ -219,6 +227,7 @@ class CallService : AccessibilityService() {
     }
 
     fun closeController() {
+        prefs.controllerOn = false
         engine?.stop()
         endTestModes()
         closePanels()
