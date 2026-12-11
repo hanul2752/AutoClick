@@ -242,6 +242,7 @@ class CallService : AccessibilityService() {
 
     fun startRun(target: String? = null) {
         if (running) return
+        stoppedOnAssigned = false
         stopWatch()
         if (onTrip) setTrip(false)
         // 운행이 끝나 다시 시작할 때: 지켜보던 콜 앱을 기억해 둔다 (첫 화면에서도 열고 들어갈 수 있게).
@@ -356,6 +357,8 @@ class CallService : AccessibilityService() {
     }
 
     private var lastAssignedCheck = 0L
+    /** 동그라미로 완전히 멈춘 뒤: 배정 화면이 남아 있어도 다시 지켜보지 않음 (배정 화면이 사라지면 풀림). */
+    private var stoppedOnAssigned = false
 
     /**
      * 바로콜이 멈춰 있을 때 콜 앱에 배정 완료 화면이 뜨면 (직접 수락했거나 다른 길로 수락) 운행을 지켜본다.
@@ -370,7 +373,11 @@ class CallService : AccessibilityService() {
         if (now - lastAssignedCheck < 2000) return
         lastAssignedCheck = now
         val s = runCatching { Snapshot.read(this, pkg) }.getOrNull() ?: return
-        if (Engine.assigned(s)) {
+        val assigned = Engine.assigned(s)
+        // 동그라미로 정지한 뒤에는 그 배정 화면이 사라질 때까지 다시 ⏸로 돌리지 않는다.
+        if (!assigned) stoppedOnAssigned = false
+        if (assigned && stoppedOnAssigned) return
+        if (assigned) {
             CallLog.add(this, "배정", "배정 완료 화면 봄 → 운행 중(⏸)", "", "화면", "")
             watchTrip(pkg, assigned = true)
         }
@@ -436,6 +443,7 @@ class CallService : AccessibilityService() {
      * ■ 누른 것과 같은 길 + 운행 중 표시·운행 지켜보기도 끈다.
      */
     fun stopAll() {
+        stoppedOnAssigned = true
         stopRun()
         stopWatch()
         if (onTrip) setTrip(false)
