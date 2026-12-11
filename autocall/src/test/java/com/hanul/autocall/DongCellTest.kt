@@ -35,6 +35,8 @@ class DongCellTest {
     @Test fun partlyPaintedDongOpensForManual() {
         assertEquals(CellBook.PARTIAL, CellBook.judge(null, "충북 청주 흥덕구 가경동", go.cells))
         assertEquals(Verdict.OPEN, v("충북 청주 흥덕구 가경동"))
+        // 목록에서는 상세를 열어 상세 주소로 본다
+        assertEquals(Verdict.MAYBE, v("충북 청주 흥덕구 가경동", final = false))
         // 금액이 모자라면 열지 않는다
         assertEquals(Verdict.SKIP, Judge.judge(null, Call(0.5, 20, 5_000, "", "청주 흥덕구 가경동", ""), go, true).verdict)
     }

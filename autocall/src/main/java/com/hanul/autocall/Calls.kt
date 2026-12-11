@@ -541,8 +541,10 @@ object Judge {
         }
         // 기본요금(최소 금액, 예: 12,000원) 이하 콜은 조건이 맞아도 수락은 직접 (선우).
         lowPrice(c, cfg)?.let { return Judgement(Verdict.OPEN, "$label · $it → ${cfg.closeSec}초 열어 두고 수락은 직접") }
-        // 번지 없이 동 이름만 나왔고 일부만 칠한 동: 조건이 맞아도 수락은 직접 (선우).
-        if (cell == CellBook.PARTIAL) return Judgement(Verdict.OPEN, "$label · 일부만 칠한 동 → ${cfg.closeSec}초 열어 두고 수락은 직접")
+        // 번지 없이 동 이름만 나왔고 일부만 칠한 동 (선우): 목록이면 상세를 열어 상세 주소(도로명·지번·건물 이름)로 칸을 본다.
+        // 상세에서도 동 이름까지만 나오면 열어 두고 수락은 직접.
+        if (cell == CellBook.PARTIAL) return if (final) Judgement(Verdict.OPEN, "$label · 일부만 칠한 동 → ${cfg.closeSec}초 열어 두고 수락은 직접")
+            else Judgement(Verdict.MAYBE, "$label · 일부만 칠한 동 → 상세 주소로 확인")
         val open = openWord(c)
         return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
     }
@@ -589,7 +591,7 @@ object Judge {
                 null -> "· 지도 칸: 칠한 칸이 없는 지역 (또는 칸 자료 없음)"
                 "" -> "✓ 지도 칸: 칠한 칸(가는 곳)"
                 "?" -> "✗ 지도 칸을 몰라 안 잡음"
-                CellBook.PARTIAL -> "· 지도 칸: 일부만 칠한 동 → 조건이 맞으면 열어 두고 수락은 직접"
+                CellBook.PARTIAL -> "· 지도 칸: 일부만 칠한 동 → 목록이면 상세 주소로 확인, 상세도 동까지만이면 직접"
                 else -> "✗ 지도 칸: 칠하지 않은 칸"
             }
         }
