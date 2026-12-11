@@ -55,6 +55,11 @@ class Prefs private constructor(private val p: SharedPreferences) {
         p.edit().putString("ctrl_pos_$screenKey", "$x,$y").apply()
     }
 
+    /** 메뉴를 띄워 둔 상태인지 (✕·메뉴 닫기로만 꺼짐). 바로콜이 다시 켜지면(업데이트·오류·휴대폰 정리) 이걸 보고 메뉴를 되살린다. */
+    var controllerOn: Boolean
+        get() = p.getBoolean("ctrl_on", false)
+        set(v) = p.edit().putBoolean("ctrl_on", v).apply()
+
     var controllerCollapsed: Boolean
         get() = p.getBoolean("ctrl_collapsed", false)
         set(v) = p.edit().putBoolean("ctrl_collapsed", v).apply()

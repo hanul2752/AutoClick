@@ -46,6 +46,12 @@ class CallService : AccessibilityService() {
         // 판정 자료를 뒤에서 미리 읽어 둔다 (첫 콜이 늦지 않게).
         Thread({ runCatching { Judge.warm(applicationContext) } }, "barocall-warm").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }.start()
         getSystemService(android.hardware.display.DisplayManager::class.java).registerDisplayListener(displayListener, main)
+        // 메뉴를 띄워 둔 채 바로콜이 다시 켜졌으면(앱 업데이트, 오류로 꺼짐, 휴대폰이 정리) 메뉴도 되살린다.
+        // 예전엔 메뉴 없이 클릭만 지켜보다가, '운행 완료' 뒤 다시 시작하면 메뉴 없이 새로고침만 돌았다 (선우).
+        if (prefs.controllerOn) {
+            CallLog.add(this, "메뉴", "바로콜이 다시 켜짐 → 메뉴 되살림", "", "시작", "")
+            ensureController()
+        }
         changed()
     }
 
@@ -115,7 +121,7 @@ class CallService : AccessibilityService() {
                 setTrip(false)
                 CallLog.add(this, "운행", "'운행 완료' 누름 → 다시 시작할지 물음", "", "화면", "")
                 OverlayAsk.show(this, "운행 완료", "바로콜을 다시 시작하시겠습니까, 대기 모드로 두시겠습니까?\n다시 시작을 누르면 콜 리스트로 가서 찾습니다.",
-                    "다시 시작", "대기 모드", onYes = { startRun(target = pkg) })
+                    "다시 시작", "대기 모드", onYes = { restartAfterTrip(pkg) })
             }
             TripButton.ACCEPT -> {
                 // 카카오든 티맵이든 한쪽에서 콜을 잡으면 바로 멈추고 ⏸ — 다른 앱 콜을 또 잡지 않게 (선우).
@@ -194,8 +200,23 @@ class CallService : AccessibilityService() {
     }
 
     fun showController() {
-        if (controller == null) controller = Controller(this).also { it.show(); it.setTrip(onTrip) }
+        ensureController()
         changed()
+    }
+
+    /**
+     * 메뉴가 꼭 화면에 떠 있게 한다. 메뉴를 닫았거나(✕·메뉴 닫기) 띄우기에 실패해 안 보이는 채로
+     * 찾기가 돌면 멈출 길이 없어서, 시작할 때마다 이걸 부른다 (운행 완료 뒤 '다시 시작' 등, 선우).
+     */
+    private fun ensureController() {
+        val c = controller
+        prefs.controllerOn = true
+        // 떠 있으면 지금 화면 크기에 맞는 자리로 (화면 밖에 남지 않게).
+        if (c != null && c.isVisible) { c.onScreenChanged(); return }
+        c?.dismiss()
+        controller = Controller(this).also { it.show(); it.setTrip(onTrip); if (running) it.setRunning(true) }
+        val ok = controller?.isVisible == true
+        if (c != null || !ok) CallLog.add(this, "메뉴", if (ok) "메뉴가 안 보여 다시 띄움" else "메뉴를 띄우지 못함", "", "시작", "")
     }
 
     /** 메뉴 크기·투명도를 바꿨을 때: 떠 있으면 다시 그린다. */
@@ -206,6 +227,7 @@ class CallService : AccessibilityService() {
     }
 
     fun closeController() {
+        prefs.controllerOn = false
         engine?.stop()
         endTestModes()
         closePanels()
@@ -305,6 +327,8 @@ class CallService : AccessibilityService() {
         )
         refreshCount = 0
         engine = e
+        // 메뉴 없이 찾기만 돌면 멈출 수 없다: 닫혀 있으면 다시 띄운다.
+        ensureController()
         controller?.setRunning(true)
         e.start()
         changed()
@@ -375,7 +399,7 @@ class CallService : AccessibilityService() {
                 OverlayAsk.show(this,
                     if (done) "운행이 끝난 것 같습니다" else "콜 목록으로 돌아왔습니다",
                     if (done) "콜 대기 화면으로 돌아왔습니다. 바로콜을 다시 시작하시겠습니까?\n시작을 누르면 콜 리스트로 들어가서 찾습니다." else "배정 완료 화면이 안 보였습니다 (수락이 안 됐을 수 있습니다). 바로콜을 다시 시작하시겠습니까?",
-                    "시작", "아니요", onYes = { startRun(target = pkg) })
+                    "시작", "아니요", onYes = { restartAfterTrip(pkg) })
                 return
             }
         }
@@ -387,6 +411,22 @@ class CallService : AccessibilityService() {
         main.postDelayed(watchTick, 3000)
     }
     // endregion
+
+    /**
+     * 운행이 끝나 '다시 시작'(시작)을 눌렀을 때: ⏸에서 바로 이어 가지 않고,
+     * 사용자가 정지(■)를 누른 것과 같게 멈춘 뒤, ▶(시작)을 누른 것과 같게 새로 시작한다 (선우).
+     */
+    private fun restartAfterTrip(pkg: String) {
+        CallLog.add(this, "운행", "다시 시작 → 정지 후 시작", "", "화면", "")
+        // 1) 정지: ■ 누른 것과 같은 길 + 운행 중 표시 끄기, 메뉴가 떠 있게.
+        stopRun()
+        stopWatch()
+        if (onTrip) setTrip(false)
+        ensureController()
+        controller?.setRunning(false)
+        // 2) 시작: 메뉴가 정지 상태로 그려진 뒤 ▶ 누른 것과 같은 길로.
+        main.postDelayed({ if (!running) startRun(target = pkg) }, 400)
+    }
 
     fun stopRun() {
         engine?.stop()
