@@ -234,13 +234,13 @@ class MainActivity : Activity() {
         }, lp(WRAP, WRAP).apply { topMargin = dp(10) })
     }
 
-    /** 메인 한 줄: 할인 · 시외 할증 · 업단가 체크박스. */
+    /** 메인 한 줄: 구간 할인 · 시외 할증 · 업단가 체크박스. */
     private fun quickRow() = hbox(0).apply {
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(48)
         setPadding(dp(4), dp(4), dp(4), 0)
         val items = listOf<Triple<String, Boolean, (Boolean) -> Unit>>(
-            Triple("할인", cfg.stepDownOn) { on -> cfg.stepDownOn = on },
+            Triple("구간 할인", cfg.stepDownOn) { on -> cfg.stepDownOn = on },
             Triple("시외 할증", cfg.ruralFareOn) { on -> cfg.ruralFareOn = on },
             Triple("업단가", cfg.upOn) { on -> cfg.upOn = on },
         )
