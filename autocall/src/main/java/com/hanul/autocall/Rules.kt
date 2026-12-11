@@ -351,7 +351,7 @@ object ConfigStore {
 
     /**
      * 탈출모드 끄기: 켤 때 기억한 설정으로 되돌린다 (선우: 켠 뒤 바꾼 출발지 거리 등도 원래대로).
-     * 테스트 모드 두 스위치는 지금 값을 그대로 둔다.
+     * 테스트 모드 두 스위치와 할인·시외 할증·업단가는 지금 값을 그대로 둔다.
      */
     fun escapeEnd(context: Context) {
         val c = get(context)
@@ -364,6 +364,10 @@ object ConfigStore {
         }
         back.practice = c.practice
         back.tmapPractice = c.tmapPractice
+        // 메인에서 바로 바꾸는 할인·시외 할증·업단가도 지금 값 그대로 (선우)
+        back.stepDownOn = c.stepDownOn
+        back.ruralFareOn = c.ruralFareOn
+        back.upOn = c.upOn
         back.escapeOn = false
         back.escapeSaved = ""
         replace(context, back)
