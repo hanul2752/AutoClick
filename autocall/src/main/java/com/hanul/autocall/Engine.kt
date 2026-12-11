@@ -350,6 +350,7 @@ class Engine(
                         hold(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · $why: 수락 안 누름)"), call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
                     } else {
                         click(accept)
+                        retry(accept, ACCEPT_RETRY_MS) { true }
                         val t = SystemClock.uptimeMillis()
                         record(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · 도착지 같음) · " + timing(t)), call, s, dw, pkg = accept.pkg)
                         escapeDone(call, cfg)
@@ -371,6 +372,7 @@ class Engine(
                     hold(Judgement(Verdict.GRAB, j.reason + " ($why: 수락 안 누름)"), call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
                 } else {
                     click(accept)
+                    retry(accept, ACCEPT_RETRY_MS) { true }
                     val t = SystemClock.uptimeMillis()
                     record(Judgement(j.verdict, j.reason + " · " + timing(t)), call, s, dw, pkg = accept.pkg)
                     escapeDone(call, cfg)
@@ -406,6 +408,8 @@ class Engine(
             }
             ok.pkg?.let { if (it != target) popupPkgs += it }
             tap(ok)
+            val okAt = SystemClock.uptimeMillis()
+            retry(ok, OPEN_RETRY_MS) { opening(okAt) }
             val first = pk != lastPopupKey
             lastPopupKey = pk
             opened = call
@@ -786,9 +790,31 @@ class Engine(
     }
 
     /** 콜(목록 줄·콜카드)을 열 때: 두 번째는 상세가 아직 안 보일 때만. */
+    /**
+     * 안 눌렸으면 바로 다시 (선우 12-11): [gap]마다 그 버튼이 아직 화면에 그대로 있고 [ok]면 그 버튼을 다시 누른다 (최대 [RETRY_TIMES]번).
+     * 화면이 바뀌어 버튼이 없어지면 그만. 다시 누를 때는 버튼에 직접 눌러서 바뀐 화면의 다른 곳은 누르지 않는다.
+     */
+    private fun retry(n: Node, gap: Long, left: Int = RETRY_TIMES, ok: () -> Boolean) {
+        val info = clickable(n.info) ?: return
+        handler.postDelayed({
+            val pressed = runCatching {
+                if (!ok() || !info.refresh() || !info.isVisibleToUser) return@runCatching false
+                val r = android.graphics.Rect().also { info.getBoundsInScreen(it) }
+                !r.isEmpty && info.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }.getOrDefault(false)
+            if (!pressed) return@postDelayed
+            CallLog.add(ctx, "다시", "'${n.all.take(20)}' 눌렀는데 화면이 그대로 → 다시 누름", "", "화면", "")
+            if (left > 1) retry(n, gap, left - 1, ok)
+        }, gap)
+    }
+
+    /** 콜을 연 뒤 아직 상세가 안 보이는지 (다시 누를지). */
+    private fun opening(at: Long) = running && detailSeenAt == 0L && waitUntil > 0L && SystemClock.uptimeMillis() - at < WAIT_DETAIL_MS
+
     private fun open(n: Node) {
         val at = SystemClock.uptimeMillis()
         click(n, twice = false)
+        retry(n, OPEN_RETRY_MS) { opening(at) }
         again(n) { running && detailSeenAt == 0L && waitUntil > 0L && SystemClock.uptimeMillis() - at < 1000 }
     }
 
@@ -823,6 +849,12 @@ class Engine(
         private const val REJECT_MS = 90_000L
         private const val OPENED_MS = 20_000L
         private const val POPUP_AGAIN_MS = 10_000L
+        /** 콜(목록 줄·콜카드·확인)을 누른 뒤 상세가 안 뜨면 다시 누르는 간격. 보통 상세는 0.2~0.46초 안에 뜬다 (12-11 기록). */
+        private const val OPEN_RETRY_MS = 500L
+        /** 수락을 누른 뒤 수락 버튼이 그대로 있으면 다시 누르는 간격. */
+        private const val ACCEPT_RETRY_MS = 300L
+        /** 다시 누르는 최대 횟수. */
+        private const val RETRY_TIMES = 3
         /** 두 번 누르기 간격. */
         private const val AGAIN_MS = 150L
         /** 두 번 누르기 켜기 (선우 12-11: 우선 끔, 한 번만 누름). */
