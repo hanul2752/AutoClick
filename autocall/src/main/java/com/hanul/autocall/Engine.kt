@@ -164,7 +164,14 @@ class Engine(
     private val cardMiss = HashMap<String, Int>()
     /** 상세를 열어 판정까지 하고 닫은 콜카드와 그 때 (남아 있으면 X로 지운다, 다시 열기 반복 막기). */
     private val cardDone = HashMap<String, Long>()
-    private var cardTapAt = 0L
+    /** 지금 상세가 뜰 때까지 누르고 있는 콜카드, 처음 누른 때, 그때의 [presses] (몇 번째 누름에 떴는지 기록용). */
+    private var cardSeqKey = ""
+    private var cardSeqAt = 0L
+    private var cardSeqBase = 0
+    /** 이번 콜카드 상세가 몇 번째 누름에 떴는지 (0이면 아직·콜카드 아님). 수락 기록 시간에도 쓴다. */
+    private var cardSeqN = 0
+    /** 콜을 연 누르기 횟수 (처음 누름 + 안 눌려서 바로 다시 누름 모두). */
+    private var presses = 0
 
     /** 마지막으로 누른 상단 알림 콜 (같은 알림을 또 누르지 않게)과 그 때. */
     private var lastNoteKey = ""
@@ -341,7 +348,17 @@ class Engine(
         val close = if (tmap || home) s.only(accept?.pkg).let { it.button("거절") ?: it.button("닫기") } else s.button("닫기")
         val dw = if (home) "귀가지원콜" else "상세"
         if (accept != null) {
-            if (opened != null && detailSeenAt == 0L && now - openedAt < OPENED_MS) detailSeenAt = now
+            if (opened != null && detailSeenAt == 0L && now - openedAt < OPENED_MS) {
+                detailSeenAt = now
+                // 콜카드: 몇 번째 누름에 상세가 떴는지 남긴다 (선우 12-12: 한 번에 떠야 정상, 여러 번이면 고칠 것).
+                if (cardOpenedAt == openedAt && cardSeqKey.isNotEmpty()) {
+                    val n = presses - cardSeqBase
+                    cardSeqN = n
+                    val tag = if (n <= 1) "콜카드" else "콜카드⚠"
+                    CallLog.add(ctx, tag, "콜카드 상세 뜸: ${n}번째 누름 (처음 누른 뒤 ${sec(now - cardSeqAt)}초)", opened?.describe().orEmpty(), appWhere(accept.pkg, s, "콜카드"), "")
+                    cardSeqKey = ""
+                }
+            }
             var call = CallReader.detail(if (tmap) s.only(accept.pkg) else s)
             // 상단 알림에서 연 콜은 알림에 도착지가 없을 수 있어 도착지가 같은지 안 본다 (거리만 가져온다).
             val src = opened?.takeIf { now - openedAt < OPENED_MS && (openedFromNote || CallReader.sameDest(it.dest, call.dest)) }
@@ -443,16 +460,18 @@ class Engine(
         val o = opened
         if (o != null && detailSeenAt == 0L && now - openedAt < OPENED_MS && missAt != openedAt) {
             missAt = openedAt
-            // 콜카드는 무조건 누른다 (선우 12-11): 상세가 안 떠도 막지 않고 다시 누른다.
-            // [CARD_TRIES]번까지는 바로, 그 뒤로는 [CARD_AGAIN_MS]마다.
+            // 콜카드는 상세(콜 수락 버튼 화면)가 뜰 때까지 기다리지 않고 바로 다시 누른다 (선우 12-12). 막지 않는다.
+            // 기록은 처음 안 뜬 때만 화면 글자와 함께, 그 뒤로는 10번마다 (기록이 넘치지 않게).
             if (cardOpenedAt == openedAt) {
                 val n = (cardMiss[o.key] ?: 0) + 1
                 cardMiss[o.key] = n
-                val soon = n < CARD_TRIES
-                if (soon) cardTapKey = ""
-                val dump = missDump(whole)
-                val why = "콜카드를 눌렀지만 상세가 안 뜸 (${n}번째) → " + if (soon) "바로 다시 누름" else "${CARD_AGAIN_MS / 1000}초 뒤 다시 누름"
-                CallLog.addLater(ctx, "콜카드", why, o.describe(), appWhere(o.row?.pkg, whole, "콜카드")) { dump() to "" }
+                cardTapKey = ""
+                if (n == 1) {
+                    val dump = missDump(whole)
+                    CallLog.addLater(ctx, "콜카드⚠", "콜카드를 눌렀지만 상세가 안 뜸 → 바로 다시 누름", o.describe(), appWhere(o.row?.pkg, whole, "콜카드")) { dump() to "" }
+                } else if (n % 10 == 0) {
+                    CallLog.add(ctx, "콜카드⚠", "콜카드 상세가 아직 안 뜸 (${n}번 안 뜸) → 계속 누름", o.describe(), appWhere(o.row?.pkg, whole, "콜카드"), "")
+                }
             } else {
                 rejected[o.key] = now
                 stuck += o.key
@@ -497,12 +516,16 @@ class Engine(
                 confirmWaitKey = c.key
                 CallLog.addLater(ctx, "콜카드", "프로 단독배정 콜카드: '확인' 버튼이 안 보임 → 카드 몸통 누름", c.describe(), appWhere(pkg, app, "콜카드")) { app.dump() to "" }
             }
-            // 눌렀는데 상세가 안 뜬 카드는 한동안 다시 누르지 않는다 (계속 누르기 막기).
-            // 누를 곳이 바뀌면(몸통 → '확인') 바로 누른다.
-            val tapKey = c.key + if (card.waitConfirm) "|몸통" else ""
-            if (tapKey == cardTapKey && now - cardTapAt < CARD_AGAIN_MS) break
-            cardTapKey = tapKey
-            cardTapAt = now
+            // 상세가 뜰 때까지 계속 누른다 (선우 12-12). '확인'이 있으면 '확인', 없으면 카드 가운데.
+            cardTapKey = c.key + if (card.waitConfirm) "|몸통" else ""
+            val firstPress = cardSeqKey != c.key
+            if (firstPress) {
+                cardSeqKey = c.key
+                cardSeqAt = now
+                cardSeqBase = presses
+                cardSeqN = 0
+                cardMiss.remove(c.key)
+            }
             cardOpenedAt = now
             open(c.row!!, c)
             opened = c
@@ -512,9 +535,10 @@ class Engine(
             openedFromNote = false
             openedAt = now
             detailSeenAt = 0L
-            waitUntil = now + WAIT_DETAIL_MS
+            waitUntil = now + CARD_WAIT_MS
             later(WAIT_POLL_MS)
-            record(Judgement(Verdict.MAYBE, "콜카드는 눌러서 상세에서 판정"), c, app, "콜카드 → 누름", notify = false, pkg = pkg)
+            // 기록은 처음 누를 때만 (다시 누르는 것은 상세가 뜰 때 '몇 번째 누름'으로 남긴다).
+            if (firstPress) record(Judgement(Verdict.MAYBE, "콜카드는 눌러서 상세에서 판정"), c, app, "콜카드 → 누름", notify = false, pkg = pkg)
             return
         }
         val cb = cardBox
@@ -748,9 +772,13 @@ class Engine(
 
     /** '누름→상세 0.4초, 수락까지 0.5초' (목록·팝업에서 누른 때부터). */
     private fun timing(acceptAt: Long): String {
-        if (opened == null || acceptAt - openedAt > OPENED_MS) return "상세에서 바로 수락"
-        val d = if (detailSeenAt > 0) "누름→상세 ${sec(detailSeenAt - openedAt)}초, " else ""
-        return d + "수락까지 ${sec(acceptAt - openedAt)}초"
+        // 콜카드는 처음 누른 때부터 잰다 (여러 번 눌렀으면 그 시간까지 포함).
+        val card = cardOpenedAt == openedAt && cardSeqN > 0
+        val from = if (card) cardSeqAt else openedAt
+        if (opened == null || acceptAt - from > OPENED_MS) return "상세에서 바로 수락"
+        val c = if (card) "콜카드 ${cardSeqN}번째 누름에 상세, " else ""
+        val d = if (detailSeenAt > 0) "누름→상세 ${sec(detailSeenAt - from)}초, " else ""
+        return c + d + "수락까지 ${sec(acceptAt - from)}초"
     }
 
     private fun sec(ms: Long) = "%.2f".format(ms / 1000.0)
@@ -856,6 +884,7 @@ class Engine(
             } else {
                 nodeClick(n) || !gesture(n, box, jitter = false)
             }
+            presses++
             CallLog.add(ctx, "다시", "'${n.all.take(20)}' 누른 뒤 반응 없음 → 바로 다시 누름 (${if (next) "버튼 직접" else "손가락 터치"}, ${tries + 2}번째)", "", "화면", "")
             watch(n, next, tries + 1, ok, same)
         }, wait)
@@ -879,6 +908,7 @@ class Engine(
     private fun open(n: Node, call: Call) {
         val at = SystemClock.uptimeMillis()
         onTap(n.bounds.centerX().toFloat(), n.bounds.centerY().toFloat())
+        presses++
         val viaNode = nodeClick(n) || !gesture(n, n.bounds, jitter = false)
         watch(n, viaNode, 0, { opening(at) }, sameCall(n, call))
     }
@@ -912,9 +942,12 @@ class Engine(
         /** 같은 상단 알림을 다시 누르지 않는 시간. */
         private const val NOTE_AGAIN_MS = 30_000L
         /** 같은 콜카드를 다시 누르지 않는 시간 (상세가 안 떴을 때). */
-        private const val CARD_AGAIN_MS = 6_000L
-        /** 상세가 안 뜬 콜카드를 바로 다시 누르는 횟수 (그 뒤로는 [CARD_AGAIN_MS]마다). */
-        private const val CARD_TRIES = 3
+        /**
+         * 콜카드를 누른 뒤 상세를 기다리는 시간. 이 안에 안 뜨면 바로 다시 누른다.
+         * (안 눌린 것은 [watch]가 0.1초 안에 바로 다시 누르고, 눌렸는데 앱이 상세를 늦게 여는 동안 같은 자리를 또 눌러
+         * 막 뜬 상세 화면을 잘못 누르지 않게 이만큼만 기다린다.)
+         */
+        private const val CARD_WAIT_MS = 500L
 
         /** 배정 완료 화면: '밀어서 고객에게 도착알림'. */
         fun assigned(s: Snapshot) = s.nodes.any { Text.norm(it.text).contains("도착알림") }

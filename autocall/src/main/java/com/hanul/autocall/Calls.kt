@@ -321,7 +321,8 @@ object CallReader {
                 .sortedWith(compareBy<Node> { if (it.clickable) 0 else 1 }.thenBy { it.bounds.top }).firstOrNull()
             val row = ok ?: s.nodes.filter { it.clickable && it.bounds.contains(b.bounds) && it.bounds.contains(c.bounds) }
                 .minByOrNull { (it.bounds.right - it.bounds.left).toLong() * it.bounds.height() }
-                ?: Node(b.pkg, b.info, b.text, b.text, b.bounds, true, b.window)
+                // 누를 수 있는 카드 칸을 못 찾으면 카드 글자 범위의 가운데를 누른다 (선우 12-12: 확인 없으면 카드 가운데).
+                ?: Node(b.pkg, b.info, b.text, b.text, Box(a.bounds.left, a.bounds.top, inCard.maxOf { it.bounds.right }, c.bounds.bottom), true, b.window)
             // 프로 단독배정 콜카드는 '확인'을 눌러야 상세가 뜬다. '확인'이 안 보이면 누르지 않고 기다린다.
             val waitConfirm = ok == null && all.any { Text.norm(it).contains("단독배정") }
             return Card(Call(km, minutes(all), price, start, dest, all.joinToString(" "), row), box, close, waitConfirm)
