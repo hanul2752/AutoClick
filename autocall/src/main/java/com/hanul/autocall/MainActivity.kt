@@ -343,12 +343,14 @@ class MainActivity : Activity() {
             "요금" to listOf(
                 "기본요금" to "기본 시간까지는 정한 기본요금 이상이면 잡습니다.",
                 "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더합니다. (예: 5분 12,000원, 이후 2분마다 800원 추가 → 8분 운행은 13,600원 이상)",
+                "할인 구간" to "운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락합니다. '+ 구간 추가'로 구간을 더 넣으면 겹치는 시간은 할인이 더해집니다. 비선호지역은 할인하지 않습니다. (예: 6~20분 800원, 15~20분 800원 → 6~14분 800원, 15~20분 1,600원 할인)",
                 "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 총 운행 시간 1분당 150원을 추가합니다.",
                 "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 150원씩 추가합니다.",
                 null to "(시외 할증과 업단가를 둘 다 켜면 1분당 300원입니다.)",
                 "비선호지역" to "정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액보다 적으면 잡지 않습니다.",
             ),
             "창만 띄워 두는 콜 (수락은 직접)" to listOf(
+                "기본요금 이하" to "금액이 기본요금(예: 12,000원) 이하면 상세 창만 띄워 두고 기다립니다.",
                 "군·읍·면 도착" to "도착지가 군·읍·면(리 포함)이고 2만원보다 적으면 상세 창만 띄워 두고 기다립니다.",
                 "제휴 + 경유" to "제휴와 경유가 둘 다 있는 콜은 상세 창만 띄워 두고 기다립니다.",
             ),
@@ -389,6 +391,7 @@ class MainActivity : Activity() {
             "시외 할증" to (if (c.ruralFareOn) "군·읍·면 출발·도착 1분당 +150원" else "적용 안 함"),
             "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
             "추가 요금" to "${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
+            "할인 구간" to (if (c.stepDownOn && c.discounts.isNotEmpty()) Config.discountPlan(c.discounts).joinToString("\n") { it.text() + " 할인" }.ifEmpty { "안 함" } else "안 함"),
             "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
             "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
             "새로고침" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
@@ -848,6 +851,58 @@ class MainActivity : Activity() {
         val stepMinField = numberField(stepTotal / 60, "0")
         val stepSecField = numberField(stepTotal % 60, "0")
         val stepPrice = numberField(c.stepPrice.toLong(), "0")
+        var stepDownOn = c.stepDownOn
+        // 할인 구간 줄: 시작 분·끝 분·할인 금액 (+ 추가로 여러 줄, ✕로 지움)
+        val discountRows = mutableListOf<Triple<EditText, EditText, EditText>>()
+        val discountBox = vbox(6)
+        // 겹치는 구간은 더해짐 (선우): 줄 아래에 실제 적용 '6~14분 800원 · 15~20분 1,600원'
+        val discountPlan = label("", 13f, Palette.ACCENT, BOLD).apply { setPadding(dp(2), dp(6), 0, 0); setLineSpacing(0f, 1.3f) }
+        fun drawSums() {
+            val list = discountRows.map { (f, t, p) ->
+                val a = f.longValue(0, 0, 10_000).toInt(); val b = t.longValue(0, 0, 10_000).toInt()
+                Discount(minOf(a, b), maxOf(a, b), p.longValue(0, 0, 100_000_000).toInt())
+            }
+            val plan = Config.discountPlan(list)
+            discountPlan.text = if (plan.isEmpty()) "" else "적용: " + plan.joinToString(" · ") { it.text() }
+            discountPlan.visibility = if (plan.isEmpty()) View.GONE else View.VISIBLE
+        }
+        fun addDiscountRow(d: Discount) {
+            val f = numberField(d.from.toLong(), "6"); val t = numberField(d.to.toLong(), "23"); val p = numberField(d.price.toLong(), "800")
+            listOf(f, t, p).forEach {
+                it.background = roundRect(Palette.CARD, dp(14).toFloat())
+                it.setPadding(dp(12), dp(10), dp(12), dp(10))
+                it.minHeight = dp(48)
+            }
+            val trip = Triple(f, t, p)
+            discountRows += trip
+            listOf(f, t, p).forEach { e ->
+                e.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun afterTextChanged(s: android.text.Editable?) { drawSums() }
+                })
+            }
+            val row = hbox(6)
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.addView(f, lp(0, WRAP, 1f))
+            row.addView(label("분 ~", 15f, Palette.TEXT, BOLD))
+            row.addView(t, lp(0, WRAP, 1f))
+            row.addView(label("분", 15f, Palette.TEXT, BOLD))
+            row.addView(p, lp(0, WRAP, 1.5f))
+            row.addView(label("원", 15f, Palette.TEXT, BOLD))
+            row.addView(label("✕", 15f, Palette.TEXT2, BOLD).apply {
+                gravity = Gravity.CENTER
+                isClickable = true
+                setOnClickListener {
+                    discountRows.remove(trip)
+                    discountBox.removeView(row)
+                    drawSums()
+                }
+            }, lp(dp(32), dp(44)))
+            discountBox.addView(row, lp(MATCH, WRAP))
+            drawSums()
+        }
+        c.discounts.forEach { addDiscountRow(it) }
         var refreshApps = c.refreshApps
         var exTmap = c.excludeTmap
         var exOpen = c.excludeOpen
@@ -945,6 +1000,14 @@ class MainActivity : Activity() {
                     addView(label("초 마다", 15f, Palette.TEXT, BOLD))
                 }, lp(MATCH, WRAP))
                 addView(unitRow(stepPrice, "원"), lp(MATCH, WRAP))
+                addView(excludeRow("할인 구간", stepDownOn, "이 운행 시간은 할인 금액만큼 싸도 수락합니다 (비선호지역 제외)", "적용") { stepDownOn = it }, lp(MATCH, WRAP))
+                addView(discountBox, lp(MATCH, WRAP))
+                addView(discountPlan, lp(MATCH, WRAP))
+                addView(pickLink("+ 구간 추가") {
+                    val last = discountRows.lastOrNull()
+                    val from = last?.second?.longValue(0, 0, 10_000)?.toInt() ?: 6
+                    addDiscountRow(Discount(from, from + 5, 800))
+                })
                 addView(excludeRow("시외 할증", ruralFareOn, "출발·도착이 군·읍·면이면 총 운행 시간 1분당 150원 추가", "적용") { ruralFareOn = it }, lp(MATCH, WRAP))
                 addView(excludeRow("업단가", upOn, "비·눈 올 때. 총 운행 시간 1분당 ${Config.UP_FARE}원 추가 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
@@ -997,6 +1060,13 @@ class MainActivity : Activity() {
                 c.baseMinutes = baseMin().coerceIn(0.0, 10_000.0)
                 c.stepMinutes = stepMinField.longValue(0, 0, 10_000) + stepSecField.longValue(0, 0, 59) / 60.0
                 c.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
+                c.stepDownOn = stepDownOn
+                c.discounts.clear()
+                discountRows.forEach { (f, t, p) ->
+                    val a = f.longValue(0, 0, 10_000).toInt(); val b = t.longValue(0, 0, 10_000).toInt()
+                    val won = p.longValue(0, 0, 100_000_000).toInt()
+                    c.discounts += Discount(minOf(a, b), maxOf(a, b), won)
+                }
                 save()
                 render()
             }

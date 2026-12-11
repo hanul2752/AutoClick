@@ -116,7 +116,7 @@ class ScreensTest {
         // 제휴도 일반 콜과 같게: 운행 7분 12,800 ≤ 16,000. 도착지가 잘려 열어서 본다.
         assertEquals(Verdict.MAYBE, judge(c, false))
         // 금액이 모자라면 잘려도 안 잡음
-        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { basePrice = 16_000 }, false).verdict)
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { basePrice = 16_000; stepDownOn = false }, false).verdict)
     }
 
     @Test fun listPanel_noGo() {
@@ -183,14 +183,26 @@ class ScreensTest {
     private fun call(dest: String, km: Double? = 2.0, min: Int? = 20, price: Int? = 20000, extra: String = "") =
         Call(km, min, price, "복대1동", dest, "$dest $extra")
 
-    @Test fun shortTrip_grab() = assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 복대동", 1.2, 4, 12000), true))
+    @Test fun shortTrip_grab() {
+        assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 복대동", 1.2, 4, 12100), true))
+        // 기본요금(12,000원) 이하는 조건이 맞아도 열어 두고 수락은 직접 (선우)
+        assertEquals(Verdict.OPEN, judge(call("청주시흥덕구 복대동", 1.2, 4, 12000), true))
+    }
 
-    @Test fun shortTrip_tooLong_skip() = assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", 1.2, 6, 12000), true))
+    @Test fun shortTrip_tooLong_skip() {
+        // 운행 6분 계산 12,800원: 800원 할인하면 12,000원이지만 기본요금 이하라 열어 두기만
+        assertEquals(Verdict.OPEN, judge(call("청주시흥덕구 복대동", 1.2, 6, 12000), true))
+        assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 복대동", 1.2, 6, 12000), Config.defaults().apply { stepDownOn = false }, true).verdict)
+        assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", 1.2, 8, 12000), true))
+    }
 
     @Test fun cheongju_under16000_skip() = assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", price = 15000), true))
 
     @Test fun ladder_bokdae8min_12800skip_13600grab() {
-        assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 가경동", min = 8, price = 12800), true))
+        // 운행 8분 13,600원: 할인 구간(12,800원), 그보다 낮으면 안 잡음
+        assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 가경동", min = 8, price = 12800), true))
+        assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 가경동", min = 8, price = 12700), true))
+        assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 가경동", min = 8, price = 12800), Config.defaults().apply { stepDownOn = false }, true).verdict)
         assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 가경동", min = 6, price = 12800), true))
         assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 가경동", min = 8, price = 13600), true))
     }
