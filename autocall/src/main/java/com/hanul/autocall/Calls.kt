@@ -16,7 +16,7 @@ data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
 }
 
 /** 아이콘 글꼴 글자(♥ 등)·깨진 글자는 지운다. */
-private val ICON_CHARS = Regex("[\\uE000-\\uF8FF\\uFFFD\\u2665\\u2764\\uFE0F]")
+internal val ICON_CHARS = Regex("[\\uE000-\\uF8FF\\uFFFD\\u2665\\u2764\\uFE0F]")
 
 /** 화면의 노드 하나. text는 자기 글자, all은 자기와 아래 노드 글자 전부. info는 누를 때 쓴다(검사에서는 null). */
 class Node(
