@@ -299,8 +299,8 @@ class Config(
 
 /**
  * 요금 모드 (선우, 12-12): 하나만 고르면 요금 스위치가 묶음으로 바뀐다.
- * 평소 = 구간 할인 켬·업단가 끔, 비·눈 = 업단가 켬·구간 할인 끔, 탈출 = 탈출모드(할인·할증·업단가·비선호 안 씀).
- * 시외 할증은 평소·비·눈에서 따로 고른다. 구간 할인과 업단가는 함께 켜지지 않는다.
+ * 평소 = 구간 할인·시외 할증 켬, 업단가 끔. 비·눈 = 업단가·시외 할증 켬, 구간 할인 끔.
+ * 탈출 = 탈출모드(구간 할인·시외 할증·업단가 끔). 테스트 모드는 모드와 상관없음. 구간 할인과 업단가는 함께 켜지지 않는다.
  */
 enum class FareMode(val label: String) { NORMAL("평소"), RAIN("비·눈"), ESCAPE("탈출") }
 
@@ -377,6 +377,8 @@ object ConfigStore {
         if (get(context).escapeOn) escapeEnd(context)
         val c = get(context)
         if (m == FareMode.RAIN) c.setUp(true) else c.setStepDown(true)
+        // 평소·비·눈 모두 시외 할증 켬 (선우 12-12). 체크로 따로 끌 수는 있음.
+        c.ruralFareOn = true
         save(context)
     }
 
