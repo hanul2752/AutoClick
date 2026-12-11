@@ -339,7 +339,7 @@ class MainActivity : Activity() {
                 "콜수락지도" to "지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠합니다. 칠한 칸이 있는 시·군에서는 칠한 칸으로 가는 콜만 잡고, 나머지는 자동 닫기 시간만큼 보여 준 뒤 닫습니다. 지도를 볼 때만 인터넷을 씁니다.",
                 "운행 제외 지역" to "체크한 지역으로 가는 콜은 잡지 않습니다. 도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼칩니다. 충북·충남·세종은 동·리까지 있습니다. 다 고른 뒤 '저장'을 누릅니다.",
                 "선호도착지" to "출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다립니다. 수락은 직접 누릅니다. 잡을 수 있는 콜이 여럿이면 선호도착지 콜을 먼저 잡습니다.",
-                "선호도착지 출발 거리·금액" to "선호도착지 콜은 최대 출발지 거리를 넘어도 '출발 거리'까지 잡습니다. 계산 금액보다 낮아도 '금액' 이상이면 수락합니다. 비워 두면 쓰지 않습니다. (예: 최대 3km, 출발 거리 5km, 금액 13,000원 → 선호도착지 콜은 4km·13,000원이어도 수락)",
+                "선호도착지 추가 거리·할인 금액" to "선호도착지 콜은 최대 출발지 거리보다 '추가 거리'만큼 더 멀어도 잡고, 계산 금액보다 '할인 금액'만큼 싸도 수락합니다. 할인 구간과 겹치면 더하지 않고 큰 할인 하나만 씁니다. 비워 두면 쓰지 않습니다. (예: 최대 3km, 추가 0.5km, 할인 800원 → 선호도착지 콜은 3.5km까지, 계산 20,000원이면 19,200원 이상 수락)",
             ),
             "요금" to listOf(
                 "기본요금" to "기본 시간까지는 정한 기본요금 이상이면 잡습니다.",
@@ -705,8 +705,8 @@ class MainActivity : Activity() {
             addView(fieldLabel("지역명 · 쉼표로 여러 개"))
             addView(prefField, lp(MATCH, WRAP))
             addView(pickLink("선호도착지 고르기 ›") { pick("선호도착지", prefField) })
-            addView(inlineRow("출발 거리", prefKm, "km", 72, 16f).apply { prefKm.background = roundRect(Palette.BG, dp(14).toFloat()) }, lp(MATCH, WRAP))
-            addView(inlineRow("금액", prefPrice, "원", 110, 16f).apply { prefPrice.background = roundRect(Palette.BG, dp(14).toFloat()) }, lp(MATCH, WRAP))
+            addView(inlineRow("추가 거리 +", prefKm, "km", 72, 16f).apply { prefKm.background = roundRect(Palette.BG, dp(14).toFloat()) }, lp(MATCH, WRAP))
+            addView(inlineRow("할인 금액 −", prefPrice, "원", 96, 16f).apply { prefPrice.background = roundRect(Palette.BG, dp(14).toFloat()) }, lp(MATCH, WRAP))
         }, lp(MATCH, WRAP))
         content.addView(pillButton("저장", Palette.ACCENT, Palette.CARD, heightDp = 52) {
             c.preferKm = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0

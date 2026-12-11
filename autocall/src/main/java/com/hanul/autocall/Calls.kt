@@ -515,7 +515,8 @@ object Judge {
             (far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: "")
         val downText = if (down > 0) " (할인 구간 %,d원)".format(calc - down) else ""
         // 선호도착지 금액 (선우): 계산 금액보다 낮아도 이 금액 이상이면 수락.
-        val prefOk = pref && cfg.preferPrice > 0 && c.price >= cfg.preferPrice && c.price < calc - down
+        // 할인 구간과 겹쳐 더하지 않고 둘 중 큰 할인 하나만 (선우).
+        val prefOk = pref && cfg.preferPrice > down && c.price >= calc - cfg.preferPrice && c.price < calc - down
         if (c.price < calc - down && !prefOk) {
             val why = "운행 ${c.minutes}분$plus → %,d원$downText 미만".format(calc)
             // 선호도착지 열기(스위치): 출발지 거리는 맞고 금액만 모자라면 상세를 열어 두고 수락은 직접 (선우).
@@ -531,7 +532,7 @@ object Judge {
         }
         // 목록에서 도착지가 잘렸으면 운행 제외 지역이 가려졌을 수 있어 열어서 본다.
         if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
-        val label = (if (prefOk) "운행 ${c.minutes}분$plus %,d원 미만 · 선호도착지 %,d원 이상".format(calc - down, cfg.preferPrice)
+        val label = (if (prefOk) "운행 ${c.minutes}분$plus %,d원 · 선호도착지 %,d원 할인 %,d원 이상".format(calc, cfg.preferPrice, calc - cfg.preferPrice)
             else if (c.price < calc) "운행 ${c.minutes}분$plus %,d원 · 할인 구간 %,d원 이상".format(calc, need)
             else "운행 ${c.minutes}분$plus %,d원 이상".format(need)) +
             (dis?.takeIf { it.price > calc - down }?.let { " (비선호 '${it.name}' 설정 금액)" } ?: "")
@@ -560,7 +561,7 @@ object Judge {
         out += when {
             c.startKm == null -> "· 출발지 거리 못 읽음"
             c.startKm > cfg.maxKmFor(Ranking.preferred(c, cfg)) -> "✗ 출발지 ${Text.km(c.startKm)}km > 최대 ${Text.km(cfg.maxKmFor(Ranking.preferred(c, cfg)))}km"
-            c.startKm > cfg.maxStartKm -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 선호도착지 거리 ${Text.km(cfg.preferKm)}km"
+            c.startKm > cfg.maxStartKm -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 선호도착지 ${Text.km(cfg.maxKmFor(true))}km (+${Text.km(cfg.preferKm)}km)"
             else -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 최대 ${Text.km(cfg.maxStartKm)}km"
         }
         fixed(c, cfg, context)?.let { (a, ok) ->
@@ -603,7 +604,7 @@ object Judge {
             need == null -> "· 운행 시간 못 읽음 → 금액 계산 못 함"
             c.price == null -> "· 운행 ${c.minutes}분 → ${won(need)} 이상 필요 (금액 못 읽음)"
             c.price >= need -> "✓ 운행 ${c.minutes}분 → ${won(need)} 이상"
-            Ranking.preferred(c, cfg) && cfg.preferPrice > 0 && c.price >= cfg.preferPrice && (dis == null || c.price >= dis.price) -> "✓ 운행 ${c.minutes}분 → ${won(need)} 미만이지만 선호도착지 ${won(cfg.preferPrice)} 이상"
+            Ranking.preferred(c, cfg) && cfg.preferPrice > 0 && cfg.preferPrice > down && c.price >= calc!! - cfg.preferPrice && (dis == null || c.price >= dis.price) -> "✓ 운행 ${c.minutes}분 → ${won(need)} 미만이지만 선호도착지 ${won(cfg.preferPrice)} 할인 (${won(calc - cfg.preferPrice)} 이상, 할인 구간과 안 더함)"
             dis != null && c.price >= calc!! - down -> "· 운행 ${c.minutes}분 계산 금액은 넘음, 비선호 ${won(dis.price)} 미만 → 열어 두고 수락은 직접"
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
         }

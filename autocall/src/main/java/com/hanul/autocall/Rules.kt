@@ -124,14 +124,14 @@ class Config(
     }
 
     /**
-     * 선호도착지 거리·금액 (선우, 12-11): 선호도착지 콜은 최대 출발지 거리를 넘어도 [preferKm]까지,
-     * 계산 금액보다 낮아도 [preferPrice]원 이상이면 수락. 0이면 안 씀(보통 콜과 같음).
+     * 선호도착지 추가 거리·할인 금액 (선우, 12-11): 선호도착지 콜은 최대 출발지 거리보다 [preferKm]km 더 멀어도,
+     * 계산 금액보다 [preferPrice]원 싸도 수락. 할인 구간과 더하지 않고 큰 쪽 하나만. 0이면 안 씀(보통 콜과 같음).
      */
     var preferKm: Double = 0.0
     var preferPrice: Int = 0
 
     /** 이 콜에 쓰는 최대 출발지 거리: 선호도착지면 둘 중 먼 쪽. */
-    fun maxKmFor(preferred: Boolean): Double = if (preferred && preferKm > maxStartKm) preferKm else maxStartKm
+    fun maxKmFor(preferred: Boolean): Double = if (preferred && preferKm > 0) maxStartKm + preferKm else maxStartKm
 
     /** 선호도착지 열기 (선우, 늘 켜짐): 선호도착지로 가는 콜은 금액이 모자라도 상세를 열어 두고(자동 닫기 시간) 수락은 직접. */
     val preferOpen: Boolean get() = true
