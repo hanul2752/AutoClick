@@ -127,8 +127,11 @@ class Call(
     /** 목록에서 누를 줄. */
     val row: Node? = null,
 ) {
-    /** 같은 콜인지 알아보는 표식. */
-    val key: String get() = Text.norm("$start|$dest|${price ?: ""}")
+    /**
+     * 같은 콜인지 알아보는 표식: 출발지·도착지·금액·운행 시간(분)이 모두 같아야 같은 콜 (선우 12-12, 운행 시간 추가).
+     * 출발지 거리는 내가 움직이면 바뀌어서 안 본다.
+     */
+    val key: String get() = Text.norm("$start|$dest|${price ?: ""}|${minutes ?: ""}")
 
     /** 상세 화면에서 못 읽은 출발지 거리를 목록·팝업에서 읽은 값으로 채운다. */
     fun withStartKm(km: Double) = Call(km, minutes, price, start, dest, full, row)

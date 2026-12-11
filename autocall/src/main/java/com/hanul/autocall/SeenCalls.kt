@@ -51,7 +51,7 @@ class SeenCalls(context: Context?, name: String = "seen_calls") {
 
     companion object {
         const val KEEP_MS = 5 * 60_000L
-        private const val KEY = "v1"
+        private const val KEY = "v2" // v2: 운행 시간 포함 표식
 
         fun encode(m: Map<String, Long>): String = m.entries.joinToString("\n") { "${it.value}\t${it.key.replace('\n', ' ').replace('\t', ' ')}" }
 
