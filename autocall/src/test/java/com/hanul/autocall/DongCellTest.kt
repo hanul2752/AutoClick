@@ -45,6 +45,8 @@ class DongCellTest {
         // 영동군 영동읍의 '영동'을 청주 상당구 영동으로 보지 않는다
         assertNull(CellBook.dongShare(CellBook.table(null), "충북 영동 영동읍", go.cells))
         assertTrue(CellBook.dongShare(CellBook.table(null), "청주 상당구 영동", go.cells) != null)
+        // 붙여 쓴 주소 (상세 화면: '청주시청원구 내수읍내수리 삼일아파트', '서원구수곡동')
+        assertEquals("", CellBook.judge(null, "청주시서원구수곡동", go.cells))
     }
 
     /** 실제 자료(dongs.tsv) + 기본 칠한 칸 2,039칸. */

@@ -90,7 +90,10 @@ object CellBook {
     /** 도착지 글자에 동 이름(띄어 쓴 한 낱말, 예: '수곡동')이 있으면 그 동이 칠한 칸에 든 비율. 못 찾으면 null. */
     fun dongShare(t: Table, dest: String, cells: Set<String>): DongShare? {
         if (t.dongs.isEmpty()) return null
-        val words = dest.split(WORD_SPLIT).filter { it.isNotEmpty() }.toSet()
+        // 띄어 쓴 낱말, 그리고 붙여 쓴 낱말('내수읍내수리', '서원구수곡동')은 시·군·구·읍·면 글자 바로 뒤부터도 본다.
+        val words = dest.split(WORD_SPLIT).filter { it.isNotEmpty() }.flatMap { w ->
+            listOf(w) + w.indices.filter { w[it] in "시군구읍면" && it < w.length - 2 }.map { w.substring(it + 1) }
+        }.toSet()
         val hits = t.dongs.filter { it.name in words }
         if (hits.isEmpty()) return null
         val d = Text.norm(dest)
