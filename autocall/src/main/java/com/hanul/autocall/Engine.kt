@@ -696,7 +696,8 @@ class Engine(
     private fun closeDetail(call: Call, close: Node?, now: Long) {
         rejected[call.key] = now
         // 콜카드로 연 콜이면 남은 카드는 다시 열지 않고 X로 지운다.
-        if (cardOpenedAt == openedAt && now - openedAt < OPENED_MS) opened?.let { cardDone[it.key] = now }
+        // (자동 닫기 시간을 20초 넘게 두어도 같게: 시간 창 없이 본다.)
+        if (cardOpenedAt == openedAt) opened?.let { cardDone[it.key] = now }
         // 방금 연 콜(목록 줄·팝업)은 도착지 글자가 달라도 다시 열지 않는다.
         if (now - openedAt < OPENED_MS) {
             opened?.let { rejected[it.key] = now }
