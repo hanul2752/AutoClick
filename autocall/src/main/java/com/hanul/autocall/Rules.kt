@@ -134,15 +134,11 @@ class Config(
 
     /**
      * 상세 설정 전체 스위치 (선우, 12-11). 끄면 귀환모드·콜 종류 제외·
-     * 콜 제외 단어·귀가지원콜 수락·앱 동작을 쓰지 않는다 (1. 콜 고르기·2. 요금은 기본 설정이라 그대로). 각 값은 기억해 둔다.
+     * 콜 제외 단어·귀가지원콜 수락·선호도착지·비선호지역을 쓰지 않는다. 기본 설정(1·2번)·5. 앱 동작은 그대로. 각 값은 기억해 둔다.
      */
     var detailOn: Boolean = true
     val activeNever: String get() = if (detailOn) never else ""
     val activeHomeCall: Boolean get() = detailOn && homeCall
-    /** 5. 앱 동작도 상세 설정 안: 끄면 자동 닫기 3초, 자동 복귀 꺼짐, 새로고침 카카오만 (선우). */
-    val activeCloseSec: Int get() = if (detailOn) closeSec else 3
-    val activeAutoReturn: Boolean get() = detailOn && autoReturn
-    val activeRefreshApps: String get() = if (detailOn) refreshApps else "kakao"
 
     /** 선호도착지 열기 (선우, 늘 켜짐): 선호도착지로 가는 콜은 금액이 모자라도 상세를 열어 두고(자동 닫기 시간) 수락은 직접. */
     val preferOpen: Boolean get() = true

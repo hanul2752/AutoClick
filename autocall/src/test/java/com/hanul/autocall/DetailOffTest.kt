@@ -34,12 +34,19 @@ class DetailOffTest {
     }
 }
 
-/** 상세 설정 끄면 5. 앱 동작도 기본값 (선우, 12-11). */
-class DetailOffAppTest {
-    @Test fun appDefaultsWhenOff() {
-        val c = Config.defaults().apply { closeSec = 10; autoReturn = true; refreshApps = "both" }
-        assertEquals(10, c.activeCloseSec); assertEquals(true, c.activeAutoReturn); assertEquals("both", c.activeRefreshApps)
+/** 상세 설정 끄면 선호도착지·비선호지역도 안 씀 (선우, 12-11). */
+class DetailOffRegionTest {
+    @Test fun preferAndDislikeOff() {
+        val c = Config.defaults().apply {
+            maxStartKm = 3.0; preferred = "복대동"; preferKm = 0.5
+            dislikes.clear(); dislikes += FixedArea(name = "용암동", places = "용암동", price = 20_000)
+        }
+        val pref = Call(3.4, 10, 14_400, "출발", "청주시 흥덕구 복대동 1", "")
+        val bad = Call(1.0, 10, 15_000, "출발", "청주시 상당구 용암동 1", "")
+        assertEquals(Verdict.GRAB, Judge.judge(null, pref, c, true).verdict)
+        assertEquals(Verdict.OPEN, Judge.judge(null, bad, c, true).verdict)
         c.detailOn = false
-        assertEquals(3, c.activeCloseSec); assertEquals(false, c.activeAutoReturn); assertEquals("kakao", c.activeRefreshApps)
+        assertEquals(Verdict.SKIP, Judge.judge(null, pref, c, true).verdict)
+        assertEquals(Verdict.GRAB, Judge.judge(null, bad, c, true).verdict)
     }
 }

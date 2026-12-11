@@ -351,7 +351,7 @@ class MainActivity : Activity() {
                 "비선호지역" to "칸마다 지역명(쉼표로 여러 개)과 금액을 넣습니다. 정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액보다 적으면 잡지 않습니다. 계산 금액이 더 크면 계산 금액을 쓰고, 여러 칸에 들면 가장 큰 금액을 씁니다.",
             ),
             "상세 설정" to listOf(
-                "전체 스위치" to "끄면 상세 설정 안의 것만 꺼집니다. 귀환모드·콜 종류 제외·콜 제외 단어·귀가지원콜 수락은 쓰지 않고, 앱 동작은 자동 닫기 3초·자동 복귀 꺼짐·새로고침 카카오만으로 동작합니다. 1. 콜 고르기·2. 요금은 그대로입니다. 안에 넣어 둔 값은 기억해 두었다가 다시 켜면 그대로 씁니다.",
+                "전체 스위치" to "끄면 상세 설정 안의 것만 꺼집니다. 귀환모드·콜 종류 제외·콜 제외 단어·귀가지원콜 수락·선호도착지·비선호지역을 쓰지 않습니다. 1. 콜 고르기·2. 요금·5. 앱 동작은 그대로입니다. 안에 넣어 둔 값은 기억해 두었다가 다시 켜면 그대로 씁니다.",
             ),
             "앱 동작" to listOf(
                 "자동 복귀" to "콜 대기 화면이면 콜 리스트로 들어갑니다.",
@@ -643,7 +643,6 @@ class MainActivity : Activity() {
     private val trees = HashMap<String, CheckTree>()
     private val treeSave = HashMap<String, android.widget.TextView>()
     private val treeSaved = HashMap<String, () -> List<String>>()
-    private var dislikeRows: LinearLayout? = null
 
     private fun showTreeSave(key: String, extraDirty: Boolean = false) {
         val b = treeSave[key] ?: return
@@ -699,47 +698,6 @@ class MainActivity : Activity() {
                 "도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼칩니다. 충북·충남·세종은 동·리까지 있습니다. 다 고른 뒤 '저장'을 누르십시오.",
             { c.noGo }) { c.noGo.clear(); c.noGo += it }
         content.addView(View(this), lp(MATCH, dp(12)))
-        // 선호도착지 (선우: 지역 설정에서 비선호지역 위에)
-        content.addView(header("선호도착지"))
-        val prefField = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
-        // 선호도착지 추가 거리 (선우): 최대 출발지 거리보다 이만큼 더 멀어도 잡음. 금액은 보통 콜과 같음. 비우면 안 씀.
-        val prefKm = decimalField(c.preferKm)
-        content.addView(card().apply {
-            addView(fieldLabel("지역명 · 쉼표로 여러 개"))
-            addView(prefField, lp(MATCH, WRAP))
-            addView(pickLink("선호도착지 고르기 ›") { pick("선호도착지", prefField) })
-            addView(inlineRow("추가 거리 +", prefKm, "km", 72, 16f).apply { prefKm.background = roundRect(Palette.BG, dp(14).toFloat()) }, lp(MATCH, WRAP))
-        }, lp(MATCH, WRAP))
-        content.addView(pillButton("저장", Palette.ACCENT, Palette.CARD, heightDp = 52) {
-            c.preferKm = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
-            c.preferred = prefField.text.toString().trim()
-            save()
-            Toast.makeText(this@MainActivity, "선호도착지를 저장했습니다", Toast.LENGTH_SHORT).show()
-        }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
-        content.addView(View(this), lp(MATCH, dp(12)))
-        // 비선호지역: 칸마다 지역명(쉼표로 여러 개) + 설정 금액. '+ 칸 추가'로 늘리고 칸마다 삭제.
-        content.addView(header("비선호지역"))
-        val rows = dislikeRows ?: vbox(8).also { box ->
-            dislikeRows = box
-            c.dislikes.forEach { addDislikeRow(box, Text.words(it.places).joinToString(", "), it.price) }
-            if (c.dislikes.isEmpty()) addDislikeRow(box, "", 0)
-        }
-        (rows.parent as? android.view.ViewGroup)?.removeView(rows)
-        content.addView(rows, lp(MATCH, WRAP))
-        content.addView(hbox(8).apply {
-            addView(pillButton("+ 칸 추가", Palette.CARD, Palette.TEXT, heightDp = 52) { addDislikeRow(rows, "", 0) }, lp(0, WRAP, 1f))
-            addView(pillButton("저장", Palette.ACCENT, Palette.CARD, heightDp = 52) {
-                val list = (0 until rows.childCount).mapNotNull { i ->
-                    val (places, price) = rows.getChildAt(i).tag as Pair<*, *>
-                    val w = Text.words((places as EditText).text.toString())
-                    val p = (price as EditText).longValue(0, 0, 10_000_000).toInt()
-                    if (w.isEmpty() || p <= 0) null else FixedArea(name = w.joinToString(", "), places = w.joinToString(", "), price = p)
-                }
-                c.dislikes.clear(); c.dislikes += list
-                save()
-                Toast.makeText(this@MainActivity, "비선호지역 ${list.size}칸 저장", Toast.LENGTH_SHORT).show()
-            }, lp(0, WRAP, 1f))
-        }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
     }
 
     /** 비선호지역 한 칸: 지역명(쉼표로 여러 개, 길게 눌러 복사·붙여넣기) + 금액 + 삭제. */
@@ -1091,7 +1049,7 @@ class MainActivity : Activity() {
             } else if (v is android.view.ViewGroup) for (i in 0 until v.childCount) whiten(v.getChildAt(i))
         }
         whiten(box)
-        // 기본 설정(1. 콜 고르기·2. 요금) / 상세 설정(나머지, 전체 스위치) 으로 나눔 (선우 12-11). 항목·체크·스위치는 그대로, 자리만 옮김.
+        // 기본 설정(1. 콜 고르기·2. 요금) / 상세 설정(3·4번·선호도착지·비선호지역, 전체 스위치) / 5. 앱 동작 으로 나눔 (선우 12-11). 항목·체크·스위치는 그대로, 자리만 옮김.
         val groups = (0 until box.childCount).map { box.getChildAt(it) }
         box.removeAllViews()
         box.addView(label("기본 설정", 22f, Palette.TEXT, HEAVY).apply { setPadding(dp(4), dp(6), 0, 0) })
@@ -1099,7 +1057,7 @@ class MainActivity : Activity() {
         box.addView(groups[1], lp(MATCH, WRAP))
         var detailOn = c.detailOn
         val detailBody = vbox(10)
-        listOf(groups[2], groups[3], groups[4]).forEach { detailBody.addView(it, lp(MATCH, WRAP)) }
+        listOf(groups[2], groups[3]).forEach { detailBody.addView(it, lp(MATCH, WRAP)) }
         val detail = vbox(10).apply {
             setPadding(dp(10), dp(10), dp(10), dp(10))
             fun paint() {
@@ -1119,7 +1077,24 @@ class MainActivity : Activity() {
             addView(detailBody, lp(MATCH, WRAP))
             paint()
         }
+        // 선호도착지·비선호지역도 상세 설정 안 (선우 12-11: 지역 설정 탭에서 옮김). 이름·칸 그대로, 저장은 아래 '저장'으로.
+        val prefField = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
+        val prefKm = decimalField(c.preferKm)
+        detailBody.addView(group("선호도착지", 0xFFFFF1D6.toInt()) {
+            addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
+            addView(prefField, lp(MATCH, WRAP))
+            addView(pickLink("선호도착지 고르기 ›") { pick("선호도착지", prefField) })
+            addView(inlineRow("추가 거리 +", prefKm, "km", 72, 16f), lp(MATCH, WRAP))
+        }, lp(MATCH, WRAP))
+        val dislikeBox = vbox(8)
+        c.dislikes.forEach { addDislikeRow(dislikeBox, Text.words(it.places).joinToString(", "), it.price) }
+        if (c.dislikes.isEmpty()) addDislikeRow(dislikeBox, "", 0)
+        detailBody.addView(group("비선호지역", 0xFFF2E6E1.toInt(), "+ 칸 추가", { addDislikeRow(dislikeBox, "", 0) }) {
+            addView(dislikeBox, lp(MATCH, WRAP))
+        }, lp(MATCH, WRAP))
+        // 5. 앱 동작은 상세 설정 밖, 늘 적용 (선우)
         box.addView(detail, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+        box.addView(groups[4], lp(MATCH, WRAP).apply { topMargin = dp(6) })
         AlertDialog.Builder(this)
             .setTitle("기본설정")
             .setView(ScrollView(this).apply { addView(box) })
@@ -1142,6 +1117,15 @@ class MainActivity : Activity() {
                 c.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
                 c.stepDownOn = stepDownOn
                 c.detailOn = detailOn
+                c.preferKm = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
+                c.preferred = prefField.text.toString().trim()
+                c.dislikes.clear()
+                (0 until dislikeBox.childCount).forEach { i ->
+                    val (places, price) = dislikeBox.getChildAt(i).tag as Pair<*, *>
+                    val w = Text.words((places as EditText).text.toString())
+                    val won = (price as EditText).longValue(0, 0, 10_000_000).toInt()
+                    if (w.isNotEmpty() && won > 0) c.dislikes += FixedArea(name = w.joinToString(", "), places = w.joinToString(", "), price = won)
+                }
                 c.discounts.clear()
                 discountRows.forEach { trip ->
                     val (f, t, p) = trip
