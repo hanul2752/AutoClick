@@ -105,7 +105,6 @@ class Engine(
         nextRefreshAt = SystemClock.uptimeMillis() + refreshDelay()
         waitUntil = 0L
         // 보고 닫은 콜은 다시 시작해도 기억한다. 상세를 못 알아본 콜만 다시 시작하면 다시 누를 수 있게 푼다.
-        rejected.remove(stuck)
         stuck.clear()
         holdKey = ""
         cardKey = ""
@@ -312,7 +311,7 @@ class Engine(
             if (cfg.refreshApps != "kakao") callPkgs += raw.packages.filter { CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }
         }
         if (navUntil > 0 && !navigateStep(raw, Text.words(cfg.refreshText), now)) return
-        rejected.prune(stuck)
+        rejected.prune()
         // 배정 완료 화면('밀어서 고객에게 도착알림')이면 수락된 것: 멈춘다 (직접 수락한 경우도).
         if (assigned(raw.only(target))) {
             // 콜을 누르고 상세 화면을 못 본 채 배정 화면이 뜨면 (직접 더 빨리 눌렀거나 상세를 못 읽음) 시간도 남긴다.
@@ -421,7 +420,7 @@ class Engine(
             // (팝업은 카카오 모양: 확인·넘기기)
             val pk = popupKey(call)
             val never = Text.containsAny(s.nodes.joinToString(" ") { it.text }, Text.words(cfg.activeNever))
-            val again = never != null || (pk.isNotEmpty() && (pk in rejected || pk in stuck)) || (pk.isEmpty() && now - lastPopupRejectAt < POPUP_AGAIN_MS)
+            val again = never != null || (pk.isNotEmpty() && (pk in rejected || pk in stuck)) || (call.dest.isNotEmpty() && rejected.seen(call)) || (pk.isEmpty() && now - lastPopupRejectAt < POPUP_AGAIN_MS)
             if (again) {
                 val why = if (never != null) "콜 제외 단어 '$never' → 넘기기" else "상세에서 안 잡은 콜 → 넘기기"
                 if (pk != lastPopupKey) record(Judgement(Verdict.SKIP, why), call, s, "팝업", notify = false, pkg = pass.pkg)
@@ -500,7 +499,7 @@ class Engine(
             // 콜카드는 조건과 상관없이 무조건 눌러 상세에서 판정한다 (선우 12-11).
             // 안 누르는 것은 콜 제외 단어('탁송' 등)와, 이 콜카드를 이미 열어 상세에서 판정하고 닫은 경우(다시 열기 반복 막기)뿐.
             // 목록에서 안 잡은 콜·상세를 못 알아본 콜과 글자가 같아도 콜카드는 누른다.
-            val done = c.key in cardDone
+            val done = cardDone.seen(c)
             if (never != null || done) {
                 if (card.close != null && cardKey != c.key) {
                     cardKey = c.key
@@ -565,7 +564,7 @@ class Engine(
                 val j = Judge.judge(ctx, c, cfg, final = false)
                 // 목록에서 처음 본 콜은 한 번씩 기록한다 (안 잡은 이유 확인용).
                 if (j.verdict == Verdict.SKIP && seen.add(c.key)) record(j, c, app, where, notify = false, pkg = pkg)
-                if (c.row != null && c.key !in rejected && c.key !in stuck && j.verdict != Verdict.SKIP) cands += c to j
+                if (c.row != null && !rejected.seen(c) && c.key !in stuck && j.verdict != Verdict.SKIP) cands += c to j
             }
         }
         // 자동 수락 콜 먼저, 그 안에서 콜 우선순위(금액·거리)대로. 맨 앞이 비선호지역이면 선호도착지 콜 먼저.
@@ -725,23 +724,23 @@ class Engine(
     /** 상세 화면을 닫고 목록으로. 방금 연 콜은 한동안 다시 열지 않는다. */
     /** 상세에서 본 콜(과 그 콜을 연 목록 줄·팝업)을 '본 콜'로 남긴다. */
     private fun markSeen(call: Call, now: Long) {
-        rejected[call.key] = now
+        rejected.add(call)
         if (now - openedAt < OPENED_MS) {
-            opened?.let { rejected[it.key] = now }
-            if (openedFromPopup.isNotEmpty()) rejected[openedFromPopup] = now
-            if (cardOpenedAt == openedAt) opened?.let { cardDone[it.key] = now }
+            opened?.let { rejected.add(it) }
+            if (openedFromPopup.isNotEmpty()) rejected.add(openedFromPopup)
+            if (cardOpenedAt == openedAt) opened?.let { cardDone.add(it) }
         }
     }
 
     private fun closeDetail(call: Call, close: Node?, now: Long) {
-        rejected[call.key] = now
+        rejected.add(call)
         // 콜카드로 연 콜이면 남은 카드는 다시 열지 않고 X로 지운다.
         // (자동 닫기 시간을 20초 넘게 두어도 같게: 시간 창 없이 본다.)
-        if (cardOpenedAt == openedAt) opened?.let { cardDone[it.key] = now }
+        if (cardOpenedAt == openedAt) opened?.let { cardDone.add(it) }
         // 방금 연 콜(목록 줄·팝업)은 도착지 글자가 달라도 다시 열지 않는다.
         if (now - openedAt < OPENED_MS) {
-            opened?.let { rejected[it.key] = now }
-            if (openedFromPopup.isNotEmpty()) rejected[openedFromPopup] = now
+            opened?.let { rejected.add(it) }
+            if (openedFromPopup.isNotEmpty()) rejected.add(openedFromPopup)
             else if (!openedFromNote && opened != null && opened?.row == null) lastPopupRejectAt = now
         }
         if (close != null) click(close) else runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }

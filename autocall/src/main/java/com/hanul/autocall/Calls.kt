@@ -133,6 +133,9 @@ class Call(
      */
     val key: String get() = Text.norm("$start|$dest|${price ?: ""}|${minutes ?: ""}")
 
+    /** 금액을 뺀 표식 (본 콜 기억용: 금액은 따로 비교해 오르면 다시 연다). */
+    val baseKey: String get() = Text.norm("$start|$dest|${minutes ?: ""}")
+
     /** 상세 화면에서 못 읽은 출발지 거리를 목록·팝업에서 읽은 값으로 채운다. */
     fun withStartKm(km: Double) = Call(km, minutes, price, start, dest, full, row)
 

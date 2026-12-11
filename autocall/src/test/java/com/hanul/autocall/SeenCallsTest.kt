@@ -5,19 +5,34 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 보고 닫은 콜 5분 기억 (선우 12-12). */
+/** 보고 닫은 콜 5분 기억 (선우 12-12): 출발지·도착지·운행 시간이 같으면 같은 콜, 금액이 오르면만 다시 연다. */
 class SeenCallsTest {
-    @Test fun keepsFiveMinutes() {
-        assertEquals(300_000L, SeenCalls.KEEP_MS)
+    private fun call(price: Int?, minutes: Int? = 23, dest: String = "충북 진천군 진천읍") =
+        Call(0.56, minutes, price, "오창읍", dest, "")
+
+    @Test fun keepsFiveMinutes() = assertEquals(300_000L, SeenCalls.KEEP_MS)
+
+    @Test fun priceUpOpensAgainSameOrDownDoesNot() {
         val s = SeenCalls(null)
-        assertFalse("a" in s)
-        s.add("a")
-        assertTrue("a" in s)
+        assertFalse(s.seen(call(21600)))
+        s.add(call(21600))
+        assertTrue(s.seen(call(21600)))      // 같은 금액 → 안 엶
+        assertTrue(s.seen(call(20000)))      // 떨어짐 → 안 엶
+        assertFalse(s.seen(call(22600)))     // 오름 → 다시 엶
+        assertFalse(s.seen(call(21600, minutes = 30)))           // 운행 시간 다름 → 다른 콜
+        assertFalse(s.seen(call(21600, dest = "충북 청주시 흥덕구")))  // 도착지 다름 → 다른 콜
+    }
+
+    @Test fun textKeys() {
+        val s = SeenCalls(null)
+        assertFalse("팝업" in s)
+        s.add("팝업")
+        assertTrue("팝업" in s)
     }
 
     @Test fun savedTextRoundTrip() {
-        val m = mapOf("오창읍|진천읍|21600" to 1234L, "x|y|" to 99L)
+        val m = mapOf("C:오창읍|진천읍|23" to (1234L to 21600L), "팝업글자" to (99L to -1L))
         assertEquals(m, SeenCalls.decode(SeenCalls.encode(m)))
-        assertEquals(emptyMap<String, Long>(), SeenCalls.decode(""))
+        assertEquals(emptyMap<String, Pair<Long, Long>>(), SeenCalls.decode(""))
     }
 }
