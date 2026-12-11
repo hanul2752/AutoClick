@@ -133,8 +133,8 @@ class Config(
     fun maxKmFor(preferred: Boolean): Double = if (preferred && preferKm > 0) maxStartKm + preferKm else maxStartKm
 
     /**
-     * 상세 설정 전체 스위치 (선우, 12-11). 끄면 콜 우선순위(→ 금액 높은 순)·귀환모드·콜 종류 제외·
-     * 콜 제외 단어·귀가지원콜 수락을 쓰지 않는다. 최대 출발지 거리·앱 동작은 그대로. 각 값은 기억해 둔다.
+     * 상세 설정 전체 스위치 (선우, 12-11). 끄면 귀환모드·콜 종류 제외·
+     * 콜 제외 단어·귀가지원콜 수락을 쓰지 않는다. 앱 동작은 그대로 (1. 콜 고르기·2. 요금은 기본 설정). 각 값은 기억해 둔다.
      */
     var detailOn: Boolean = true
     val activeNever: String get() = if (detailOn) never else ""

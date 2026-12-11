@@ -686,8 +686,7 @@ object Ranking {
         // 자동 수락 조건에 맞는 콜이 열어 두기 콜보다 먼저 (금액이 낮아도, 선우 12-11).
         fun tier(p: Pair<Call, Judgement>) = if (p.second.verdict == Verdict.GRAB) 0 else 1
         var cmp: Comparator<Pair<Call, Judgement>> = compareBy { tier(it) }
-        // 상세 설정 꺼지면 콜 우선순위는 기본(금액 높은 순 → 가까운 순).
-        for (k in if (cfg.detailOn) order(cfg) else KEYS.keys.toList()) {
+        for (k in order(cfg)) {
             cmp = when (k) {
                 "price" -> cmp.thenByDescending { it.first.price ?: 0 }
                 else -> cmp.thenBy { it.first.startKm ?: Double.MAX_VALUE }

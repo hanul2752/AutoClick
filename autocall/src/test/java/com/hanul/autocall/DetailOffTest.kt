@@ -24,11 +24,12 @@ class DetailOffTest {
         assertEquals(Verdict.SKIP, Judge.judge(null, call(d, 10_000), f, true).verdict)
     }
 
-    @Test fun offUsesPriceOrder() {
+    @Test fun offKeepsOrder() {
+        // 콜 우선순위는 기본 설정이라 상세를 꺼도 그대로 (선우)
         val c = Config.defaults().apply { order = "near,price"; detailOn = false }
         val j = Judgement(Verdict.GRAB, "")
         val near = Call(0.5, 15, 16_000, "출발", "청주시흥덕구 복대동", "")
         val rich = Call(2.0, 15, 30_000, "출발", "청주시서원구 산남동", "")
-        assertEquals(rich, Ranking.best(listOf(near to j, rich to j), c)!!.first)
+        assertEquals(near, Ranking.best(listOf(near to j, rich to j), c)!!.first)
     }
 }
