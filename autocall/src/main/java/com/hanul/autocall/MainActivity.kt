@@ -212,19 +212,13 @@ class MainActivity : Activity() {
         })
         addView(label("콜 대기 화면에서 메뉴의 ▶를 누르십시오", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
         // 할인·시외 할증·업단가 바로 켜고 끄기 (선우). 기본설정의 같은 항목과 같은 값. 바꾸는 즉시 저장.
-        addView(quickRow(), lp(MATCH, WRAP))
+        addView(quickRows(), lp(MATCH, WRAP))
         // 테스트 모드 두 줄: 켜면 새로고침하며 콜을 찾고 판단만, 수락은 안 누름. 바꾸는 즉시 저장.
         addView(switchRow("카카오 테스트 모드", cfg.practice) { on ->
             cfg.practice = on; save(); render()
         }.apply { setPadding(dp(8), dp(4), dp(8), 0) }, lp(MATCH, WRAP))
         addView(switchRow("티맵 테스트 모드", cfg.tmapPractice) { on ->
             cfg.tmapPractice = on; save(); render()
-        }.apply { setPadding(dp(8), 0, dp(8), 0) }, lp(MATCH, WRAP))
-        // 탈출모드: 콜 없는 시외에서 시내로 돌아올 때 (선우). 시내 콜을 수락하면 저절로 꺼짐.
-        addView(switchRow("탈출모드", cfg.escapeOn, "콜수락지도에 칠한 곳만, 기본요금 + 1분당 ${Config.ESCAPE_FARE}원") { on ->
-            // 켤 때 지금 설정을 기억하고, 끌 때(직접 끄거나 시내 콜 수락) 그 설정으로 되돌린다.
-            if (on) ConfigStore.escapeStart(this@MainActivity) else ConfigStore.escapeEnd(this@MainActivity)
-            render()
         }.apply { setPadding(dp(8), 0, dp(8), 0) }, lp(MATCH, WRAP))
         // 테스트 모드일 때 안내 글자는 삭제 (선우). 실전일 때만 표시.
         if (!cfg.practice) addView(label("실전 · 맞는 콜은 수락까지 누릅니다", 13f, Palette.ACCENT, HEAVY).apply {
@@ -234,26 +228,34 @@ class MainActivity : Activity() {
         }, lp(WRAP, WRAP).apply { topMargin = dp(10) })
     }
 
-    /** 메인 한 줄: 구간 할인 · 시외 할증 · 업단가 체크박스. */
-    private fun quickRow() = hbox(0).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(48)
-        setPadding(dp(4), dp(4), dp(4), 0)
+    /**
+     * 메인 요금 칸: 구간 할인 · 업단가 · 시외 할증 · 탈출모드 (이름 왼쪽, 체크 오른쪽 — 앱 전체 같은 모양, 선우 12-12).
+     * 업단가 켜면 구간 할인 꺼짐, 끄면 켜짐 (함께 안 켜짐). 탈출모드를 켜면 세 칸이 꺼지고 흐리게, 끄면 켜기 전 체크로 돌아옴.
+     */
+    private fun quickRows() = vbox(0).apply {
+        setPadding(dp(8), dp(4), dp(8), 0)
+        val esc = cfg.escapeOn
         val items = listOf<Triple<String, Boolean, (Boolean) -> Unit>>(
-            Triple("구간 할인", cfg.stepDownOn) { on -> cfg.stepDownOn = on },
+            Triple("구간 할인", cfg.stepDownOn) { on -> cfg.setStepDown(on) },
+            Triple("업단가", cfg.upOn) { on -> cfg.setUp(on) },
             Triple("시외 할증", cfg.ruralFareOn) { on -> cfg.ruralFareOn = on },
-            Triple("업단가", cfg.upOn) { on -> cfg.upOn = on },
         )
-        for ((name, checked, set) in items) addView(CheckBox(context).apply {
-            text = name
-            isChecked = checked
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = BOLD
-            setTextColor(Palette.TEXT)
-            buttonTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
-            minHeight = dp(44)
-            setOnCheckedChangeListener { _, v -> set(v); save(); render() }
-        }, lp(0, WRAP, 1f))
+        for ((name, checked, set) in items) addView(switchRow(name, checked) { v -> set(v); save(); render() }.apply {
+            if (esc) {
+                alpha = 0.35f
+                (getChildAt(1) as? CheckBox)?.isEnabled = false
+            }
+        }, lp(MATCH, WRAP))
+        // 탈출모드: 켤 때 지금 설정을 기억하고 세 칸을 끈다. 끌 때(직접 끄거나 시내 콜 수락) 그 설정으로 되돌린다.
+        addView(switchRow("탈출모드", esc) { on ->
+            if (on) ConfigStore.escapeStart(this@MainActivity) else ConfigStore.escapeEnd(this@MainActivity)
+            render()
+        }, lp(MATCH, WRAP))
+        if (esc) addView(label("칠한 칸만 · ${minSec(cfg.baseMinutes)} %,d원 + 1분 %,d원".format(cfg.basePrice, Config.ESCAPE_FARE), 14f, Palette.ACCENT, HEAVY).apply {
+            gravity = Gravity.CENTER
+            background = roundRect(Palette.ACCENT_SOFT, dp(14).toFloat())
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }, lp(MATCH, WRAP).apply { topMargin = dp(4); bottomMargin = dp(4) })
     }
 
     private fun toggleMenu() {
@@ -307,27 +309,6 @@ class MainActivity : Activity() {
         addView(label(unit, 15f, Palette.TEXT2, MEDIUM), lp(0, WRAP, 1f))
     }
 
-    /** 스위치 한 줄: 제목, 아래 줄에 작은 회색 설명 ([sub]). */
-    /** 진짜 스위치 줄 (자동 복귀만, 선우가 그대로 두라고 함). */
-    private fun realSwitchRow(text: String, checked: Boolean, sub: String?, onChange: (Boolean) -> Unit) = Switch(this).apply {
-        isChecked = checked
-        this.text = if (sub.isNullOrEmpty()) text else android.text.SpannableStringBuilder(text).apply {
-            append("\n")
-            val start = length
-            append(sub)
-            setSpan(android.text.style.AbsoluteSizeSpan(13, true), start, length, 0)
-            setSpan(android.text.style.ForegroundColorSpan(Palette.TEXT2), start, length, 0)
-            setSpan(android.text.style.StyleSpan(android.graphics.Typeface.NORMAL), start, length, 0)
-        }
-        setLineSpacing(0f, 1.2f)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-        setTextColor(Palette.TEXT)
-        typeface = BOLD
-        minHeight = dp(48)
-        warmStyle()
-        setOnCheckedChangeListener { _, v -> onChange(v) }
-    }
-
     /** 켜고 끄는 줄: 스위치 대신 오른쪽 체크박스 (선우). */
     private fun switchRow(text: String, checked: Boolean, sub: String? = null, onChange: (Boolean) -> Unit) =
         excludeRow(text, checked, sub, "", onChange)
@@ -348,6 +329,9 @@ class MainActivity : Activity() {
             buttonTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
             minHeight = dp(44)
             setOnCheckedChangeListener { _, v -> onChange(v) }
+        }.also { box ->
+            // 이름을 눌러도 체크가 바뀜 (흐린 줄은 안 바뀜)
+            setOnClickListener { if (box.isEnabled) box.toggle() }
         })
     }
 
@@ -368,9 +352,10 @@ class MainActivity : Activity() {
             "요금" to listOf(
                 "기본요금" to "기본 시간까지는 정한 기본요금 이상이면 잡습니다.",
                 "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더합니다. (예: 5분 12,000원, 이후 2분마다 800원 추가 → 8분 운행은 13,600원 이상)",
-                "구간 할인 설정" to "운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락합니다. '+ 구간 추가'로 구간을 더 넣으면 겹치는 시간은 할인이 더해집니다. 비선호지역과 시외 콜(출발이나 도착이 군·읍·면·리)은 할인하지 않습니다. (예: 6~20분 800원, 15~20분 800원 → 6~14분 800원, 15~20분 1,600원 할인) 줄 끝 적용 체크를 끄면 그 줄은 쓰지 않습니다. 줄을 길게 누르면 지울 수 있습니다.",
+                "구간 할인 설정" to "운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락합니다. '+ 구간 추가'로 구간을 더 넣으면 겹치는 시간은 할인이 더해집니다. (예: 6~20분 800원, 15~20분 800원 → 6~14분 800원, 15~20분 1,600원 할인) 줄 끝 적용 체크를 끄면 그 줄은 쓰지 않습니다. 줄을 길게 누르면 지울 수 있습니다.",
+                "할인 안 하는 콜" to "시외 콜(출발이나 도착이 군·읍·면·리)과 비선호지역 콜은 구간 할인을 하지 않습니다. 시외 할증을 꺼 두어도 같습니다.",
                 "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 총 운행 시간 1분당 150원을 추가합니다.",
-                "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 150원씩 추가합니다. 귀환모드에는 더하지 않습니다.",
+                "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 150원씩 추가합니다. 켜면 구간 할인이 꺼지고, 끄면 구간 할인이 다시 켜집니다. 귀환모드에는 더하지 않습니다.",
                 null to "(시외 할증과 업단가를 둘 다 켜면 1분당 300원입니다.)",
                 "비선호지역" to "칸마다 지역명(쉼표로 여러 개)과 금액을 넣습니다. 정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액보다 적으면 잡지 않습니다. 계산 금액이 더 크면 계산 금액을 쓰고, 여러 칸에 들면 가장 큰 금액을 씁니다.",
             ),
@@ -388,6 +373,7 @@ class MainActivity : Activity() {
             ),
             "탈출모드" to listOf(
                 "잡는 콜" to "빨갛게 칠한 지역만 수락합니다.",
+                "켤 때" to "구간 할인·시외 할증·업단가가 꺼집니다. 탈출모드를 끄면 켜기 전 체크로 돌아갑니다.",
                 "금액" to "기본 시간까지는 기본요금, 그 뒤로 1분당 300원씩 더한 금액 이상이면 잡습니다. 추가 요금·업단가·시외 할증·비선호지역은 보지 않습니다. (예: 5분 12,000원이면 30분 운행은 12,000원 + 25분 × 300원 = 19,500원 이상)",
                 "지키는 것" to "최대 출발지 거리와 운행 제외 지역은 그대로 지켭니다.",
                 "끝날 때" to "콜수락지도에 칠한 곳으로 가는 콜을 수락하면(바로콜이든 직접이든) 저절로 꺼지고, 켜기 전 설정으로 돌아갑니다.",
@@ -844,6 +830,9 @@ class MainActivity : Activity() {
         val stepSecField = numberField(stepTotal % 60, "0")
         val stepPrice = numberField(c.stepPrice.toLong(), "0")
         var stepDownOn = c.stepDownOn
+        // 구간 할인과 업단가는 함께 안 켜짐 (요금 모드, 선우 12-12): 하나를 켜면 다른 칸의 체크가 꺼진다.
+        var stepBox: CheckBox? = null
+        var upBox: CheckBox? = null
         // 구간 할인 줄: 시작 분·끝 분·할인 금액 (+ 추가로 여러 줄, ✕로 지움)
         val discountRows = mutableListOf<Triple<EditText, EditText, EditText>>()
         val discountBox = vbox(6)
@@ -1000,8 +989,6 @@ class MainActivity : Activity() {
             this@MainActivity.excludeRow(text, checked, sub, box, onChange).apply {
                 ((getChildAt(0) as? android.view.ViewGroup)?.getChildAt(0) as? android.widget.TextView)?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             }
-        fun realSwitchRow(text: String, checked: Boolean, sub: String?, onChange: (Boolean) -> Unit) =
-            this@MainActivity.realSwitchRow(text, checked, sub, onChange).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f) }
         val box = vbox(10).apply {
             setPadding(dp(16), dp(4), dp(16), dp(8))
             addView(group("1. 콜 고르기", 0xFFFBE3DF.toInt()) {
@@ -1032,7 +1019,8 @@ class MainActivity : Activity() {
                     addView(stepPrice, lp(0, WRAP, 1f).apply { marginStart = dp(6) })
                     addView(unitLabel("원"))
                 }, lp(MATCH, WRAP))
-                addView(excludeRow("구간 할인 설정", stepDownOn, null, "적용") { stepDownOn = it }, lp(MATCH, WRAP))
+                addView(excludeRow("구간 할인 설정", stepDownOn, null, "") { stepDownOn = it; if (it) upBox?.isChecked = false }
+                    .also { stepBox = it.getChildAt(1) as? CheckBox }, lp(MATCH, WRAP))
                 addView(discountBox, lp(MATCH, WRAP))
                 addView(discountPlan, lp(MATCH, WRAP))
                 addView(pickLink("+ 구간 추가") {
@@ -1040,22 +1028,23 @@ class MainActivity : Activity() {
                     val from = last?.second?.longValue(0, 0, 10_000)?.toInt() ?: 6
                     addDiscountRow(Discount(from, from + 5, 800))
                 })
-                addView(excludeRow("시외 할증", ruralFareOn, null, "적용") { ruralFareOn = it }, lp(MATCH, WRAP))
-                addView(excludeRow("업단가", upOn, null, "적용") { upOn = it }, lp(MATCH, WRAP))
+                addView(excludeRow("시외 할증", ruralFareOn, null, "") { ruralFareOn = it }, lp(MATCH, WRAP))
+                addView(excludeRow("업단가", upOn, null, "") { upOn = it; stepBox?.isChecked = !it }
+                    .also { upBox = it.getChildAt(1) as? CheckBox }, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("3. 귀환모드", 0xFFE8F2E4.toInt(), "+ 추가", { editFixed(null) { drawFixed() } }) {
                 addView(fixedBox, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("4. 콜 종류", 0xFFF3EAF7.toInt()) {
-                addView(excludeRow("오픈콜", exOpen, null) { exOpen = it }, lp(MATCH, WRAP))
-                addView(excludeRow("제휴콜", exAff, null) { exAff = it }, lp(MATCH, WRAP))
-                addView(excludeRow("귀가지원콜 수락", homeCall, null, "적용") { homeCall = it }, lp(MATCH, WRAP))
+                addView(excludeRow("오픈콜 제외", exOpen, null, "") { exOpen = it }, lp(MATCH, WRAP))
+                addView(excludeRow("제휴콜 제외", exAff, null, "") { exAff = it }, lp(MATCH, WRAP))
+                addView(excludeRow("귀가지원콜 수락", homeCall, null, "") { homeCall = it }, lp(MATCH, WRAP))
                 addView(fieldLabel("콜 제외 단어"))
                 addView(never, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("5. 앱 동작", 0xFFECEAE6.toInt()) {
                 addView(inlineRow("자동 닫기", closeSec, "초", 72), lp(MATCH, WRAP))
-                addView(realSwitchRow("자동 복귀", autoReturn, null) { autoReturn = it }, lp(MATCH, WRAP))
+                addView(excludeRow("자동 복귀", autoReturn, null, "") { autoReturn = it }, lp(MATCH, WRAP))
                 addView(fieldLabel("새로고침"))
                 addView(appGroup, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
@@ -1090,9 +1079,11 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(4), 0, 0, 0)
                 addView(label("상세 설정", 22f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
-                addView(Switch(context).apply {
+                // 켜고 끄는 모양은 앱 전체에서 오른쪽 빨간 체크 하나 (선우 12-12)
+                addView(CheckBox(context).apply {
                     isChecked = detailOn
-                    warmStyle()
+                    buttonTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
+                    minHeight = dp(44)
                     setOnCheckedChangeListener { _, v -> detailOn = v; paint() }
                 })
             }, lp(MATCH, WRAP))

@@ -271,6 +271,8 @@ class Config(
             c.escapeOn = o.optBoolean("escapeOn", false)
             c.escapeSaved = o.optString("escapeSaved", "")
             c.stepDownOn = o.optBoolean("stepDownOn", true)
+            // 구간 할인과 업단가는 함께 안 켜짐 (12-12). 둘 다 켜져 있던 설정은 업단가를 살림.
+            if (c.upOn) c.stepDownOn = false
             o.optJSONArray("discounts")?.let { a ->
                 c.discounts.clear()
                 for (i in 0 until a.length()) a.optJSONObject(i)?.let { d ->
@@ -294,6 +296,13 @@ class Config(
         }
     }
 }
+
+/** 구간 할인과 업단가는 함께 켜지지 않는다 (선우 12-12). 둘 다 끄는 것은 됨. */
+/** 구간 할인 켜고 끄기: 켜면 업단가는 꺼진다 (서로 함께 안 켜짐). */
+fun Config.setStepDown(on: Boolean) { stepDownOn = on; if (on) upOn = false }
+
+/** 업단가 켜고 끄기: 켜면 구간 할인은 꺼지고, 끄면 구간 할인이 다시 켜진다 (선우 12-12). */
+fun Config.setUp(on: Boolean) { upOn = on; stepDownOn = !on }
 
 /** 설정 저장소 (앱 내부 파일). */
 object ConfigStore {
@@ -343,12 +352,16 @@ object ConfigStore {
         if (c.escapeOn) return
         c.escapeSaved = c.toJson().put("escapeOn", false).put("escapeSaved", "").toString()
         c.escapeOn = true
+        // 탈출모드는 탈출 계산만 (선우 12-12): 구간 할인·시외 할증·업단가는 꺼 둔다. 끌 때 켜기 전 값으로 돌아온다.
+        c.stepDownOn = false
+        c.ruralFareOn = false
+        c.upOn = false
         save(context)
     }
 
     /**
      * 탈출모드 끄기: 켤 때 기억한 설정으로 되돌린다 (선우: 켠 뒤 바꾼 출발지 거리 등도 원래대로).
-     * 테스트 모드 두 스위치와 할인·시외 할증·업단가는 지금 값을 그대로 둔다.
+     * 테스트 모드 두 스위치는 지금 값을 그대로 둔다. 구간 할인·시외 할증·업단가는 탈출 중 꺼 두었으니 켜기 전 값으로 (선우 12-12).
      */
     fun escapeEnd(context: Context) {
         val c = get(context)
@@ -361,10 +374,6 @@ object ConfigStore {
         }
         back.practice = c.practice
         back.tmapPractice = c.tmapPractice
-        // 메인에서 바로 바꾸는 할인·시외 할증·업단가도 지금 값 그대로 (선우)
-        back.stepDownOn = c.stepDownOn
-        back.ruralFareOn = c.ruralFareOn
-        back.upOn = c.upOn
         back.escapeOn = false
         back.escapeSaved = ""
         replace(context, back)
