@@ -154,6 +154,10 @@ class Engine(
     private var cardKey = ""
     /** 마지막으로 누른 콜카드와 그 때. */
     private var cardTapKey = ""
+    /** 콜카드를 눌러 연 때 ([openedAt]과 같으면 지금 연 콜이 콜카드). */
+    private var cardOpenedAt = 0L
+    /** 상세가 안 떠서 한 번 더 누른 콜카드. */
+    private val cardRetried = HashSet<String>()
     private var cardTapAt = 0L
 
     /** 마지막으로 누른 상단 알림 콜 (같은 알림을 또 누르지 않게)과 그 때. */
@@ -425,14 +429,21 @@ class Engine(
         val o = opened
         if (o != null && detailSeenAt == 0L && now - openedAt < OPENED_MS && missAt != openedAt) {
             missAt = openedAt
-            rejected[o.key] = now
-            stuck += o.key
-            // 팝업에서 연 콜이면 팝업 쪽 키로도 막는다 (같은 팝업을 다시 '확인'하지 않고 넘기게).
-            if (openedFromPopup.isNotEmpty()) { rejected[openedFromPopup] = now; stuck += openedFromPopup }
-            val pkg = o.row?.pkg
-            val dump = missDump(whole)
-            CallLog.addLater(ctx, "확인", "눌렀지만 상세 화면을 못 알아봄 → 이 콜은 다시 안 누름 (아래 화면 글자 확인용)", o.describe(), appWhere(pkg, whole, "상세?")) {
-                dump() to ""
+            // 콜카드는 한 번 더 눌러 본다 (선우 12-11). 두 번째도 안 뜨면 그때부터 다시 안 누름.
+            if (cardOpenedAt == openedAt && cardRetried.add(o.key)) {
+                cardTapKey = ""
+                val dump = missDump(whole)
+                CallLog.addLater(ctx, "콜카드", "콜카드를 눌렀지만 상세가 안 뜸 → 한 번 더 누름", o.describe(), appWhere(o.row?.pkg, whole, "콜카드")) { dump() to "" }
+            } else {
+                rejected[o.key] = now
+                stuck += o.key
+                // 팝업에서 연 콜이면 팝업 쪽 키로도 막는다 (같은 팝업을 다시 '확인'하지 않고 넘기게).
+                if (openedFromPopup.isNotEmpty()) { rejected[openedFromPopup] = now; stuck += openedFromPopup }
+                val pkg = o.row?.pkg
+                val dump = missDump(whole)
+                CallLog.addLater(ctx, "확인", "눌렀지만 상세 화면을 못 알아봄 → 이 콜은 다시 안 누름 (아래 화면 글자 확인용)", o.describe(), appWhere(pkg, whole, "상세?")) {
+                    dump() to ""
+            }
             }
         }
         val refreshWords = Text.words(cfg.refreshText)
@@ -469,6 +480,7 @@ class Engine(
             if (c.key == cardTapKey && now - cardTapAt < CARD_AGAIN_MS) break
             cardTapKey = c.key
             cardTapAt = now
+            cardOpenedAt = now
             click(c.row!!)
             opened = c
             // 카드 글자로는 미리 잡기로 보지 않는다 (상세에서 다시 판정).
