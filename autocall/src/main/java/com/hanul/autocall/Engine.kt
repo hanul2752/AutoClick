@@ -208,7 +208,7 @@ class Engine(
             return
         }
         val head = headsUp(words)
-        val how = if (head != null) { tap(head); "알림 누름" } else {
+        val how = if (head != null) { tap(head, twice = false); "알림 누름" } else {
             val ok = runCatching { n?.contentIntent?.send(); n?.contentIntent != null }.getOrDefault(false)
             if (ok) "알림 열기" else "열 수 없음"
         }
@@ -481,7 +481,7 @@ class Engine(
             cardTapKey = c.key
             cardTapAt = now
             cardOpenedAt = now
-            click(c.row!!)
+            open(c.row!!)
             opened = c
             // 카드 글자로는 미리 잡기로 보지 않는다 (상세에서 다시 판정).
             openedJ = null
@@ -522,7 +522,7 @@ class Engine(
         if (best != null) {
             val (pick, pickJ) = best
             // 먼저 누르고, 기록은 그다음 (기록이 누르기를 늦추지 않게).
-            click(pick.row!!)
+            open(pick.row!!)
             opened = pick
             openedJ = pickJ
             openedFromPopup = ""
@@ -551,8 +551,8 @@ class Engine(
      */
     private fun refresh(s: Snapshot, words: List<String>, cfg: Config) {
         val btns = CallApps.pick(s, words, cfg.refreshApps)
-        btns.firstOrNull()?.let { tap(it) }
-        btns.drop(1).forEachIndexed { i, b -> handler.postDelayed({ if (running) tap(b) }, 200L * (i + 1)) }
+        btns.firstOrNull()?.let { tap(it, twice = false) }
+        btns.drop(1).forEachIndexed { i, b -> handler.postDelayed({ if (running) tap(b, twice = false) }, 200L * (i + 1)) }
         onRefresh(btns.isNotEmpty())
     }
 
@@ -730,7 +730,8 @@ class Engine(
     private fun sec(ms: Long) = "%.2f".format(ms / 1000.0)
 
     /** 손가락 터치처럼: 버튼 안쪽 가운데 부근 한 점을 잠깐 누른다. 탐지 방지(항상)로 위치·누르는 시간을 조금씩 바꾼다. */
-    private fun tap(n: Node) {
+    private fun tap(n: Node, twice: Boolean = true) {
+        if (twice) again(n)
         val b = n.bounds
         // 글자 가운데 기준, 글자 크기의 ±30% 안에서 조금씩 벗어난다.
         val dx = (Random.nextDouble(-0.3, 0.3) * (b.right - b.left)).toFloat()
@@ -766,7 +767,32 @@ class Engine(
         return info
     }
 
-    private fun click(n: Node) {
+    /**
+     * 두 번 누르기 (선우 12-11): [AGAIN_MS] 뒤 같은 버튼이 아직 화면에 있을 때만 그 버튼을 한 번 더 누른다.
+     * 첫 번째로 화면이 바뀌었으면(상세·배정 화면이 뜸) 누르지 않는다. 두 번째는 화면 좌표가 아니라 그 버튼에 직접 눌러서
+     * 바뀐 화면의 다른 버튼(닫기·수락 등)을 누를 일이 없다. [ok]가 false면(이미 상세가 보임 등) 안 누른다.
+     */
+    private fun again(n: Node, ok: () -> Boolean = { true }) {
+        val info = clickable(n.info) ?: return
+        handler.postDelayed({
+            runCatching {
+                if (!ok() || !info.refresh() || !info.isVisibleToUser) return@runCatching
+                val r = android.graphics.Rect().also { info.getBoundsInScreen(it) }
+                if (r.isEmpty) return@runCatching
+                info.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }
+        }, AGAIN_MS)
+    }
+
+    /** 콜(목록 줄·콜카드)을 열 때: 두 번째는 상세가 아직 안 보일 때만. */
+    private fun open(n: Node) {
+        val at = SystemClock.uptimeMillis()
+        click(n, twice = false)
+        again(n) { running && detailSeenAt == 0L && waitUntil > 0L && SystemClock.uptimeMillis() - at < 1000 }
+    }
+
+    private fun click(n: Node, twice: Boolean = true) {
+        if (twice) again(n)
         onTap(n.bounds.centerX().toFloat(), n.bounds.centerY().toFloat())
         val ok = runCatching { n.info?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false }.getOrDefault(false)
         if (ok) return
@@ -796,6 +822,8 @@ class Engine(
         private const val REJECT_MS = 90_000L
         private const val OPENED_MS = 20_000L
         private const val POPUP_AGAIN_MS = 10_000L
+        /** 두 번 누르기 간격. */
+        private const val AGAIN_MS = 150L
         /** 상세가 이만큼 안 보이면 열어 두기가 끝난 것 (직접 닫음 등). */
         private const val HOLD_GONE_MS = 1500L
         /** 같은 상단 알림을 다시 누르지 않는 시간. */
