@@ -428,7 +428,7 @@ class MainActivity : Activity() {
             "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
             "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
             "새로고침" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
-            "콜 제외" to listOfNotNull("티맵콜".takeIf { c.excludeTmap }, "오픈콜".takeIf { c.excludeOpen }, "제휴콜".takeIf { c.excludeAffiliate }).joinToString(", ").ifEmpty { "없음" },
+            "콜 제외" to listOfNotNull("오픈콜".takeIf { c.excludeOpen }, "제휴콜".takeIf { c.excludeAffiliate }).joinToString(", ").ifEmpty { "없음" },
             "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "콜 우선순위" to Ranking.label(c),
             "운행 제외 지역" to "${c.noGo.size}곳",
@@ -918,7 +918,6 @@ class MainActivity : Activity() {
         }
         c.discounts.forEach { addDiscountRow(it) }
         var refreshApps = c.refreshApps
-        var exTmap = c.excludeTmap
         var exOpen = c.excludeOpen
         var exAff = c.excludeAffiliate
         var autoReturn = c.autoReturn
@@ -1048,7 +1047,6 @@ class MainActivity : Activity() {
                 addView(fixedBox, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("4. 콜 종류", 0xFFF3EAF7.toInt()) {
-                addView(excludeRow("티맵콜", exTmap, null) { exTmap = it }, lp(MATCH, WRAP))
                 addView(excludeRow("오픈콜", exOpen, null) { exOpen = it }, lp(MATCH, WRAP))
                 addView(excludeRow("제휴콜", exAff, null) { exAff = it }, lp(MATCH, WRAP))
                 addView(excludeRow("귀가지원콜 수락", homeCall, null, "적용") { homeCall = it }, lp(MATCH, WRAP))
@@ -1129,7 +1127,6 @@ class MainActivity : Activity() {
                 c.upOn = upOn
                 c.ruralFareOn = ruralFareOn
                 c.refreshApps = refreshApps
-                c.excludeTmap = exTmap
                 c.excludeOpen = exOpen
                 c.excludeAffiliate = exAff
                 c.autoReturn = autoReturn

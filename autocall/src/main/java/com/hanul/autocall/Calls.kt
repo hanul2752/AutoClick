@@ -691,12 +691,11 @@ object Judge {
         return null
     }
 
-    /** 콜 앱 설정에서 제외한 콜 종류 (티맵콜·오픈콜·제휴콜). 아니면 null. */
+    /** 콜 앱 설정에서 제외한 콜 종류 (오픈콜·제휴콜). 아니면 null. */
     fun excluded(c: Call, cfg: Config): String? {
         if (!cfg.detailOn) return null // 상세 설정 꺼짐
         val t = Text.norm(c.full)
         return when {
-            cfg.excludeTmap && t.contains("티맵콜") -> "티맵콜"
             cfg.excludeOpen && t.contains("오픈콜") -> "오픈콜"
             cfg.excludeAffiliate && affiliate(c) -> "제휴콜"
             else -> null
