@@ -814,7 +814,7 @@ class MainActivity : Activity() {
         val menuBox = FrameLayout(context)
         val menuSample = FrameLayout(context).apply {
             background = oval(Palette.RED)
-            addView(StateIcon(context, dp(7).toFloat()).apply { shape = StateIcon.Shape.STOP; color = Palette.ON_DARK }, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(StateIcon(context, dp(7).toFloat()).apply { shape = StateIcon.Shape.MARK; color = Palette.ON_DARK }, FrameLayout.LayoutParams(MATCH, MATCH))
         }
         menuBox.addView(menuSample)
         fun paintMenu() {

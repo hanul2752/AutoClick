@@ -85,7 +85,8 @@ class Controller(private val service: CallService) {
     fun setRunning(value: Boolean) {
         running = value
         if (!shown) return
-        playIcon.shape = if (value) StateIcon.Shape.STOP else StateIcon.Shape.PLAY
+        // 시작 버튼은 ▶ 대신 바로콜 마크(번개 그대로), 찾는 중이면 정지 ■ (선우).
+        playIcon.shape = if (value) StateIcon.Shape.STOP else StateIcon.Shape.MARK
         play.contentDescription = if (value) "정지" else "시작"
         playSpin.spin(value)
         bubbleSpin.spin(value)
@@ -106,7 +107,8 @@ class Controller(private val service: CallService) {
     private var notFound = false
 
     /**
-     * 접힌 동그라미의 상태 모양 (선우 요청): 찾는 중 바로콜 마크(번개 반짝임), 운행 중 ⏸, 정지 ■ (빨간 바탕에 흰색).
+     * 접힌 동그라미의 상태 모양 (선우 요청): 찾는 중 바로콜 마크(번개 반짝임), 운행 중 ⏸,
+     * 시작 전·정지는 바로콜 마크(번개 반짝이지 않음). 빨간 바탕에 흰색.
      * 새로고침을 못 찾으면 예전처럼 '못찾음' 글자.
      */
     private fun showState() {
@@ -125,11 +127,12 @@ class Controller(private val service: CallService) {
             val shape = when {
                 running -> StateIcon.Shape.MARK
                 trip -> StateIcon.Shape.PAUSE
-                else -> StateIcon.Shape.STOP
+                else -> StateIcon.Shape.MARK
             }
             bubbleIcon.shape = shape
+            bubbleIcon.blink = running
             bubbleIcon.color = Palette.ON_DARK
-            // 찾는 중은 바로콜 아이콘만 (도는 테두리 없이 번개만 반짝임, 선우).
+            // 바로콜 마크는 아이콘만 (테두리 없이, 선우). ⏸일 때만 테두리.
             bubbleSpin.visibility = if (shape == StateIcon.Shape.MARK) View.GONE else View.VISIBLE
         }
         bubble.contentDescription = when {
@@ -154,7 +157,7 @@ class Controller(private val service: CallService) {
         pill.gravity = Gravity.CENTER_HORIZONTAL
         // ▶/■ 모양은 접힌 동그라미와 같은 크기 (선우): 안쪽 반지름이 둘 다 (54/2 - 7)dp = 20dp.
         playIcon = StateIcon(ctx, (sdp(52) - sdp(54)) / 2f + sdp(3).toFloat() + sdp(4).toFloat()).apply {
-            shape = StateIcon.Shape.PLAY
+            shape = StateIcon.Shape.MARK
             color = Palette.CARD
         }
         play = FrameLayout(ctx).apply {

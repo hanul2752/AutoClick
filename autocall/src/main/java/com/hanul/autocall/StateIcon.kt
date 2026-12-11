@@ -7,13 +7,17 @@ import android.graphics.Path
 import android.view.View
 
 /**
- * 접힌 메뉴 동그라미 안의 상태 모양 (선우 요청): 찾는 중 ▶, 운행 중 ⏸, 정지 ■.
+ * 동그라미 안의 상태 모양 (선우 요청): 시작 전·정지 바로콜 마크(번개 그대로), 찾는 중 마크(번개 반짝임), 운행 중 ⏸, 펼친 메뉴의 정지 버튼 ■.
  * 여백 없이 동그라미 안쪽에 꽉 차게 그린다 (테두리 [inset]만 비움).
  */
 class StateIcon(context: Context, private val inset: Float) : View(context) {
     enum class Shape { PLAY, PAUSE, STOP, MARK }
 
     var shape: Shape = Shape.STOP
+        set(v) { field = v; invalidate() }
+
+    /** 마크의 번개를 반짝일지 (찾는 중일 때만, 선우). */
+    var blink: Boolean = false
         set(v) { field = v; invalidate() }
 
     var color: Int
@@ -24,7 +28,7 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
     private val path = Path()
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
 
-    /** 바로콜 마크 (앱 아이콘): 운전대 + 번개. 번개는 반짝인다 (찾는 중, 선우 요청). */
+    /** 바로콜 마크 (앱 아이콘): 운전대 + 번개. 번개는 찾는 중에만 반짝인다 (선우 요청). */
     private fun drawMark(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         // 앱 아이콘과 같은 크기: 번개 끝이 동그라미 밖으로 나가지 않을 만큼 꽉 차게 (테두리 없음, 선우).
         val k = minOf(width, height) / 82f
@@ -39,9 +43,9 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         path.reset()
         path.moveTo(x(66f), y(14f)); path.lineTo(x(32f), y(60f)); path.lineTo(x(52f), y(60f))
         path.lineTo(x(42f), y(94f)); path.lineTo(x(78f), y(46f)); path.lineTo(x(58f), y(46f)); path.close()
-        // 반짝임: 1.2초마다 밝았다 흐려짐.
+        // 반짝임: 1.2초마다 밝았다 흐려짐. 반짝이지 않을 때는 늘 밝게.
         val t = (android.os.SystemClock.uptimeMillis() % 1200L) / 1200f
-        val glow = 0.25f + 0.75f * (0.5f + 0.5f * kotlin.math.cos(t * 2f * Math.PI.toFloat()))
+        val glow = if (blink) 0.25f + 0.75f * (0.5f + 0.5f * kotlin.math.cos(t * 2f * Math.PI.toFloat())) else 1f
         line.color = Palette.RED
         line.strokeWidth = 10f * 0.9f * k
         canvas.drawPath(path, line)
@@ -49,7 +53,7 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         paint.alpha = (glow * 255).toInt()
         canvas.drawPath(path, paint)
         paint.alpha = 255
-        postInvalidateDelayed(50)
+        if (blink) postInvalidateDelayed(50)
     }
 
     override fun onDraw(canvas: Canvas) {
