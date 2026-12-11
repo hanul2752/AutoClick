@@ -238,7 +238,8 @@ class MainActivity : Activity() {
         for (m in FareMode.values()) {
             val on = m == now
             addView(pillButton(m.label, if (on) Palette.ACCENT else Palette.SOFT, if (on) Palette.CARD else Palette.TEXT, heightDp = 40) {
-                if (m != cfg.fareMode) { ConfigStore.setFareMode(this@MainActivity, m); render() }
+                // 같은 모드는 그대로, 탈출 중 탈출을 다시 누르면 탈출 끄기
+                if (m != cfg.fareMode || m == FareMode.ESCAPE) { ConfigStore.setFareMode(this@MainActivity, m); render() }
             }.apply { isSelected = on }, lp(0, dp(40), 1f))
         }
     }
@@ -388,7 +389,7 @@ class MainActivity : Activity() {
                 "잡는 콜" to "빨갛게 칠한 지역만 수락합니다.",
                 "금액" to "기본 시간까지는 기본요금, 그 뒤로 1분당 300원씩 더한 금액 이상이면 잡습니다. 추가 요금·업단가·시외 할증·비선호지역은 보지 않습니다. (예: 5분 12,000원이면 30분 운행은 12,000원 + 25분 × 300원 = 19,500원 이상)",
                 "지키는 것" to "최대 출발지 거리와 운행 제외 지역은 그대로 지켭니다.",
-                "끝날 때" to "콜수락지도에 칠한 곳으로 가는 콜을 수락하면(바로콜이든 직접이든) 저절로 꺼지고, 켜기 전 설정과 모드(평소·비·눈)로 돌아갑니다.",
+                "끝날 때" to "콜수락지도에 칠한 곳으로 가는 콜을 수락하면(바로콜이든 직접이든) 저절로 꺼지고, 켜기 전 설정과 모드(평소·비·눈)로 돌아갑니다. 탈출 단추를 다시 누르거나 탈출 전 모드를 눌러도 켜기 전 체크 그대로 돌아갑니다.",
             ),
         )
         parts.forEach { (title, rows) ->

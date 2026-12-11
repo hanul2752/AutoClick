@@ -373,8 +373,16 @@ object ConfigStore {
      * 탈출에서 평소·비·눈으로 가면 탈출을 끄고(켜기 전 설정으로) 그 모드의 묶음을 켠다.
      */
     fun setFareMode(context: Context, m: FareMode) {
-        if (m == FareMode.ESCAPE) { escapeStart(context); return }
-        if (get(context).escapeOn) escapeEnd(context)
+        if (m == FareMode.ESCAPE) {
+            // 탈출 중에 탈출을 다시 누르면 탈출 끄기 → 켜기 전 체크 그대로 (선우 12-12)
+            if (get(context).escapeOn) escapeEnd(context) else escapeStart(context)
+            return
+        }
+        if (get(context).escapeOn) {
+            escapeEnd(context)
+            // 탈출 전과 같은 모드를 누르면 켜기 전 체크 그대로 (손으로 바꾼 칸 포함, 선우 12-12)
+            if (get(context).fareMode == m) return
+        }
         val c = get(context)
         if (m == FareMode.RAIN) c.setUp(true) else c.setStepDown(true)
         // 평소·비·눈 모두 시외 할증 켬 (선우 12-12). 체크로 따로 끌 수는 있음.
