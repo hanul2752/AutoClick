@@ -316,15 +316,17 @@ class Controller(private val service: CallService) {
         if (shown) runCatching { wm.updateViewLayout(root, params) }
     }
 
-    /** 화면 안으로: 위는 상태바, 아래는 내비게이션 바에 가리지 않게 여유를 둔다. */
+    /**
+     * 화면 안으로: 위는 상태바만 피하고, 아래는 화면 맨 끝까지 (메뉴가 잘리지 않는 데까지, 선우).
+     * 접근성 오버레이는 내비게이션 바보다 위에 그려져서 바에 가리지 않는다.
+     */
     private fun clamp() {
         val screen = Screen.size(service)
         val w = root.width.takeIf { it > 0 } ?: sdp(54)
         val h = root.height.takeIf { it > 0 } ?: sdp(54)
         val top = ctx.dp(24)
-        val bottom = ctx.dp(56)
         params.x = params.x.coerceIn(0, (screen.x - w).coerceAtLeast(0))
-        params.y = params.y.coerceIn(top, (screen.y - h - bottom).coerceAtLeast(top))
+        params.y = params.y.coerceIn(top, (screen.y - h).coerceAtLeast(top))
         update()
     }
 
