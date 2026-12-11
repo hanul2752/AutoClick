@@ -52,4 +52,16 @@ class DongCellTest {
         assertTrue(CellBook.dongShare(t, "충북 청주 흥덕구 가경동", cells)!!.painted >= CellBook.DONG_IN)
         assertTrue(CellBook.dongShare(t, "충북 청주 흥덕구 강서1동", cells) != null)
     }
+
+    /** 지번 주소(실제 jibun.tsv): 도로명과 같은 칸. */
+    @Test fun realJibun() {
+        val a = "src/main/assets/"
+        val t = CellBook.Table(File(a + "cells.tsv").inputStream().use { CellBook.parseRoads(it) }, emptyList(), emptyList(),
+            File(a + "jibun.tsv").inputStream().use { CellBook.parseRoads(it) })
+        // 교서로 1 = 상당구 영동 87-4
+        assertEquals(CellBook.find(t, "청주시 상당구 교서로 1")?.cell, CellBook.find(t, "충북 청주시 상당구 영동 87-4")?.cell)
+        assertEquals(CellBook.find(t, "청주시 상당구 교서로 1")?.cell, CellBook.find(t, "청주 상당구영동 87")?.cell)
+        // 아파트 동·호수는 지번으로 보지 않는다
+        assertNull(CellBook.find(t, "청주 서원구 어느아파트 101동 1203호"))
+    }
 }

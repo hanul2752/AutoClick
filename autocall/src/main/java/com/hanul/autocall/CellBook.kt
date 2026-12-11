@@ -7,6 +7,7 @@ import android.content.Context
  * assets/cells.tsv  한 줄: 시군구(비교용, 예: 청주시흥덕구) \t 도로명 \t 건물 본번 시작 \t 끝 \t 칸 (같은 칸인 이웃 번호를 묶음)
  * 만드는 법: tools/build_cells.py (위치정보요약DB entrc_*.txt, UTM-K 좌표 → 위도·경도 → 칸).
  * assets/cellnames.tsv 한 줄: 시군구 \t 건물 이름(띄어쓰기 없음) \t 칸
+ * assets/jibun.tsv  cells.tsv와 같은 모양, 도로명 대신 동·리 이름, 번호는 지번 본번 (tools/build_jibun.py)
  * assets/dongs.tsv 한 줄: 시군구 \t 동 이름(법정동·행정동) \t 칸=건물 수,칸=건물 수... (tools/build_dongs.py)
  *   카카오 목록처럼 도착지가 '청주 서원구 수곡동'까지만 나오면, 그 동 건물이 칠한 칸에 얼마나 있는지로 본다.
  */
@@ -14,13 +15,15 @@ object CellBook {
     class Hit(val sigungu: String, val cell: String)
     class Range(val from: Int, val to: Int, val hit: Hit)
     class Dong(val sigungu: String, val name: String, val cells: Map<String, Int>)
-    class Table(val roads: Map<String, List<Range>>, val names: List<Pair<String, Hit>>, val dongs: List<Dong> = emptyList()) {
-        val empty get() = roads.isEmpty() && names.isEmpty() && dongs.isEmpty()
+    class Table(val roads: Map<String, List<Range>>, val names: List<Pair<String, Hit>>, val dongs: List<Dong> = emptyList(),
+                val lots: Map<String, List<Range>> = emptyMap()) {
+        val empty get() = roads.isEmpty() && names.isEmpty() && dongs.isEmpty() && lots.isEmpty()
         /** 칸 → 그 칸에 주소가 있는 시군구들. */
         val sigunguOf: Map<String, Set<String>> by lazy {
             val m = HashMap<String, MutableSet<String>>()
             roads.values.forEach { l -> l.forEach { r -> m.getOrPut(r.hit.cell) { mutableSetOf() } += r.hit.sigungu } }
             names.forEach { (_, h) -> m.getOrPut(h.cell) { mutableSetOf() } += h.sigungu }
+            lots.values.forEach { l -> l.forEach { r -> m.getOrPut(r.hit.cell) { mutableSetOf() } += r.hit.sigungu } }
             dongs.forEach { d -> d.cells.keys.forEach { m.getOrPut(it) { mutableSetOf() } += d.sigungu } }
             m
         }
@@ -38,7 +41,8 @@ object CellBook {
             val roads = runCatching { context.assets.open("cells.tsv").use { parseRoads(it) } }.getOrDefault(emptyMap())
             val names = runCatching { context.assets.open("cellnames.tsv").use { parseNames(it) } }.getOrDefault(emptyList())
             val dongs = runCatching { context.assets.open("dongs.tsv").use { parseDongs(it) } }.getOrDefault(emptyList())
-            return Table(roads, names, dongs).also { table = it }
+            val lots = runCatching { context.assets.open("jibun.tsv").use { parseRoads(it) } }.getOrDefault(emptyMap())
+            return Table(roads, names, dongs, lots).also { table = it }
         }
     }
 
@@ -113,6 +117,7 @@ object CellBook {
         return "동 '${s.dong.name}' 건물 중 칠한 칸 ${Math.round(s.painted * 100)}%"
     }
 
+    private val JIBUN = Regex("""([가-힣0-9]+(?:동|가|리))\s*(\d+)(?!\d)(?:\s*-\s*\d+)?(?!\s*(?:호|층|동))""")
     private val ROAD_NO = Regex("""([가-힣0-9]+(?:로|길))\s*(\d+)""")
 
     private fun inArea(d: String, sigungu: String): Boolean =
@@ -124,6 +129,15 @@ object CellBook {
         ROAD_NO.find(dest)?.let { m ->
             val n = m.groupValues[2].toInt()
             val hits = t.roads[m.groupValues[1]].orEmpty().filter { n in it.from..it.to }.map { it.hit }
+            val pick = hits.filter { inArea(d, it.sigungu) }.ifEmpty { hits }.distinctBy { it.cell }
+            if (pick.size == 1) return pick[0]
+        }
+        // 지번 주소 (예: 수곡동 123-4, 오창읍 양청리 45). '서원구수곡동'처럼 붙어 있어도 뒤쪽 이름으로 찾는다.
+        JIBUN.findAll(dest).forEach { m ->
+            val w = m.groupValues[1]
+            val n = m.groupValues[2].toInt()
+            val place = (0..w.length - 2).map { w.substring(it) }.firstOrNull { it in t.lots } ?: return@forEach
+            val hits = t.lots[place].orEmpty().filter { n in it.from..it.to }.map { it.hit }
             val pick = hits.filter { inArea(d, it.sigungu) }.ifEmpty { hits }.distinctBy { it.cell }
             if (pick.size == 1) return pick[0]
         }
