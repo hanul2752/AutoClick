@@ -212,7 +212,8 @@ object CallReader {
         }
         val order = compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left }
         val all = texts.sortedWith(order).map { it.text }
-        val acceptTop = s.button("수락")?.bounds?.top ?: Int.MAX_VALUE
+        // 수락 버튼 위까지만 본다 ('수락', 티맵 '콜 수락하기' 모두).
+        val acceptTop = (s.button("수락") ?: tmapAccept(s))?.bounds?.top ?: Int.MAX_VALUE
         val sectionTop = (startLabel ?: destLabel)?.bounds?.top
         val section = if (sectionTop == null) all
         else texts.filter { it.bounds.top >= sectionTop - 4 && it.bounds.top < acceptTop }.sortedWith(order).map { it.text }
@@ -229,10 +230,6 @@ object CallReader {
     }
 
     /**
-     * 팝업('넘기기 / 확인'): 위에서 아래로 출발 → 도착 순서. 가장 아래 주소가 도착지.
-     * '도보 ○km' 줄부터 확인 버튼까지만 본다(뒤에 깔린 목록 제외).
-     */
-    /**
      * 티맵 상세의 '콜수락' 버튼. 화면에 하나뿐일 때만 (목록 줄마다 콜수락이 있으면 상세가 아니다).
      */
     fun tmapAccept(s: Snapshot): Node? {
@@ -243,6 +240,10 @@ object CallReader {
         return list.singleOrNull()
     }
 
+    /**
+     * 팝업('넘기기 / 확인'): 위에서 아래로 출발 → 도착 순서. 가장 아래 주소가 도착지.
+     * '도보 ○km' 줄부터 확인 버튼까지만 본다(뒤에 깔린 목록 제외).
+     */
     fun popup(whole: Snapshot): Call {
         val s = whole.sameWindow(whole.button("확인"))
         val ok = s.button("확인")

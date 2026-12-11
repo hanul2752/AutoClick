@@ -62,8 +62,6 @@ class Config(
     /** 그 뒤 [stepMinutes]분마다(화면에서는 초로 넣음, 1.5 = 90초) [stepPrice]원씩 오름. */
     var stepMinutes: Double = 2.0,
     var stepPrice: Int = 800,
-    /** 바로콜 끄기: ▶를 누르면 콜 판단 없이 새로고침만 누른다. */
-    var refreshOnly: Boolean = false,
 ) {
     /** 운행 [minutes]분 콜의 최소 금액 (최소 수락 요금 + 시간에 따라 오른 금액). 시간을 모르면 null. */
     fun needPrice(minutes: Int?): Int? {
@@ -164,7 +162,6 @@ class Config(
         .put("refreshText", refreshText)
         .put("practice", practice).put("preferred", preferred).put("order", order)
         .put("basePrice", basePrice).put("baseMinutes", baseMinutes).put("stepMinutes", stepMinutes).put("stepPrice", stepPrice)
-        .put("refreshOnly", refreshOnly)
         .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
         .put("noGo", JSONArray().apply { noGo.forEach { put(it) } })
         .put("cells", JSONArray().apply { cells.forEach { put(it) } })
@@ -241,7 +238,6 @@ class Config(
                 baseMinutes = Math.round(o.dbl("baseMinutes", 5.0).coerceAtLeast(0.0)).toDouble(),
                 stepMinutes = o.dbl("stepMinutes", 2.0).coerceAtLeast(0.0),
                 stepPrice = o.optInt("stepPrice", 800).coerceAtLeast(0),
-                refreshOnly = o.optBoolean("refreshOnly", false),
             )
             o.optJSONArray("fixed")?.let { f -> for (i in 0 until f.length()) c.fixedAreas += FixedArea.fromJson(f.getJSONObject(i)) }
             o.optJSONArray("noGo")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { c.noGo += it } }

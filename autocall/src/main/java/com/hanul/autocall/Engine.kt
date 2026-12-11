@@ -22,11 +22,8 @@ class Engine(
     private val onFinish: () -> Unit,
     /** 누른 자리 (화면 좌표). 동그라미 표시용. */
     private val onTap: (Float, Float) -> Unit = { _, _ -> },
-    /** 새로고침만: 콜 판단 없이 새로고침 버튼만 [REFRESH_ONLY_MS]마다 누른다. */
-    val refreshOnly: Boolean = false,
     /** 누를 앱. 비우면 시작할 때 맨 앞 앱 (바꿔서 다시 시작할 때 이어 받음). */
     private val startTarget: String? = null,
-    /** 수락했거나(누름·배정 화면) 직접 판단하라고 멈췄을 때: 이 앱의 화면을 지켜보게 한다. */
     /** 수락했거나 배정 완료 화면을 봤을 때: 운행을 지켜보게 한다 ([assigned]: 배정 완료 화면을 봤는지). */
     private val onWatch: (pkg: String?, assigned: Boolean) -> Unit = { _, _ -> },
     /** 새로고침을 누를 때마다 (버튼을 찾았는지). 메뉴에 횟수 표시용. */
@@ -118,7 +115,7 @@ class Engine(
 
     private fun refreshDelay(): Long {
         val cfg = ConfigStore.get(ctx)
-        var d = if (refreshOnly) REFRESH_ONLY_MS else cfg.refreshMs
+        var d = cfg.refreshMs
         // 탐지 방지: 정한 간격 ~ 간격+1초 사이에서 무작위 (2초면 2~3초).
         d += Random.nextLong(0, 1001)
         return d.coerceAtLeast(500)
@@ -157,7 +154,7 @@ class Engine(
      * 상단 알림 창(시스템 화면)에서 그 알림을 찾으면 손가락처럼 누르고, 못 찾으면 알림의 열기 동작을 보낸다.
      */
     fun onNotification(pkg: String, n: android.app.Notification?, texts: List<String>) {
-        if (!running || refreshOnly) return
+        if (!running) return
         val cfg = ConfigStore.get(ctx)
         val callApp = pkg == target || (cfg.refreshApps != "kakao" && "tmap" in pkg.lowercase())
         if (!callApp) return
@@ -175,9 +172,14 @@ class Engine(
         if (key == lastNoteKey && now - lastNoteAt < NOTE_AGAIN_MS) return
         lastNoteKey = key
         lastNoteAt = now
-        val looksCall = CallReader.price(words) != null || CallReader.km(all) != null || Text.norm(all).contains("콜")
+        // 금액·거리가 있는 알림만 콜로 본다. '리스트에 새로운 콜이 등록되었습니다'처럼 내용 없는 알림을 열면
+        // 목록을 보던 중에 3초씩 기다리고 상세도 못 알아봐(12-11 기록 19:38~21:07 여러 번) 콜을 놓친다 → 열지 않고 목록을 바로 다시 본다.
+        val looksCall = CallReader.price(words) != null || CallReader.km(all) != null
         if (!looksCall) {
-            CallLog.add(ctx, "알림", "상단 알림 (콜 아님) → 안 누름", all, "${CallApps.kind(pkg, Snapshot(emptyList(), setOf(pkg))).label} · 상단 알림", "")
+            val news = Text.norm(all).contains("콜")
+            CallLog.add(ctx, "알림", if (news) "상단 알림 (새 콜 소식, 콜 내용 없음) → 안 누르고 목록 다시 봄" else "상단 알림 (콜 아님) → 안 누름", all,
+                "${CallApps.kind(pkg, Snapshot(emptyList(), setOf(pkg))).label} · 상단 알림", "")
+            if (news) poke()
             return
         }
         Text.containsAny(all, Text.words(cfg.activeNever))?.let {
@@ -185,7 +187,7 @@ class Engine(
             return
         }
         // 이미 상세를 열었거나 기다리는 중이면 그 콜부터 끝낸다.
-        if (now < waitUntil || holdKey.isNotEmpty()) {
+        if (now < waitUntil || (holdKey.isNotEmpty() && now - holdSeen < HOLD_GONE_MS)) {
             CallLog.add(ctx, "알림", "상단 알림 콜 (다른 콜을 보는 중이라 안 누름)", all, "상단 알림", "")
             return
         }
@@ -236,7 +238,6 @@ class Engine(
         return null
     }
 
-    /** 이 앱 창이 바뀌면 알려 달라는 것인지 (콜 앱만). 모르면(시작 직후) 전부. */
     /** 탈출모드에서 시내(칠한 칸)로 가는 콜을 수락했으면 탈출모드를 끈다. */
     private fun escapeDone(call: Call, cfg: Config) {
         if (!Judge.escapeOver(ctx, call.dest, cfg)) return
@@ -250,6 +251,7 @@ class Engine(
         return if (keep.size == s.packages.size) s else Snapshot(s.nodes.filter { it.pkg in keep }, keep)
     }
 
+    /** 이 앱 창이 바뀌면 알려 달라는 것인지 (콜 앱만). 모르면(시작 직후) 전부. */
     fun watches(pkg: String): Boolean = callPkgs.isEmpty() || pkg in callPkgs || pkg in popupPkgs
 
     private fun loop() {
@@ -273,15 +275,6 @@ class Engine(
             if (cfg.refreshApps != "kakao") callPkgs += raw.packages.filter { CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }
         }
         if (navUntil > 0 && !navigateStep(raw, Text.words(cfg.refreshText), now)) return
-        if (refreshOnly) {
-            if (backToList(raw, Text.words(cfg.refreshText), now)) { later(300); return }
-            if (now >= nextRefreshAt) {
-                refresh(raw, Text.words(cfg.refreshText), cfg)
-                nextRefreshAt = now + refreshDelay()
-            }
-            later(200)
-            return
-        }
         rejected.entries.removeAll { now - it.value > REJECT_MS && it.key !in stuck }
         // 배정 완료 화면('밀어서 고객에게 도착알림')이면 수락된 것: 멈춘다 (직접 수락한 경우도).
         if (assigned(raw.only(target))) {
@@ -608,6 +601,8 @@ class Engine(
     private var holdUntil = 0L
     /** 마지막으로 그 상세 화면을 본 시각 (잠깐 다른 화면이었다 돌아오면 새로 센다). */
     private var holdSeen = 0L
+    /** 열어 두기를 시작할 때의 [openedAt] (다른 콜을 열었는지 알아보기용). */
+    private var holdFor = 0L
 
     /**
      * 수락은 직접: 처음 보면 기록·알림하고 [ms] 기다린다. 그 안에 수락하지 않으면(배정 화면이 안 뜨면) 닫는다.
@@ -615,10 +610,12 @@ class Engine(
      */
     private fun hold(j: Judgement, call: Call, s: Snapshot, close: Node?, now: Long, pkg: String?, ms: Long) {
         // 상세 화면을 계속 보고 있는 동안은 한 번만 센다 (글자를 다시 읽다 조금 달라져도).
-        val fresh = holdKey.isEmpty() || now - holdSeen > 1500
+        // 그 사이 다른 콜을 새로 열었으면(직접 닫고 바로 다음 콜) 새로 센다: 예전 콜 시간으로 바로 닫지 않게.
+        val fresh = holdKey.isEmpty() || now - holdSeen > HOLD_GONE_MS || holdFor != openedAt
         holdSeen = now
         if (fresh) {
             holdKey = call.key
+            holdFor = openedAt
             holdUntil = now + ms
             record(j, call, s, "상세 → ${ms / 1000}초 뒤 닫음", pkg = pkg)
             later(300)
@@ -652,7 +649,6 @@ class Engine(
         app.nodes.filter { !it.desc && Text.norm(it.text).contains(Text.norm(w)) }.maxByOrNull { it.bounds.top }
     }
 
-    /** 기록: 화면 글자와 조건 줄은 뒤에서 만든다 (누르기를 늦추지 않게). */
     /** 기록의 '어디서' 앞에 콜 앱 이름: '카카오 · 상세', '티맵 · 목록'. */
     private fun appWhere(pkg: String?, s: Snapshot, where: String): String =
         pkg?.let { "${CallApps.kind(it, s).label} · $where" } ?: where
@@ -676,6 +672,7 @@ class Engine(
         }
     }
 
+    /** 기록: 화면 글자와 조건 줄은 뒤에서 만든다 (누르기를 늦추지 않게). */
     private fun record(j: Judgement, call: Call, s: Snapshot, where: String, notify: Boolean = true, pkg: String? = call.row?.pkg) {
         val cfg = ConfigStore.get(ctx)
         CallLog.addLater(ctx, j.verdict.label, j.reason, call.describe(), appWhere(pkg, s, where)) {
@@ -752,7 +749,6 @@ class Engine(
         private const val FULL_READ_MS = 1000L
         /** 목록에서 누른 뒤 이 안에 상세가 뜨면 목록 판정으로 바로 수락. */
         private const val FAST_MS = 5000L
-        const val REFRESH_ONLY_MS = 2000L
         private const val WAIT_DETAIL_MS = 3000L
         /** 콜 앱을 열고 목록 화면까지 기다리는 시간. */
         private const val NAV_MS = 15_000L
@@ -760,6 +756,8 @@ class Engine(
         private const val REJECT_MS = 90_000L
         private const val OPENED_MS = 20_000L
         private const val POPUP_AGAIN_MS = 10_000L
+        /** 상세가 이만큼 안 보이면 열어 두기가 끝난 것 (직접 닫음 등). */
+        private const val HOLD_GONE_MS = 1500L
         /** 같은 상단 알림을 다시 누르지 않는 시간. */
         private const val NOTE_AGAIN_MS = 30_000L
         /** 같은 콜카드를 다시 누르지 않는 시간 (상세가 안 떴을 때). */
