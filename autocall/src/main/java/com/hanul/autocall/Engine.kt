@@ -73,6 +73,18 @@ class Engine(
     private var detailSeenAt = 0L
     /** 상세를 못 알아본 것을 기록한 때의 [openedAt] (한 번만 기록). */
     private var missAt = 0L
+    /** '확인'을 기다린다고 기록한 프로 단독배정 콜카드 (한 번만 기록). */
+    private var confirmWaitKey = ""
+
+    /** 누른 뒤 0.5초 때 화면 (상세를 못 알아봤을 때 기록용). [probeFor]는 그 누른 시각. */
+    private var probe: Snapshot? = null
+    private var probeFor = 0L
+
+    /** 상세를 못 알아봤을 때 남길 화면 글자: 누른 뒤 0.5초 화면 + 지금 화면. 글자는 기록 쪽(뒤)에서 만든다. */
+    private fun missDump(now: Snapshot): () -> String {
+        val p = probe?.takeIf { probeFor == openedAt }
+        return { (if (p != null) "[누른 뒤 0.5초]\n" + p.dump() + "\n[지금]\n" else "") + now.dump() }
+    }
     /** 마지막으로 화면을 읽은 때 (화면 바뀜 알림이 너무 잦을 때 거르기). */
     private var lastLoopAt = 0L
     /** 이때까지는 화면 바뀜 알림으로 앞당기지 않는다 (닫기 뒤 화면이 자리 잡는 동안). */
@@ -266,6 +278,11 @@ class Engine(
         // 대리 콜 앱 화면만 본다 (선우): 같이 띄운 채팅·브라우저 등의 글자는 읽지도 누르지도 않는다.
         val raw = callOnly(read)
         fixTarget(raw, Text.words(cfg.refreshText))
+        // 누른 뒤 0.5초가 지나도 상세를 못 봤으면 그때 화면을 한 번 잡아 둔다 (못 알아봤을 때 원인 확인용).
+        if (opened != null && detailSeenAt == 0L && probeFor != openedAt && now - openedAt >= PROBE_MS) {
+            probe = raw
+            probeFor = openedAt
+        }
         if (full) {
             lastFullRead = now
             callPkgs.clear()
@@ -288,7 +305,8 @@ class Engine(
             // 콜을 누르고 상세 화면을 못 본 채 배정 화면이 뜨면 (직접 더 빨리 눌렀거나 상세를 못 읽음) 시간도 남긴다.
             val missed = opened != null && detailSeenAt == 0L && now - openedAt < OPENED_MS
             val why = if (missed) "배정 완료 화면 (상세 화면을 못 보고 누름 후 ${sec(now - openedAt)}초) → 멈춤" else "배정 완료 화면 → 멈춤"
-            CallLog.add(ctx, "배정", why, opened?.takeIf { missed }?.describe() ?: "", "화면", "")
+            val dump = if (missed) missDump(raw) else ({ "" })
+            CallLog.addLater(ctx, "배정", why, opened?.takeIf { missed }?.describe() ?: "", "화면") { dump() to "" }
             onWatch(target, true)
             stop()
             return
@@ -419,8 +437,9 @@ class Engine(
             // 팝업에서 연 콜이면 팝업 쪽 키로도 막는다 (같은 팝업을 다시 '확인'하지 않고 넘기게).
             if (openedFromPopup.isNotEmpty()) { rejected[openedFromPopup] = now; stuck += openedFromPopup }
             val pkg = o.row?.pkg
+            val dump = missDump(whole)
             CallLog.addLater(ctx, "확인", "눌렀지만 상세 화면을 못 알아봄 → 이 콜은 다시 안 누름 (아래 화면 글자 확인용)", o.describe(), appWhere(pkg, whole, "상세?")) {
-                whole.dump() to ""
+                dump() to ""
             }
         }
         val refreshWords = Text.words(cfg.refreshText)
@@ -442,6 +461,14 @@ class Engine(
                     CallLog.add(ctx, "콜카드", why, c.describe(), appWhere(pkg, app, "콜카드"), "")
                     settle(600)
                     return
+                }
+                break
+            }
+            // 프로 단독배정 콜카드인데 '확인'이 아직 안 보이면 누르지 않고 기다린다 (카드를 눌러도 상세가 안 뜬다).
+            if (card.waitConfirm) {
+                if (confirmWaitKey != c.key) {
+                    confirmWaitKey = c.key
+                    CallLog.addLater(ctx, "콜카드", "프로 단독배정 콜카드: '확인' 버튼이 안 보여 기다림", c.describe(), appWhere(pkg, app, "콜카드")) { app.dump() to "" }
                 }
                 break
             }
@@ -754,6 +781,7 @@ class Engine(
         private const val FAST_MS = 5000L
         const val REFRESH_ONLY_MS = 2000L
         private const val WAIT_DETAIL_MS = 3000L
+        private const val PROBE_MS = 500L
         /** 콜 앱을 열고 목록 화면까지 기다리는 시간. */
         private const val NAV_MS = 15_000L
         private const val NAV_WORD = "콜 리스트"
