@@ -285,9 +285,9 @@ class MainActivity : Activity() {
 
     /** 스위치 한 줄: 제목, 아래 줄에 작은 회색 설명 ([sub]). */
     /** 진짜 스위치 줄 (자동 복귀만, 선우가 그대로 두라고 함). */
-    private fun realSwitchRow(text: String, checked: Boolean, sub: String, onChange: (Boolean) -> Unit) = Switch(this).apply {
+    private fun realSwitchRow(text: String, checked: Boolean, sub: String?, onChange: (Boolean) -> Unit) = Switch(this).apply {
         isChecked = checked
-        this.text = android.text.SpannableStringBuilder(text).apply {
+        this.text = if (sub.isNullOrEmpty()) text else android.text.SpannableStringBuilder(text).apply {
             append("\n")
             val start = length
             append(sub)
@@ -333,11 +333,11 @@ class MainActivity : Activity() {
         // 칸마다 이름 옆에 설명 (선우). 이름 null이면 설명만 한 줄.
         val parts: List<Pair<String, List<Pair<String?, String>>>> = listOf(
             "" to listOf(
-                "최대 출발지 거리" to "콜을 잡는 최대 거리입니다.",
+                "최대 출발지 거리" to "콜을 잡는 최대 거리입니다. 모든 콜에 적용됩니다(귀환모드 포함).",
                 "귀환모드" to "도착지에 넣은 글자(예: 청주시)가 있고 정한 금액 이상이면, 다른 조건은 보지 않고 출발지 거리만 보고 수락합니다.",
                 "콜 제외 단어" to "해당 단어가 있으면 콜을 제외합니다. (예: 탁송)",
-                "콜수락지도" to "빨갛게 칠한 지역만 수락합니다.",
-                "운행 제외 지역" to "이 지역으로 가는 콜은 잡지 않습니다.",
+                "콜수락지도" to "지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠합니다. 칠한 칸이 있는 시·군에서는 칠한 칸으로 가는 콜만 잡고, 나머지는 자동 닫기 시간만큼 보여 준 뒤 닫습니다. 지도를 볼 때만 인터넷을 씁니다.",
+                "운행 제외 지역" to "체크한 지역으로 가는 콜은 잡지 않습니다. 도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼칩니다. 충북·충남·세종은 동·리까지 있습니다. 다 고른 뒤 '저장'을 누릅니다.",
                 "선호도착지" to "출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다립니다. 수락은 직접 누릅니다. 잡을 수 있는 콜이 여럿이면 선호도착지 콜을 먼저 잡습니다.",
             ),
             "요금" to listOf(
@@ -345,9 +345,13 @@ class MainActivity : Activity() {
                 "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더합니다. (예: 5분 12,000원, 이후 2분마다 800원 추가 → 8분 운행은 13,600원 이상)",
                 "할인 구간" to "운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락합니다. '+ 구간 추가'로 구간을 더 넣으면 겹치는 시간은 할인이 더해집니다. 비선호지역은 할인하지 않습니다. (예: 6~20분 800원, 15~20분 800원 → 6~14분 800원, 15~20분 1,600원 할인)",
                 "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 총 운행 시간 1분당 150원을 추가합니다.",
-                "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 150원씩 추가합니다.",
+                "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 150원씩 추가합니다. 귀환모드에는 더하지 않습니다.",
                 null to "(시외 할증과 업단가를 둘 다 켜면 1분당 300원입니다.)",
-                "비선호지역" to "정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액보다 적으면 잡지 않습니다.",
+                "비선호지역" to "칸마다 지역명(쉼표로 여러 개)과 금액을 넣습니다. 정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액보다 적으면 잡지 않습니다. 계산 금액이 더 크면 계산 금액을 쓰고, 여러 칸에 들면 가장 큰 금액을 씁니다.",
+            ),
+            "앱 동작" to listOf(
+                "자동 복귀" to "콜 대기 화면이면 콜 리스트로 들어갑니다.",
+                "설정 공유" to "콜수락지도·지역·요금 등 설정 전체를 파일 하나로 주고받습니다. PC에서 칠한 칸 파일도 가져올 수 있습니다.",
             ),
             "창만 띄워 두는 콜 (수락은 직접)" to listOf(
                 "기본요금 이하" to "금액이 기본요금(예: 12,000원) 이하면 상세 창만 띄워 두고 기다립니다.",
@@ -650,7 +654,6 @@ class MainActivity : Activity() {
                             extra: View? = null, extraDirty: () -> Boolean = { false }, onSave: (List<String>) -> Unit) {
         treeSaved[key] = current
         content.addView(header(title))
-        content.addView(label(desc, 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
         val tree = trees[key] ?: CheckTree(this, Korea.detailed(this), current()) { showTreeSave(key, extraDirty()) }.also { trees[key] = it }
         (tree.view.parent as? android.view.ViewGroup)?.removeView(tree.view)
         content.addView(card().apply {
@@ -676,9 +679,6 @@ class MainActivity : Activity() {
     private fun areaTab() {
         val c = cfg
         content.addView(header("콜수락지도"))
-        content.addView(label("지도 위 250m 칸을 눌러 가는 곳을 빨간색으로 칠합니다. 칠한 칸이 있는 시·군에서는 칠한 칸으로 가는 콜만 잡고, " +
-            "나머지는 열어서 정한 시간(기본 3초) 보여 준 뒤 닫습니다. 지도를 볼 때만 인터넷을 씁니다.", 12f, Palette.TEXT2)
-            .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), 0) })
         content.addView(pillButton(if (c.cells.isEmpty()) "지도 열기 (칠한 칸 없음)" else "지도 열기 (가는 곳 ${c.cells.size}칸)",
             Palette.CARD, Palette.TEXT, heightDp = 52) {
             startActivity(android.content.Intent(this, GridActivity::class.java))
@@ -688,8 +688,6 @@ class MainActivity : Activity() {
             addView(pillButton("설정 공유하기", Palette.ACCENT, Palette.CARD, heightDp = 48) { shareSettings() }, lp(0, WRAP, 1f))
             addView(pillButton("설정 가져오기", Palette.CARD, Palette.TEXT, heightDp = 48) { pickSettingsFile() }, lp(0, WRAP, 1f))
         }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
-        content.addView(label("콜수락지도·지역·요금 등 설정 전체를 파일 하나로 주고받습니다. PC에서 칠한 칸 파일도 가져올 수 있습니다.", 12f, Palette.TEXT2)
-            .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), dp(4), dp(4), 0) })
         content.addView(View(this), lp(MATCH, dp(12)))
         treeSection("noGo", "운행 제외 지역",
             "체크한 지역으로 가는 콜은 안 잡습니다. 나머지 지역은 모두 기본요금·추가 요금(운행 시간)으로 판단합니다. " +
@@ -698,8 +696,6 @@ class MainActivity : Activity() {
         content.addView(View(this), lp(MATCH, dp(12)))
         // 선호도착지 (선우: 지역 설정에서 비선호지역 위에)
         content.addView(header("선호도착지"))
-        content.addView(label("출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다립니다. 수락은 직접 누릅니다.", 12f, Palette.TEXT2)
-            .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), dp(6)) })
         val prefField = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         content.addView(card().apply {
             addView(fieldLabel("지역명 · 쉼표로 여러 개"))
@@ -714,9 +710,6 @@ class MainActivity : Activity() {
         content.addView(View(this), lp(MATCH, dp(12)))
         // 비선호지역: 칸마다 지역명(쉼표로 여러 개) + 설정 금액. '+ 칸 추가'로 늘리고 칸마다 삭제.
         content.addView(header("비선호지역"))
-        content.addView(label("칸마다 지역명과 설정 금액을 넣습니다. 그 지역으로 가는 콜은 설정 금액 이상만 잡습니다. " +
-            "기본요금·추가 요금으로 계산한 금액이 더 크면 그 금액을 씁니다. 여러 칸에 들면 가장 큰 금액을 씁니다.", 12f, Palette.TEXT2)
-            .apply { setLineSpacing(0f, 1.3f); setPadding(dp(4), 0, dp(4), dp(6)) })
         val rows = dislikeRows ?: vbox(8).also { box ->
             dislikeRows = box
             c.dislikes.forEach { addDislikeRow(box, Text.words(it.places).joinToString(", "), it.price) }
@@ -985,7 +978,6 @@ class MainActivity : Activity() {
             addView(group("1. 콜 고르기", 0xFFFBE3DF.toInt()) {
                 addView(fieldLabel("최대 출발지 거리"))
                 addView(unitRow(km, "km"), lp(MATCH, WRAP))
-                addView(label("모든 콜에 적용됩니다 (귀환모드 포함).", 12f, Palette.TEXT2))
                 addView(fieldLabel("콜 우선순위"))
                 addView(orderBox, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
@@ -1010,8 +1002,8 @@ class MainActivity : Activity() {
                     val from = last?.second?.longValue(0, 0, 10_000)?.toInt() ?: 6
                     addDiscountRow(Discount(from, from + 5, 800))
                 })
-                addView(excludeRow("시외 할증", ruralFareOn, "출발·도착이 군·읍·면이면 총 운행 시간 1분당 150원 추가", "적용") { ruralFareOn = it }, lp(MATCH, WRAP))
-                addView(excludeRow("업단가", upOn, "비·눈 올 때. 총 운행 시간 1분당 ${Config.UP_FARE}원 추가 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
+                addView(excludeRow("시외 할증", ruralFareOn, null, "적용") { ruralFareOn = it }, lp(MATCH, WRAP))
+                addView(excludeRow("업단가", upOn, null, "적용") { upOn = it }, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("3. 귀환모드", 0xFFE8F2E4.toInt(), "+ 추가", { editFixed(null) { drawFixed() } }) {
                 addView(fixedBox, lp(MATCH, WRAP))
@@ -1023,12 +1015,11 @@ class MainActivity : Activity() {
                 addView(excludeRow("귀가지원콜 수락", homeCall, null, "적용") { homeCall = it }, lp(MATCH, WRAP))
                 addView(fieldLabel("콜 제외 단어"))
                 addView(never, lp(MATCH, WRAP))
-                addView(label("해당 단어가 있으면 콜을 제외합니다. (예: 탁송)", 12f, Palette.TEXT2))
             }, lp(MATCH, WRAP))
             addView(group("5. 앱 동작", 0xFFECEAE6.toInt()) {
                 addView(fieldLabel("자동 닫기"))
                 addView(unitRow(closeSec, "초"), lp(MATCH, WRAP))
-                addView(realSwitchRow("자동 복귀", autoReturn, "콜 대기 화면이면 콜 리스트로 들어갑니다") { autoReturn = it }, lp(MATCH, WRAP))
+                addView(realSwitchRow("자동 복귀", autoReturn, null) { autoReturn = it }, lp(MATCH, WRAP))
                 addView(fieldLabel("새로고침"))
                 addView(appGroup, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
