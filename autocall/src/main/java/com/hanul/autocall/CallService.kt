@@ -54,6 +54,10 @@ class CallService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // 바로콜이 누른 게 눌렸는지: 그 앱의 눌림·화면 바뀜 알림이면 눌린 것 (안 오면 Engine이 바로 다시 누름).
+        if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED || event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            event.packageName?.toString()?.takeIf { it != packageName }?.let { Press.seen(it) }
+        }
         when (event?.eventType) {
             AccessibilityEvent.TYPE_VIEW_CLICKED -> onClicked(event)
             // 상단에 뜬 콜 알림: 찾는 중이면 눌러서 상세에서 판정한다.
