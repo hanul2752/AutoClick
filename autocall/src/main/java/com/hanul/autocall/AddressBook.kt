@@ -69,13 +69,17 @@ object AddressBook {
     class Named(val sigungu: String, val name: String, val dong: String)
 
     @Volatile private var names: List<Named>? = null
+    @Volatile private var nameIndex: Substrings<Named>? = null
+
+    /** 앱이 켜질 때 뒤에서 미리 읽어 둔다 (첫 콜에서 자료 읽느라 늦지 않게). */
+    fun warm(context: Context) { load(context); loadNames(context) }
 
     /** 도착지 글자에 든 건물 이름(가장 긴 것)으로 동을 찾는다. 못 찾거나 애매하면 null. */
     fun dongByName(context: Context, dest: String): String? = findByName(loadNames(context), dest)
 
     fun findByName(list: List<Named>, dest: String): String? {
         val d = Text.norm(dest)
-        val hits = list.filter { d.contains(it.name) }
+        val hits = (if (list === names) nameIndex else null)?.within(d) ?: list.filter { d.contains(it.name) }
         if (hits.isEmpty()) return null
         val inArea = hits.filter { inArea(d, it.sigungu) }.ifEmpty { hits }
         val longest = inArea.maxOf { it.name.length }
@@ -97,6 +101,7 @@ object AddressBook {
         synchronized(this) {
             names?.let { return it }
             val list = runCatching { context.assets.open("names.tsv").use { parseNames(it) } }.getOrDefault(emptyList())
+            nameIndex = Substrings(list) { it.name }
             names = list
             return list
         }

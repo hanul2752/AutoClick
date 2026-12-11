@@ -43,6 +43,8 @@ class CallService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        // 판정 자료를 뒤에서 미리 읽어 둔다 (첫 콜이 늦지 않게).
+        Thread({ runCatching { Judge.warm(applicationContext) } }, "barocall-warm").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }.start()
         getSystemService(android.hardware.display.DisplayManager::class.java).registerDisplayListener(displayListener, main)
         changed()
     }

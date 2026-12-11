@@ -27,6 +27,10 @@ object CellBook {
             dongs.forEach { d -> d.cells.keys.forEach { m.getOrPut(it) { mutableSetOf() } += d.sigungu } }
             m
         }
+        /** 건물 이름 찾기용 (이름 글자 앞 두 글자로 묶음). 12,000개를 콜마다 다 훑지 않게. */
+        val nameIndex: Substrings<Pair<String, Hit>> by lazy { Substrings(names) { it.first } }
+        /** 칠한 칸 → 칠한 칸이 있는 시·군 (칠한 칸이 바뀔 때만 다시 셈). */
+        @Volatile var limitedFor: Pair<Int, Set<String>>? = null
     }
 
     @Volatile private var table: Table? = null
@@ -142,7 +146,7 @@ object CellBook {
             val pick = hits.filter { inArea(d, it.sigungu) }.ifEmpty { hits }.distinctBy { it.cell }
             if (pick.size == 1) return pick[0]
         }
-        val hits = t.names.filter { d.contains(it.first) }
+        val hits = t.nameIndex.within(d)
         if (hits.isEmpty()) return null
         val inA = hits.filter { inArea(d, it.second.sigungu) }.ifEmpty { hits }
         val longest = inA.maxOf { it.first.length }
@@ -150,8 +154,20 @@ object CellBook {
     }
 
     /** 칠한 칸이 있는 시·군 (시군구 글자의 시·군 부분: 청주시흥덕구 → 청주시). */
-    fun limited(t: Table, cells: Set<String>): Set<String> =
-        cells.flatMap { t.sigunguOf[it].orEmpty() }.map { siGun(it) }.toSet()
+    fun limited(t: Table, cells: Set<String>): Set<String> {
+        // 칠한 칸(2,000여 칸)을 콜마다 다시 훑지 않는다: 칸 묶음이 같으면 지난 결과 (선우 12-11 수락 속도 점검).
+        val key = cells.size * 31 + cells.hashCode()
+        t.limitedFor?.let { (k, v) -> if (k == key) return v }
+        val v = cells.flatMap { t.sigunguOf[it].orEmpty() }.map { siGun(it) }.toSet()
+        t.limitedFor = key to v
+        return v
+    }
+
+    /** 앱이 켜질 때 뒤에서 미리 읽어 둔다 (첫 콜에서 자료 읽느라 늦지 않게). */
+    fun warm(t: Table) {
+        t.sigunguOf
+        t.nameIndex
+    }
 
     fun siGun(sigungu: String): String {
         val i = sigungu.indexOfFirst { it == '시' || it == '군' }
@@ -192,4 +208,30 @@ object CellBook {
     /** 읍·면까지만 나온 도착지 (리·번지 없음). */
     const val TOWN = "읍면"
     private val TOWN_WORD = Regex("""[가-힣]{1,4}(읍|면)(?![가-힣])""")
+}
+
+/**
+ * 글자 안에 든 이름 찾기 (`items.filter { text.contains(key(it)) }`와 같은 결과, 순서도 같음).
+ * 이름 앞 두 글자로 묶어 두고, 글자 자리마다 그 두 글자로 시작하는 이름만 본다.
+ */
+class Substrings<T>(private val items: List<T>, private val key: (T) -> String) {
+    private val byHead = HashMap<String, MutableList<Int>>()
+    private val short = ArrayList<Int>()
+
+    init {
+        items.forEachIndexed { i, it ->
+            val k = key(it)
+            if (k.length >= 2) byHead.getOrPut(k.substring(0, 2)) { ArrayList() } += i else short += i
+        }
+    }
+
+    fun within(text: String): List<T> {
+        val found = java.util.TreeSet<Int>()
+        short.forEach { i -> if (text.contains(key(items[i]))) found += i }
+        for (p in 0 until text.length - 1) {
+            val list = byHead[text.substring(p, p + 2)] ?: continue
+            for (i in list) if (text.startsWith(key(items[i]), p)) found += i
+        }
+        return found.map { items[it] }
+    }
 }
