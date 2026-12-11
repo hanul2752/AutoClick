@@ -773,6 +773,7 @@ class Engine(
      * 바뀐 화면의 다른 버튼(닫기·수락 등)을 누를 일이 없다. [ok]가 false면(이미 상세가 보임 등) 안 누른다.
      */
     private fun again(n: Node, ok: () -> Boolean = { true }) {
+        if (!TAP_TWICE) return
         val info = clickable(n.info) ?: return
         handler.postDelayed({
             runCatching {
@@ -824,6 +825,8 @@ class Engine(
         private const val POPUP_AGAIN_MS = 10_000L
         /** 두 번 누르기 간격. */
         private const val AGAIN_MS = 150L
+        /** 두 번 누르기 켜기 (선우 12-11: 우선 끔, 한 번만 누름). */
+        private const val TAP_TWICE = false
         /** 상세가 이만큼 안 보이면 열어 두기가 끝난 것 (직접 닫음 등). */
         private const val HOLD_GONE_MS = 1500L
         /** 같은 상단 알림을 다시 누르지 않는 시간. */
