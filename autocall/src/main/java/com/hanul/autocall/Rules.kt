@@ -35,7 +35,7 @@ class FixedArea(
 
 /** 할인 구간 한 줄: 운행 [from]~[to]분이면 [price]원 할인. */
 data class Discount(val from: Int, val to: Int, val price: Int) {
-    fun text() = "${from}~${to}분 %,d원".format(price)
+    fun text() = (if (from == to) "${from}분" else "${from}~${to}분") + " %,d원".format(price)
 }
 
 /** 설정. */
@@ -75,8 +75,7 @@ class Config(
 
     /**
      * 할인 구간 (선우, 12-11): 운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락.
-     * 단계는 더해진다: 1단계 6~15분 800원, 2단계 15~20분 800원 → 16~20분은 1,600원 할인.
-     * 운행 시간이 든 가장 뒤 단계까지의 금액을 모두 더한다 (겹치는 15분은 2단계 = 1,600원).
+     * 구간은 여러 개, 겹치면 더한다 (선우): 6~20분 800원 + 15~20분 800원 → 6~14분 800원, 15~20분 1,600원.
      */
     var stepDownOn: Boolean = true
     val discounts: MutableList<Discount> = mutableListOf(Discount(6, 23, 800))
@@ -84,8 +83,7 @@ class Config(
     /** 운행 [minutes]분 콜의 할인 금액(원). 구간에 없으면 0. */
     fun stepDown(minutes: Int?): Int {
         if (!stepDownOn || minutes == null) return 0
-        val k = discounts.indexOfLast { minutes >= it.from && minutes <= it.to }
-        return if (k < 0) 0 else totalDiscount(discounts, k)
+        return discountAt(discounts, minutes)
     }
 
     /** 새로고침을 누를 앱: kakao(카카오만), tmap(티맵만), both(둘 다, 0.2초 차이로). */
@@ -160,8 +158,23 @@ class Config(
         .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price)) } })
 
     companion object {
-        /** 할인 구간: [k]단계(0부터)까지 더한 할인 금액. */
-        fun totalDiscount(list: List<Discount>, k: Int): Int = list.take(k + 1).sumOf { it.price.coerceAtLeast(0) }
+        /** 할인 구간: 운행 [minutes]분이 든 줄의 금액을 모두 더한 할인 금액. */
+        fun discountAt(list: List<Discount>, minutes: Int): Int =
+            list.filter { minutes >= it.from && minutes <= it.to }.sumOf { it.price.coerceAtLeast(0) }
+
+        /** 할인 구간을 실제 적용으로 펼친다: 6~20분 800 + 15~20분 800 → [6~14분 800, 15~20분 1,600]. 할인 0인 분은 뺀다. */
+        fun discountPlan(list: List<Discount>): List<Discount> {
+            val max = list.maxOfOrNull { it.to }?.coerceAtMost(1_000) ?: return emptyList()
+            val out = mutableListOf<Discount>()
+            for (m in 0..max) {
+                val v = discountAt(list, m)
+                val last = out.lastOrNull()
+                if (v <= 0) continue
+                if (last != null && last.price == v && last.to == m - 1) out[out.size - 1] = last.copy(to = m)
+                else out += Discount(m, m, v)
+            }
+            return out
+        }
 
         /** 탈출모드: 기본 시간 뒤 1분당 금액. */
         const val ESCAPE_FARE = 300

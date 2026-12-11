@@ -42,20 +42,18 @@ class StepDownTest {
     }
 
     @Test fun severalZones() {
-        // 단계는 더해짐: 1단계 6~15분 800원, 2단계 15~20분 800원 → 16~20분 1,600원, 겹치는 15분은 2단계
-        val c = Config.defaults().apply { discounts.clear(); discounts += Discount(6, 15, 800); discounts += Discount(15, 20, 800) }
+        // 겹치면 더함 (선우): 6~20분 800원 + 15~20분 800원 → 6~14분 800원, 15~20분 1,600원
+        val c = Config.defaults().apply { discounts.clear(); discounts += Discount(6, 20, 800); discounts += Discount(15, 20, 800) }
         assertEquals(800, c.stepDown(14))
         assertEquals(1600, c.stepDown(15))
         assertEquals(1600, c.stepDown(20))
         assertEquals(0, c.stepDown(21))
         assertEquals(0, c.stepDown(5))
+        assertEquals("6~14분 800원 · 15~20분 1,600원", Config.discountPlan(c.discounts).joinToString(" · ") { it.text() })
         // 18분 계산 17,600원 → 16,000원 이상
         assertEquals(Verdict.GRAB, v(18, 16000, c))
         assertEquals(Verdict.SKIP, v(18, 15900, c))
         assertEquals(Verdict.SKIP, v(21, 17600, c))
-        // 3단계 21~25분 400원 → 2,000원
-        c.discounts += Discount(21, 25, 400)
-        assertEquals(2000, c.stepDown(22))
     }
 
     @Test fun basePriceOrLowerOpens() {
