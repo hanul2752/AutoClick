@@ -45,9 +45,8 @@ class CallAppsTest {
         c.excludeAffiliate = true
         assertEquals("제휴콜", Judge.excluded(call("제휴 | 20분"), c))
         assertEquals(Verdict.SKIP, Judge.judge(null, call("제휴"), c, true).verdict)
-        c.excludeTmap = true
         c.excludeOpen = true
-        assertEquals("티맵콜", Judge.excluded(call("티맵 콜"), c))
+        assertEquals(null, Judge.excluded(call("티맵 콜"), c)) // 티맵콜 제외 버튼 없앰 (선우)
         assertEquals("오픈콜", Judge.excluded(call("오픈콜"), c))
         assertEquals(null, Judge.excluded(call(""), c))
     }
