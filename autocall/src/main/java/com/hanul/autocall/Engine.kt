@@ -461,7 +461,7 @@ class Engine(
         if (o != null && detailSeenAt == 0L && now - openedAt < OPENED_MS && missAt != openedAt) {
             missAt = openedAt
             // 콜카드는 상세(콜 수락 버튼 화면)가 뜰 때까지 기다리지 않고 바로 다시 누른다 (선우 12-12). 막지 않는다.
-            // 기록은 처음 안 뜬 때만 화면 글자와 함께, 그 뒤로는 10번마다 (기록이 넘치지 않게).
+            // 기록은 처음 안 뜬 때만 화면 글자와 함께, 그 뒤로는 20번마다 (기록이 넘치지 않게).
             if (cardOpenedAt == openedAt) {
                 val n = (cardMiss[o.key] ?: 0) + 1
                 cardMiss[o.key] = n
@@ -469,7 +469,7 @@ class Engine(
                 if (n == 1) {
                     val dump = missDump(whole)
                     CallLog.addLater(ctx, "콜카드⚠", "콜카드를 눌렀지만 상세가 안 뜸 → 바로 다시 누름", o.describe(), appWhere(o.row?.pkg, whole, "콜카드")) { dump() to "" }
-                } else if (n % 10 == 0) {
+                } else if (n % 20 == 0) {
                     CallLog.add(ctx, "콜카드⚠", "콜카드 상세가 아직 안 뜸 (${n}번 안 뜸) → 계속 누름", o.describe(), appWhere(o.row?.pkg, whole, "콜카드"), "")
                 }
             } else {
@@ -535,7 +535,9 @@ class Engine(
             openedFromNote = false
             openedAt = now
             detailSeenAt = 0L
-            waitUntil = now + CARD_WAIT_MS
+            // 기다리지 않는다 (선우 12-12: 기다리는 것은 새로고침과 닫기 3초뿐). 다음 화면 읽기(0.05초)에서 상세가 안 보이고
+            // 카드가 그대로면 바로 다시 누른다. 상세(콜 수락 버튼)가 보이면 위 1)에서 먼저 처리하므로 상세 화면을 누르지 않는다.
+            waitUntil = now
             later(WAIT_POLL_MS)
             // 기록은 처음 누를 때만 (다시 누르는 것은 상세가 뜰 때 '몇 번째 누름'으로 남긴다).
             if (firstPress) record(Judgement(Verdict.MAYBE, "콜카드는 눌러서 상세에서 판정"), c, app, "콜카드 → 누름", notify = false, pkg = pkg)
@@ -942,12 +944,6 @@ class Engine(
         /** 같은 상단 알림을 다시 누르지 않는 시간. */
         private const val NOTE_AGAIN_MS = 30_000L
         /** 같은 콜카드를 다시 누르지 않는 시간 (상세가 안 떴을 때). */
-        /**
-         * 콜카드를 누른 뒤 상세를 기다리는 시간. 이 안에 안 뜨면 바로 다시 누른다.
-         * (안 눌린 것은 [watch]가 0.1초 안에 바로 다시 누르고, 눌렸는데 앱이 상세를 늦게 여는 동안 같은 자리를 또 눌러
-         * 막 뜬 상세 화면을 잘못 누르지 않게 이만큼만 기다린다.)
-         */
-        private const val CARD_WAIT_MS = 500L
 
         /** 배정 완료 화면: '밀어서 고객에게 도착알림'. */
         fun assigned(s: Snapshot) = s.nodes.any { Text.norm(it.text).contains("도착알림") }
