@@ -73,6 +73,8 @@ class Engine(
     private var detailSeenAt = 0L
     /** 상세를 못 알아본 것을 기록한 때의 [openedAt] (한 번만 기록). */
     private var missAt = 0L
+    /** '확인'을 기다린다고 기록한 프로 단독배정 콜카드 (한 번만 기록). */
+    private var confirmWaitKey = ""
 
     /** 누른 뒤 0.5초 때 화면 (상세를 못 알아봤을 때 기록용). [probeFor]는 그 누른 시각. */
     private var probe: Snapshot? = null
@@ -459,6 +461,14 @@ class Engine(
                     CallLog.add(ctx, "콜카드", why, c.describe(), appWhere(pkg, app, "콜카드"), "")
                     settle(600)
                     return
+                }
+                break
+            }
+            // 프로 단독배정 콜카드인데 '확인'이 아직 안 보이면 누르지 않고 기다린다 (카드를 눌러도 상세가 안 뜬다).
+            if (card.waitConfirm) {
+                if (confirmWaitKey != c.key) {
+                    confirmWaitKey = c.key
+                    CallLog.addLater(ctx, "콜카드", "프로 단독배정 콜카드: '확인' 버튼이 안 보여 기다림", c.describe(), appWhere(pkg, app, "콜카드")) { app.dump() to "" }
                 }
                 break
             }
