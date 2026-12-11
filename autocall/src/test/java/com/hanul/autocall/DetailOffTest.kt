@@ -19,7 +19,8 @@ class DetailOffTest {
         assertEquals(Verdict.GRAB, Judge.judge(null, call(d, 10_000), f, true).verdict)
         c.detailOn = false; f.detailOn = false
         // 꺼짐: 다 안 씀 → 보통 계산 (10분 14,400원 − 할인 800 = 13,600원)
-        assertEquals(Verdict.GRAB, Judge.judge(null, call(d, 14_400, "탁송"), c, true).verdict)
+        // '탁송'은 상세 설정을 꺼도 무조건 제외 (선우 12-11)
+        assertEquals(Verdict.SKIP, Judge.judge(null, call(d, 14_400, "탁송"), c, true).verdict)
         assertEquals(Verdict.GRAB, Judge.judge(null, call(d, 14_400, "티맵콜"), c, true).verdict)
         assertEquals(Verdict.SKIP, Judge.judge(null, call(d, 10_000), f, true).verdict)
     }

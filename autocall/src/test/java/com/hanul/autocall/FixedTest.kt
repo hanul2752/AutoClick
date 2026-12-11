@@ -17,7 +17,8 @@ class FixedTest {
 
     @Test fun overPrice_grab() = assertEquals(Verdict.GRAB, v(call("세종특별자치시 조치원읍 신안리", 30000)))
 
-    @Test fun ignoresNeverWords() = assertEquals(Verdict.GRAB, v(call("세종 조치원읍", 30000, extra = "대리")))
+    /** 콜 제외 단어는 귀환모드보다 먼저 (선우 12-11: 탁송 등은 어떤 콜이든 제외). */
+    @Test fun neverWordsFirst() = assertEquals(Verdict.SKIP, v(call("세종 조치원읍", 30000, extra = "대리")))
 
     @Test fun maxStartKm_skip() = assertEquals(Verdict.SKIP, v(call("세종 조치원읍", 50000, km = 5.0)))
 
