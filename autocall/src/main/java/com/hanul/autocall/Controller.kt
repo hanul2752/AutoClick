@@ -182,7 +182,7 @@ class Controller(private val service: CallService) {
         count = ctx.label("", 11f * sc, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         pill.addView(count, lp(sdp(52), WRAP).apply { topMargin = sdp(4) })
         pill.addView(iconButton(R.drawable.ic_settings, "바로콜 설정 화면", pad = 9) { openApp() })
-        pill.addView(iconButton(R.drawable.ic_minimize, "접기", pad = 1) { setCollapsed(true) })
+        pill.addView(iconButton(R.drawable.ic_minimize, "접기", pad = 3) { setCollapsed(true) })
         pill.addView(iconButton(R.drawable.ic_close, "닫기", pad = 3) { service.closeController() })
 
         // 접힌 동그라미는 빨간 바탕으로 잘 보이게 (선우). 모양·테두리는 흰색.
@@ -226,7 +226,7 @@ class Controller(private val service: CallService) {
         runCatching { service.startActivity(i) }
     }
 
-    /** [pad]: 48dp 칸 안 여백. 작을수록 그림이 크다 (접기·닫기는 크게, 선우 12-12). */
+    /** [pad]: 48dp 칸 안 여백. 작을수록 그림이 크다 (세 그림 모두 ✕ 크기에 맞춤, 선우 12-12). */
     private fun iconButton(res: Int, desc: String, pad: Int = 12, onClick: () -> Unit) = ImageView(ctx).apply {
         setImageResource(res)
         imageTintList = android.content.res.ColorStateList.valueOf(Palette.ON_DARK)
