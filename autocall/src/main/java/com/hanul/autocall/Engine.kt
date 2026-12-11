@@ -482,7 +482,7 @@ class Engine(
             cardTapKey = c.key
             cardTapAt = now
             cardOpenedAt = now
-            open(c.row!!)
+            open(c.row!!, c)
             opened = c
             // 카드 글자로는 미리 잡기로 보지 않는다 (상세에서 다시 판정).
             openedJ = null
@@ -523,7 +523,7 @@ class Engine(
         if (best != null) {
             val (pick, pickJ) = best
             // 먼저 누르고, 기록은 그다음 (기록이 누르기를 늦추지 않게).
-            open(pick.row!!)
+            open(pick.row!!, pick)
             opened = pick
             openedJ = pickJ
             openedFromPopup = ""
@@ -801,12 +801,13 @@ class Engine(
 
     /**
      * 그 버튼이 아직 화면에 그대로 있으면 지금 자리, 없으면 null.
-     * 글자까지 같아야 한다: 목록이 새로고침되며 같은 칸에 다른 콜이 들어왔으면 다시 누르지 않는다 (리뷰 반영).
+     * [same]이 있으면(콜 줄·콜카드) 그 칸이 아직 같은 콜인지 금액·도착지 글자로만 본다: 남은 시간·거리 같은 글자가 바뀌어도
+     * 같은 콜이면 다시 누른다 (선우: 누르기는 절대 약해지면 안 됨). 목록이 바뀌어 같은 칸에 다른 콜이 들어왔을 때만 안 누른다.
      */
-    private fun stillThere(n: Node): Box? = runCatching {
+    private fun stillThere(n: Node, same: ((String) -> Boolean)? = null): Box? = runCatching {
         val info = n.info ?: return@runCatching null
         if (!info.refresh() || !info.isVisibleToUser) return@runCatching null
-        if (Text.norm(textOf(info)) != Text.norm(n.all)) return@runCatching null
+        if (same != null && !same(Text.norm(textOf(info)))) return@runCatching null
         val r = android.graphics.Rect().also { info.getBoundsInScreen(it) }
         Box(r.left, r.top, r.right, r.bottom).takeIf { !it.isEmpty }
     }.getOrNull()
@@ -817,31 +818,44 @@ class Engine(
      * (버튼 직접: [CONFIRM_MS], 손가락 터치: 손 떼는 시간 [GESTURE_MS] + [CONFIRM_MS]) 안에 안 오면 그 버튼이 아직 그대로 있을 때
      * 다른 방법(버튼 직접 ↔ 손가락 터치)으로 바로 다시 누른다. 최대 [RETRY_TIMES]번. 버튼이 없어졌거나 [ok]가 false면(이미 상세가 보임 등) 그만.
      */
-    private fun watch(n: Node, viaNode: Boolean, tries: Int, ok: () -> Boolean) {
+    private fun watch(n: Node, viaNode: Boolean, tries: Int, ok: () -> Boolean, same: ((String) -> Boolean)? = null) {
         val token = Press.check.start(n.pkg)
         val wait = if (viaNode) CONFIRM_MS else GESTURE_MS + CONFIRM_MS
         handler.postDelayed({
             if (!Press.check.missed(token)) return@postDelayed
             Press.check.clear()
             if (tries >= RETRY_TIMES || !ok()) return@postDelayed
-            val box = stillThere(n) ?: return@postDelayed
+            val box = stillThere(n, same) ?: return@postDelayed
             val next = if (viaNode) {
                 !gesture(n, box, jitter = false)
             } else {
                 nodeClick(n) || !gesture(n, box, jitter = false)
             }
             CallLog.add(ctx, "다시", "'${n.all.take(20)}' 누른 뒤 반응 없음 → 바로 다시 누름 (${if (next) "버튼 직접" else "손가락 터치"}, ${tries + 2}번째)", "", "화면", "")
-            watch(n, next, tries + 1, ok)
+            watch(n, next, tries + 1, ok, same)
         }, wait)
+    }
+
+    /**
+     * 그 칸이 아직 같은 콜인지 (글자는 [Text.norm]한 것): 처음 누른 칸 글자에 금액이 있었으면 금액과 도착지가 그대로인지.
+     * 칸에 금액이 없으면(단독배정 '확인' 버튼 등) 보지 않는다 (null).
+     */
+    private fun sameCall(n: Node, c: Call): ((String) -> Boolean)? {
+        val price = c.price?.let { "%,d".format(it) } ?: return null
+        if (!Text.norm(n.all).contains(price)) return null
+        val dest = Text.norm(c.dest).removeSuffix("…")
+        return { t -> t.contains(price) && (dest.isEmpty() || t.contains(dest)) }
     }
 
     /** 콜을 연 뒤 아직 상세가 안 보이는지 (다시 누를지). */
     private fun opening(at: Long) = running && detailSeenAt == 0L && waitUntil > 0L && SystemClock.uptimeMillis() - at < WAIT_DETAIL_MS
 
     /** 콜(목록 줄·콜카드·단독배정 '확인')을 연다: 상세가 안 보이는 동안만 다시 누른다. */
-    private fun open(n: Node) {
+    private fun open(n: Node, call: Call) {
         val at = SystemClock.uptimeMillis()
-        click(n) { opening(at) }
+        onTap(n.bounds.centerX().toFloat(), n.bounds.centerY().toFloat())
+        val viaNode = nodeClick(n) || !gesture(n, n.bounds, jitter = false)
+        watch(n, viaNode, 0, { opening(at) }, sameCall(n, call))
     }
 
     companion object {
