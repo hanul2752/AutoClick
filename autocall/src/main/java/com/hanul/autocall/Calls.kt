@@ -80,8 +80,17 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
                 pkgs += pkg
                 walk(pkg, root, out, w)
             }
-            return Snapshot(out, pkgs)
+            val width = runCatching { Screen.size(service).x }.getOrDefault(0)
+            return Snapshot(onScreen(out, width), pkgs)
         }
+
+        /**
+         * 화면 밖(가로로 완전히 벗어난) 글자는 뺀다. 카카오 콜카드가 옆에서 밀려 들어오는 중이면
+         * 카드 글자가 화면 오른쪽 밖(x 1137~2256, 화면 폭 1080)에 잡히는데, 그때 누르면 상세가 안 뜬다 (12-11 22:41 기록).
+         * 다 들어와 화면 안에 보일 때 누른다. [width]를 모르면(0) 그대로.
+         */
+        fun onScreen(nodes: List<Node>, width: Int): List<Node> =
+            if (width <= 0) nodes else nodes.filter { it.bounds.right > 0 && it.bounds.left < width }
 
         private fun walk(pkg: String, node: AccessibilityNodeInfo, out: MutableList<Node>, w: Int): String {
             if (!node.isVisibleToUser) return ""
