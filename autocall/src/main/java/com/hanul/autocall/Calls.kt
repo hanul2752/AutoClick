@@ -409,6 +409,7 @@ object Judge {
         val where = when (cell) {
             "" -> "칠한 곳"
             "?" -> return if (final) Judgement(Verdict.SKIP, "탈출모드: 지도 칸을 몰라 안 잡음") else Judgement(Verdict.MAYBE, "탈출모드: 지도 칸을 모름")
+            CellBook.TOWN -> return if (final) Judgement(Verdict.OPEN, "탈출모드: 읍·면까지만 나옴 → ${cfg.closeSec}초 열어 두고 수락은 직접") else Judgement(Verdict.MAYBE, "탈출모드: 읍·면까지만 나옴")
             null -> {
                 rural(context, c.dest)?.let { return Judgement(Verdict.SKIP, "탈출모드: 군·읍·면 '$it' 도착") }
                 val dong = dong(context, c.dest) ?: return if (final) Judgement(Verdict.SKIP, "탈출모드: 도착지가 동이 아님") else Judgement(Verdict.MAYBE, "탈출모드: 동인지 모름")
@@ -447,9 +448,13 @@ object Judge {
      * 시외 할증: 켜져 있고 출발지나 도착지가 군·읍·면(리 포함)이면 (그 지역, 운행 1분당 [Config.RURAL_FARE]원 × 운행 분).
      * 양방향(선우): 둘 다 군·읍·면이어도 한 번만 더한다.
      */
+    /** 시외 콜이면 그 군·읍·면 이름: 출발·도착 중 하나라도 군·읍·면·리 (시외 할증과 같은 조건). */
+    fun farPlace(context: android.content.Context?, c: Call): String? =
+        (if (c.dest.isBlank()) null else rural(context, c.dest)) ?: (if (c.start.isBlank()) null else rural(context, c.start))
+
     fun ruralFare(context: android.content.Context?, c: Call, cfg: Config): Pair<String, Int>? {
         if (!cfg.ruralFareOn || c.minutes == null) return null
-        val r = rural(context, c.dest) ?: rural(context, c.start) ?: return null
+        val r = farPlace(context, c) ?: return null
         return r to c.minutes * Config.RURAL_FARE
     }
 
@@ -495,7 +500,7 @@ object Judge {
         // 운행 제외 지역 (도·시·군·구·읍). 단, 지도에서 칠한 칸(가는 곳)이면 칠한 칸이 먼저 (선우 규칙).
         if (cell != "") Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행 제외 지역 '${Korea.short(it)}'") }
         when (cell) {
-            null, "" -> {}
+            null, "", CellBook.TOWN -> {}
             "?" -> return if (final) Judgement(Verdict.SKIP, "지도 칸을 몰라 안 잡음") else Judgement(Verdict.MAYBE, "지도 칸을 모름")
             else -> return Judgement(Verdict.SKIP, "칠하지 않은 칸")
         }
@@ -509,8 +514,8 @@ object Judge {
         // 할인 구간 (선우): 운행 시간이 정한 구간(기본 6~23분)이면 할인 금액(기본 800원)만큼 싸도 된다.
         val calc = base + extra
         val dis = dislike(context, c.dest, cfg)
-        // 비선호지역은 따로 판단 (선우): 할인하지 않는다.
-        val down = if (dis != null) 0 else cfg.stepDown(c.minutes)
+        // 비선호지역은 따로 판단 (선우): 할인하지 않는다. 시외 할증이 붙는 콜(출발·도착 중 하나라도 군·읍·면·리)도 할인하지 않는다 (선우 12-11, 할증 스위치와 상관없이).
+        val down = if (dis != null || farPlace(context, c) != null) 0 else cfg.stepDown(c.minutes)
         val need = maxOf(calc - down, dis?.price ?: 0)
         val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") +
             (far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: "")
@@ -540,6 +545,9 @@ object Judge {
         }
         // 기본요금(최소 금액, 예: 12,000원) 이하 콜은 조건이 맞아도 수락은 직접 (선우).
         lowPrice(c, cfg)?.let { return Judgement(Verdict.OPEN, "$label · $it → ${cfg.closeSec}초 열어 두고 수락은 직접") }
+        // 읍·면까지만 나온 도착지 (선우): 목록이면 상세를 열어 상세 주소로 보고, 상세도 읍·면까지만이면 열어 두고 수락은 직접.
+        if (cell == CellBook.TOWN) return if (final) Judgement(Verdict.OPEN, "$label · 읍·면까지만 나옴 → ${cfg.closeSec}초 열어 두고 수락은 직접")
+            else Judgement(Verdict.MAYBE, "$label · 읍·면까지만 나옴 → 상세 주소로 확인")
         val open = openWord(c)
         return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
     }
@@ -586,6 +594,7 @@ object Judge {
                 null -> "· 지도 칸: 칠한 칸이 없는 지역 (또는 칸 자료 없음)"
                 "" -> "✓ 지도 칸: 칠한 칸(가는 곳)"
                 "?" -> "✗ 지도 칸을 몰라 안 잡음"
+                CellBook.TOWN -> "· 지도 칸: 읍·면까지만 나옴 → 조건이 맞으면 열어 두고 수락은 직접"
                 else -> "✗ 지도 칸: 칠하지 않은 칸"
             }
         }
@@ -596,7 +605,9 @@ object Judge {
         val far = ruralFare(context, c, cfg)
         if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${Config.RURAL_FARE}원 = ${won(far.second)} 더함"
         val calc = cfg.needPrice(c.minutes)?.plus(up + (far?.second ?: 0))
-        val down = if (dis != null) 0 else if (calc == null) 0 else cfg.stepDown(c.minutes)
+        val farDest = farPlace(context, c)
+        val down = if (dis != null || farDest != null) 0 else if (calc == null) 0 else cfg.stepDown(c.minutes)
+        if (calc != null && farDest != null && cfg.stepDown(c.minutes) > 0) out += "· 할인 구간: 시외 '$farDest' 콜이라 할인 안 함"
         if (calc != null && down > 0) out += "· 할인 구간 운행 ${c.minutes}분 ${won(down)} 할인: 계산 ${won(calc)} → ${won(calc - down)} 이상"
         val need = calc?.let { maxOf(it - down, dis?.price ?: 0) }
         out += when {

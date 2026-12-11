@@ -53,6 +53,14 @@ class CellTest {
         assertEquals(Verdict.MAYBE, v("청주시 흥덕구 가경동 어딘가", final = false))
     }
 
+    @Test fun townOnlyOpensForManual() {
+        // 읍·면까지만 나온 도착지: 상세면 열어 두고 직접, 목록이면 상세를 열어 본다 (선우 12-11)
+        assertEquals(CellBook.TOWN, CellBook.judge(null, "충북 청주시 흥덕구 오송읍", go.cells))
+        assertEquals(Verdict.OPEN, v("충북 청주시 흥덕구 오송읍"))
+        assertEquals(Verdict.MAYBE, v("충북 청주시 흥덕구 오송읍", final = false))
+        assertEquals(Verdict.SKIP, Judge.judge(null, Call(0.5, 20, 5_000, "", "청주시 흥덕구 오송읍", ""), go, true).verdict)
+    }
+
     @Test fun paintedBeatsNoGo() {
         // 칠한 칸(가는 곳)이면서 운행하지 않는 지역에도 걸리면 수락 (칠한 칸이 먼저)
         val c = Config.defaults().apply { cells += listOf("130:217"); noGo += "충청북도 청주시 흥덕구" }

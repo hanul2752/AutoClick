@@ -90,7 +90,10 @@ object CellBook {
     /** 도착지 글자에 동 이름(띄어 쓴 한 낱말, 예: '수곡동')이 있으면 그 동이 칠한 칸에 든 비율. 못 찾으면 null. */
     fun dongShare(t: Table, dest: String, cells: Set<String>): DongShare? {
         if (t.dongs.isEmpty()) return null
-        val words = dest.split(WORD_SPLIT).filter { it.isNotEmpty() }.toSet()
+        // 띄어 쓴 낱말, 그리고 붙여 쓴 낱말('내수읍내수리', '서원구수곡동')은 시·군·구·읍·면 글자 바로 뒤부터도 본다.
+        val words = dest.split(WORD_SPLIT).filter { it.isNotEmpty() }.flatMap { w ->
+            listOf(w) + w.indices.filter { w[it] in "시군구읍면" && it < w.length - 2 }.map { w.substring(it + 1) }
+        }.toSet()
         val hits = t.dongs.filter { it.name in words }
         if (hits.isEmpty()) return null
         val d = Text.norm(dest)
@@ -157,7 +160,7 @@ object CellBook {
 
     /**
      * 칸 판단. null = 칸과 상관없음(칠한 칸이 없거나, 칠한 칸이 없는 시·군), "" = 칠한 칸 안,
-     * "?" = 칠한 칸이 있는 시·군인데 칸을 모름, 그 밖 = 칠하지 않은 칸 (칸 이름).
+     * "?" = 칠한 칸이 있는 시·군인데 칸을 모름, [TOWN] = 읍·면까지만 나옴, 그 밖 = 칠하지 않은 칸 (칸 이름).
      */
     fun judge(context: Context?, dest: String, cells: Set<String>): String? {
         if (cells.isEmpty() || dest.isBlank()) return null
@@ -181,6 +184,12 @@ object CellBook {
             Korea.locate(context, dest).map { r -> generateSequence(r) { it.parent }.toList().reversed() }
                 .mapNotNull { ch -> ch.getOrNull(1)?.name }.firstOrNull { it in lim }
         }
-        return if (si != null) "?" else null
+        if (si == null) return null
+        // 번지·리 없이 읍·면까지만 나오면(예: '증평군 증평읍') 조건이 맞을 때 열어 두고 수락은 직접 (선우 12-11).
+        return if (TOWN_WORD.containsMatchIn(dest)) TOWN else "?"
     }
+
+    /** 읍·면까지만 나온 도착지 (리·번지 없음). */
+    const val TOWN = "읍면"
+    private val TOWN_WORD = Regex("""[가-힣]{1,4}(읍|면)(?![가-힣])""")
 }
