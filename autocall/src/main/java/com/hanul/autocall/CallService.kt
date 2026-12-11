@@ -42,7 +42,8 @@ class CallService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         // 판정 자료를 뒤에서 미리 읽어 둔다 (첫 콜이 늦지 않게).
-        Thread({ runCatching { Judge.warm(applicationContext) } }, "barocall-warm").apply { priority = Thread.MIN_PRIORITY; isDaemon = true }.start()
+        // (낮은 우선순위로 두면 늦게 끝나 시작 직후 첫 판정이 자료 읽기를 기다렸다. 보통 우선순위로.)
+        Thread({ runCatching { Judge.warm(applicationContext) } }, "barocall-warm").apply { isDaemon = true }.start()
         getSystemService(android.hardware.display.DisplayManager::class.java).registerDisplayListener(displayListener, main)
         // 메뉴를 띄워 둔 채 바로콜이 다시 켜졌으면(앱 업데이트, 오류로 꺼짐, 휴대폰이 정리) 메뉴도 되살린다.
         // 예전엔 메뉴 없이 클릭만 지켜보다가, '운행 완료' 뒤 다시 시작하면 메뉴 없이 새로고침만 돌았다 (선우).
@@ -56,7 +57,7 @@ class CallService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // 바로콜이 누른 게 눌렸는지: 그 앱의 눌림·화면 바뀜 알림이면 눌린 것 (안 오면 Engine이 바로 다시 누름).
         if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED || event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            event.packageName?.toString()?.takeIf { it != packageName }?.let { Press.seen(it) }
+            event.packageName?.toString()?.takeIf { it != packageName }?.let { Press.seen(it, event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) }
         }
         when (event?.eventType) {
             AccessibilityEvent.TYPE_VIEW_CLICKED -> onClicked(event)

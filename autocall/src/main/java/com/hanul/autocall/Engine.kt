@@ -141,11 +141,6 @@ class Engine(
 
     private fun later(ms: Long) = handler.postDelayed(tick, ms)
 
-    /** [ms] 동안은 화면 바뀜 알림으로 앞당기지 않고 기다린다. */
-    private fun settle(ms: Long) {
-        quietUntil = SystemClock.uptimeMillis() + ms
-        later(ms)
-    }
 
     /** 콜 앱 화면이 바뀌었을 때: 기다리지 않고 바로 다시 본다 (너무 잦으면 거름). */
     fun poke() {
@@ -168,8 +163,15 @@ class Engine(
     private val cardDone by lazy { SeenCalls(ctx, "seen_cards") }
     /** 지금 상세가 뜰 때까지 누르고 있는 콜카드, 처음 누른 때, 그때의 [presses] (몇 번째 누름에 떴는지 기록용). */
     private var cardSeqKey = ""
+    /** 지금 누르고 있는 것이 '콜카드'인지 '목록' 콜인지, 그리고 마지막으로 누른 때의 [openedAt]. */
+    private var seqKind = ""
+    private var seqFor = 0L
+    /** 누른 뒤 창이 바뀐 화면을 한 번 더 읽은 때의 [openedAt]. */
+    private var windowReadFor = 0L
     private var cardSeqAt = 0L
     private var cardSeqBase = 0
+    /** 누르기 시작 때의 눌림 확인 표 번호 (몇 번째 누름이 실제로 눌렸는지 계산용). */
+    private var cardSeqTok = 0
     /** 이번 콜카드 상세가 몇 번째 누름에 떴는지 (0이면 아직·콜카드 아님). 수락 기록 시간에도 쓴다. */
     private var cardSeqN = 0
     /** 콜을 연 누르기 횟수 (처음 누름 + 안 눌려서 바로 다시 누름 모두). */
@@ -352,16 +354,24 @@ class Engine(
         if (accept != null) {
             if (opened != null && detailSeenAt == 0L && now - openedAt < OPENED_MS) {
                 detailSeenAt = now
-                // 콜카드: 몇 번째 누름에 상세가 떴는지 남긴다 (선우 12-12: 한 번에 떠야 정상, 여러 번이면 고칠 것).
-                if (cardOpenedAt == openedAt && cardSeqKey.isNotEmpty()) {
+                // 콜카드·목록 콜: 몇 번째 누름에 상세가 떴는지 남긴다 (선우 12-12: 한 번에 떠야 정상, 여러 번이면 고칠 것).
+                if (seqFor == openedAt && cardSeqKey.isNotEmpty()) {
                     val n = presses - cardSeqBase
-                    cardSeqN = n
-                    val tag = if (n <= 1) "콜카드" else "콜카드⚠"
-                    CallLog.add(ctx, tag, "콜카드 상세 뜸: ${n}번째 누름 (처음 누른 뒤 ${sec(now - cardSeqAt)}초)", opened?.describe().orEmpty(), appWhere(accept.pkg, s, "콜카드"), "")
+                    // 실제로 눌린(앱이 눌림·화면 바뀜으로 답한) 첫 누름이 몇 번째인지. 0이면 답이 없었음.
+                    val hit = Press.check.firstConfirmed.let { if (it == 0) 0 else it - cardSeqTok }
+                    cardSeqN = if (hit > 0) hit else n
+                    val tag = if (hit == 1) seqKind else "$seqKind⚠"
+                    val got = if (hit > 0) "${hit}번째 누름에 눌림" else "눌림 답 없음"
+                    CallLog.add(ctx, tag, "$seqKind 상세 뜸: $got, 처음 누른 뒤 ${sec(now - cardSeqAt)}초 (상세 뜰 때까지 누른 횟수 ${n}번)", opened?.describe().orEmpty(), appWhere(accept.pkg, s, seqKind), "")
                     cardSeqKey = ""
                 }
             }
             var call = CallReader.detail(if (tmap) s.only(accept.pkg) else s)
+            // 방금 닫은 상세가 닫히는 중이면(아직 화면에 남음) 아무것도 안 하고 다음 화면을 읽는다.
+            if (call.key == closedKey && now - closedAt < CLOSING_MS) {
+                later(WAIT_POLL_MS)
+                return
+            }
             // 상단 알림에서 연 콜은 알림에 도착지가 없을 수 있어 도착지가 같은지 안 본다 (거리만 가져온다).
             val src = opened?.takeIf { now - openedAt < OPENED_MS && (openedFromNote || CallReader.sameDest(it.dest, call.dest)) }
             if (call.startKm == null && src?.startKm != null) call = call.withStartKm(src.startKm)
@@ -426,7 +436,7 @@ class Engine(
                 if (pk != lastPopupKey) record(Judgement(Verdict.SKIP, why), call, s, "팝업", notify = false, pkg = pass.pkg)
                 lastPopupKey = pk
                 tap(pass)
-                settle(600)
+                later(WAIT_POLL_MS)
                 return
             }
             ok.pkg?.let { if (it != target) popupPkgs += it }
@@ -461,6 +471,13 @@ class Engine(
         // 눌렀는데 상세 화면을 못 알아봤으면: 그때 화면 글자를 기록하고, 그 콜은 멈출 때까지 다시 누르지 않는다 (계속 열기 막기).
         val o = opened
         if (o != null && detailSeenAt == 0L && now - openedAt < OPENED_MS && missAt != openedAt) {
+            // 누른 뒤 콜 앱 창이 바뀌었으면(상세가 뜨는 중) 그 화면을 한 번 더 읽고 판단한다: 상세가 열리는 중에 또 눌러
+            // 상세가 겹쳐 뜨거나 막 뜬 상세 화면을 누르지 않게. 일부러 기다리는 시간은 없다 (다음 화면 읽기 0.05초).
+            if (Press.windowAt > openedAt && windowReadFor != openedAt) {
+                windowReadFor = openedAt
+                later(WAIT_POLL_MS)
+                return
+            }
             missAt = openedAt
             // 콜카드는 상세(콜 수락 버튼 화면)가 뜰 때까지 기다리지 않고 바로 다시 누른다 (선우 12-12). 막지 않는다.
             // 기록은 처음 안 뜬 때만 화면 글자와 함께, 그 뒤로는 20번마다 (기록이 넘치지 않게).
@@ -474,7 +491,19 @@ class Engine(
                 } else if (n % 20 == 0) {
                     CallLog.add(ctx, "콜카드⚠", "콜카드 상세가 아직 안 뜸 (${n}번 안 뜸) → 계속 누름", o.describe(), appWhere(o.row?.pkg, whole, "콜카드"), "")
                 }
+            } else if (o.row != null && openedFromPopup.isEmpty() && !openedFromNote &&
+                CallReader.list(whole.only(o.row.pkg), Text.words(cfg.refreshText)).any { it.key == o.key }) {
+                // 목록 콜: 그 줄이 아직 그대로 보이면 상세가 뜰 때까지 바로 다시 누른다 (아래 목록 판정에서 다시 누름, 선우 12-12).
+                val n = (cardMiss[o.key] ?: 0) + 1
+                cardMiss[o.key] = n
+                if (n == 1) {
+                    val dump = missDump(whole)
+                    CallLog.addLater(ctx, "목록⚠", "목록 콜을 눌렀지만 상세가 안 뜸 → 바로 다시 누름", o.describe(), appWhere(o.row.pkg, whole, "목록")) { dump() to "" }
+                } else if (n % 20 == 0) {
+                    CallLog.add(ctx, "목록⚠", "목록 콜 상세가 아직 안 뜸 (${n}번 안 뜸) → 계속 누름", o.describe(), appWhere(o.row.pkg, whole, "목록"), "")
+                }
             } else {
+                // 줄이 사라졌는데 상세도 못 알아봄(다른 화면): 그 콜은 멈출 때까지 다시 안 누른다.
                 stuck += o.key
                 // 팝업에서 연 콜이면 팝업 쪽 키로도 막는다 (같은 팝업을 다시 '확인'하지 않고 넘기게).
                 if (openedFromPopup.isNotEmpty()) stuck += openedFromPopup
@@ -506,7 +535,7 @@ class Engine(
                     tap(card.close)
                     val why = if (never != null) "콜카드: 콜 제외 단어 '$never' → 안 누르고 X로 지움" else "상세에서 안 잡은 콜카드 → X로 지움"
                     CallLog.add(ctx, "콜카드", why, c.describe(), appWhere(pkg, app, "콜카드"), "")
-                    settle(600)
+                    later(WAIT_POLL_MS)
                     return
                 }
                 break
@@ -519,15 +548,9 @@ class Engine(
             }
             // 상세가 뜰 때까지 계속 누른다 (선우 12-12). '확인'이 있으면 '확인', 없으면 카드 가운데.
             cardTapKey = c.key + if (card.waitConfirm) "|몸통" else ""
-            val firstPress = cardSeqKey != c.key
-            if (firstPress) {
-                cardSeqKey = c.key
-                cardSeqAt = now
-                cardSeqBase = presses
-                cardSeqN = 0
-                cardMiss.remove(c.key)
-            }
+            val firstPress = startSeq("콜카드", c.key, now)
             cardOpenedAt = now
+            seqFor = now
             open(c.row!!, c)
             opened = c
             // 카드 글자로는 미리 잡기로 보지 않는다 (상세에서 다시 판정).
@@ -571,6 +594,8 @@ class Engine(
         val best = Ranking.best(cands, cfg, ctx)
         if (best != null) {
             val (pick, pickJ) = best
+            val firstPress = startSeq("목록", pick.key, now)
+            seqFor = now
             // 먼저 누르고, 기록은 그다음 (기록이 누르기를 늦추지 않게).
             open(pick.row!!, pick)
             opened = pick
@@ -579,9 +604,10 @@ class Engine(
             openedFromNote = false
             openedAt = now
             detailSeenAt = 0L
-            waitUntil = now + WAIT_DETAIL_MS
+            // 기다리지 않는다 (선우 12-12): 다음 화면 읽기(0.05초)에 상세가 없고 그 줄이 그대로면 바로 다시 누른다.
+            waitUntil = now
             later(WAIT_POLL_MS)
-            record(pickJ, pick, s.only(pick.row.pkg), "목록 → 누름" + Ranking.note(pick, cfg), notify = false)
+            if (firstPress) record(pickJ, pick, s.only(pick.row.pkg), "목록 → 누름" + Ranking.note(pick, cfg), notify = false)
             return
         }
         if (backToList(s, refreshWords, now)) {
@@ -649,7 +675,8 @@ class Engine(
             CallLog.add(ctx, "이동", "콜 앱 열고 '$NAV_WORD' 누름", "", "화면", "")
             click(btn)
         }
-        later(300)
+        // 목록이 뜨면 바로 판정하게 화면을 자주 읽는다 (화면이 바뀌면 그때도 바로 읽음).
+        later(WAIT_POLL_MS)
         return false
     }
 
@@ -692,6 +719,9 @@ class Engine(
     private var holdSeen = 0L
     /** 열어 두기를 시작할 때의 [openedAt] (다른 콜을 열었는지 알아보기용). */
     private var holdFor = 0L
+    /** 방금 닫은 상세 (닫히는 동안 아직 보여도 다시 열어 두기·기록하지 않게). 닫은 뒤 기다리지 않고 바로 화면을 다시 읽는다. */
+    private var closedKey = ""
+    private var closedAt = 0L
 
     /**
      * 수락은 직접: 처음 보면 기록·알림하고 [ms] 기다린다. 그 안에 수락하지 않으면(배정 화면이 안 뜨면) 닫는다.
@@ -743,9 +773,11 @@ class Engine(
             if (openedFromPopup.isNotEmpty()) rejected.add(openedFromPopup)
             else if (!openedFromNote && opened != null && opened?.row == null) lastPopupRejectAt = now
         }
+        closedKey = call.key
+        closedAt = now
         if (close != null) click(close) else runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
         waitUntil = 0L
-        settle(600)
+        later(WAIT_POLL_MS)
     }
 
     /** 화면에 보이는 '새로고침' 글자 노드 (아이콘의 숨은 이름표·버튼 테두리는 빼고). */
@@ -786,12 +818,26 @@ class Engine(
     }
 
     /** '누름→상세 0.4초, 수락까지 0.5초' (목록·팝업에서 누른 때부터). */
+    /** 상세가 뜰 때까지 누르기 시작 (처음 누름이면 true): 몇 번째 누름에 떴는지 세기 시작한다. */
+    private fun startSeq(kind: String, key: String, now: Long): Boolean {
+        if (cardSeqKey == key && seqKind == kind) return false
+        cardSeqKey = key
+        seqKind = kind
+        cardSeqAt = now
+        cardSeqBase = presses
+        cardSeqTok = Press.check.id
+        cardSeqN = 0
+        Press.check.mark()
+        cardMiss.remove(key)
+        return true
+    }
+
     private fun timing(acceptAt: Long): String {
         // 콜카드는 처음 누른 때부터 잰다 (여러 번 눌렀으면 그 시간까지 포함).
-        val card = cardOpenedAt == openedAt && cardSeqN > 0
+        val card = seqFor == openedAt && cardSeqN > 0
         val from = if (card) cardSeqAt else openedAt
         if (opened == null || acceptAt - from > OPENED_MS) return "상세에서 바로 수락"
-        val c = if (card) "콜카드 ${cardSeqN}번째 누름에 상세, " else ""
+        val c = if (card) "$seqKind ${cardSeqN}번째 누름에 상세, " else ""
         val d = if (detailSeenAt > 0) "누름→상세 ${sec(detailSeenAt - from)}초, " else ""
         return c + d + "수락까지 ${sec(acceptAt - from)}초"
     }
@@ -932,6 +978,8 @@ class Engine(
         private const val SCAN_MS = 250L
         /** 콜을 누른 뒤 상세 화면을 기다리며 다시 보는 간격. */
         private const val WAIT_POLL_MS = 50L
+        /** 닫기를 누른 상세가 닫히는 동안 (그 상세만 무시, 기다리는 시간 아님). */
+        private const val CLOSING_MS = 1000L
         /** 화면 바뀜 알림으로 다시 볼 때 최소 간격. */
         private const val POKE_GAP_MS = 50L
         /** 모든 앱 창을 읽는 간격 (그 사이엔 콜 앱 창만). */

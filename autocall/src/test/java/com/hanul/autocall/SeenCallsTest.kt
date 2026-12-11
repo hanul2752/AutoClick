@@ -36,3 +36,14 @@ class SeenCallsTest {
         assertEquals(emptyMap<String, Pair<Long, Long>>(), SeenCalls.decode(""))
     }
 }
+
+/** 탁송·예약은 늘 제외 (선우 12-12): 설정에서 지우거나 상세 설정을 꺼도. */
+class AlwaysNeverTest {
+    @Test fun takSongAndReservedAlways() {
+        val cfg = Config.defaults().apply { never = ""; detailOn = false }
+        val words = Text.words(cfg.activeNever)
+        assertTrue(words.contains("탁송"))
+        assertTrue(words.contains("예약"))
+        assertEquals(Verdict.SKIP, Judge.judge(null, Call(0.5, 20, 30000, "오창읍", "청주시 흥덕구 복대동", "0.5km 오창읍 예약 30,000"), cfg, false).verdict)
+    }
+}
