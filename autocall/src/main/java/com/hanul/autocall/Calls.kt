@@ -369,11 +369,12 @@ object Judge {
      * (도착지는 '흥덕구 덕암로103번길 28 봉명동'처럼 사이에 도로명이 끼는 일이 많다).
      */
     private fun has(dest: String, w: String): Boolean {
-        val parts = w.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val parts = w.trim().split(SPACES).filter { it.isNotEmpty() }
         if (parts.size <= 1) return Text.containsAny(dest, listOf(w)) != null
         return parts.all { Text.containsAny(dest, listOf(it)) != null }
     }
 
+    private val SPACES = Regex("\\s+")
     private val ROAD_NO = Regex("""([가-힣0-9]+(?:로|길))\s*(\d+)""")
     private val DONG_WORD = Regex("""[가-힣0-9.]+(동|읍|면|리|가)(?![가-힣])""")
 
@@ -480,6 +481,20 @@ object Judge {
 
     private fun later(final: Boolean, why: String) =
         if (final) Judgement(Verdict.OPEN, "$why → 직접 판단") else Judgement(Verdict.MAYBE, why)
+
+    /**
+     * 판정에 쓰는 자료(지역 나무·지도 칸·주소표, 약 6MB)를 미리 읽는다. 바로콜이 켜질 때 뒤에서 한 번.
+     * 안 하면 첫 콜 판정 때 화면 일(메인 스레드)에서 읽느라 그 콜 누르기가 1~2초 늦을 수 있다 (12-11 점검).
+     */
+    fun warm(context: android.content.Context) {
+        Regions.roots(context)
+        Korea.roots(context)
+        CellBook.warm(CellBook.table(context))
+        AddressBook.warm(context)
+        // 지역 찾기 색인도 한 번 만들어 둔다.
+        Korea.locate(context, "청주시 흥덕구 복대동")
+        Korea.match(context, "청주시 흥덕구 복대동", listOf("세종특별자치시"))
+    }
 
     fun judge(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
         if (context != null) { Regions.roots(context); Korea.roots(context) }

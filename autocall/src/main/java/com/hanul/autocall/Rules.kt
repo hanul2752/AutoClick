@@ -381,12 +381,16 @@ object Text {
      * 규칙 글자와 화면 글자 모두 이렇게 바꿔서 비교한다.
      */
     fun norm(s: String): String {
-        var t = s.replace(Regex("""[\s·.]"""), "")
+        var t = s.replace(SPACE_DOT, "")
         t = t.replace("충청북도", "").replace("충북", "").replace("충청남도", "").replace("충남", "")
         t = t.replace("세종특별자치시", "세종시")
-        t = t.replace(Regex("""([가-힣]{2})(시|군)(?=[가-힣]{1,4}(구|읍|면|동))"""), "$1")
+        t = t.replace(SI_GUN_IN, "$1")
         return t
     }
+
+    // 정규식은 한 번만 만든다 (norm은 콜마다 수십 번 불린다).
+    private val SPACE_DOT = Regex("""[\s·.]""")
+    private val SI_GUN_IN = Regex("""([가-힣]{2})(시|군)(?=[가-힣]{1,4}(구|읍|면|동))""")
 
     /** '진천군', '청주시'처럼 시·군 이름만 있으면 비교할 때 '시·군' 글자를 뗀다 (화면 글자도 norm에서 떼므로). */
     private val SI_GUN = Regex("""^([가-힣]{2})(시|군)$""")
