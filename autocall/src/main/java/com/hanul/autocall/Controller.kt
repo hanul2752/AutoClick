@@ -197,7 +197,8 @@ class Controller(private val service: CallService) {
         bubbleText = ctx.label("", 12f * sc, Palette.ON_DARK, HEAVY).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         bubble.addView(bubbleText, FrameLayout.LayoutParams(MATCH, MATCH))
         bubble.contentDescription = "메뉴 펼치기"
-        bubble.setOnClickListener { setCollapsed(false) }
+        // 동그라미를 누르면 펼치면서 완전히 멈춤 (일시 정지 아님, 선우 12-12).
+        bubble.setOnClickListener { service.stopAll(); setCollapsed(false) }
 
         root.addView(pill, FrameLayout.LayoutParams(WRAP, WRAP))
         root.addView(bubble, FrameLayout.LayoutParams(sdp(54), sdp(54)))
