@@ -31,6 +31,21 @@ class StepDownTest {
         assertEquals(Verdict.SKIP, Judge.judge(null, Call(1.0, 10, 13600, "충북 청주시 흥덕구 오송읍", "청주시 흥덕구 복대동 1", "청주시 흥덕구 복대동 1"), Config.defaults(), true).verdict)
     }
 
+    @Test fun ruralFareBothWaysNoDiscount() {
+        // 시외 할증 켬: 10분 14,400 + 할증 10×150 = 15,900원. 양방향 모두 할인 없이 할증만.
+        val c = Config.defaults().apply { ruralFareOn = true }
+        fun j(start: String, dest: String, price: Int) = Judge.judge(null, Call(1.0, 10, price, start, dest, dest), c, true).verdict
+        val city = "청주시 흥덕구 복대동 1"; val far = "충북 청주시 흥덕구 오송읍 오송생명1로 1"
+        // 나가는 콜 (금액은 통과, 군·읍·면 2만원 미만이라 열어 두고 직접)
+        assertEquals(Verdict.OPEN, j(city, far, 15_900))
+        assertEquals(Verdict.SKIP, j(city, far, 15_800))
+        // 들어오는 콜
+        assertEquals(Verdict.GRAB, j(far, city, 15_900))
+        assertEquals(Verdict.SKIP, j(far, city, 15_800))
+        // 시내 → 시내는 할인 그대로 (14,400 - 800)
+        assertEquals(Verdict.GRAB, j(city, city, 13_600))
+    }
+
     @Test fun rangeAndOff() {
         val c = Config.defaults().apply { discounts.clear(); discounts += Discount(8, 12, 800) }
         assertEquals(Verdict.GRAB, v(10, 13600, c))
