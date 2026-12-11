@@ -211,9 +211,9 @@ fun Context.pillButton(text: String, bg: Int, fg: Int, iconRes: Int = 0, heightD
         layoutParams = lp(MATCH, dp(heightDp))
     }
 
-fun Context.numberField(value: Long, hint: String = "") = EditText(this).apply {
+/** 숫자 칸. 흐린 예시 숫자(hint)는 넣지 않는다: 지운 칸에 숫자가 흐릿하게 남아 보임 (선우 12-12). */
+fun Context.numberField(value: Long) = EditText(this).apply {
     setText(value.toString())
-    this.hint = hint
     inputType = InputType.TYPE_CLASS_NUMBER
     setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
     setTextColor(Palette.TEXT)

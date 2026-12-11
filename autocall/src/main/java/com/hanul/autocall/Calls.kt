@@ -473,7 +473,7 @@ object Judge {
     fun ruralFare(context: android.content.Context?, c: Call, cfg: Config): Pair<String, Int>? {
         if (!cfg.ruralFareOn || c.minutes == null) return null
         val r = farPlace(context, c) ?: return null
-        return r to c.minutes * Config.RURAL_FARE
+        return r to c.minutes * cfg.ruralFare
     }
 
     /** 군·읍·면 대기에 걸리면 그 지역 이름 (켜져 있고, 금액이 설정 금액 미만). */
@@ -632,11 +632,11 @@ object Judge {
             }
         }
         val up = cfg.upFor(c.minutes)
-        if (up > 0) out += "· 업단가: 운행 ${c.minutes}분 × ${Config.UP_FARE}원 = ${won(up)} 더함"
+        if (up > 0) out += "· 업단가: 운행 ${c.minutes}분 × ${cfg.upFare}원 = ${won(up)} 더함"
         val dis = if (c.dest.isBlank()) null else dislike(context, c.dest, cfg)
         if (dis != null) out += "· 비선호지역 '${dis.name}' 설정 금액 ${won(dis.price)}: 이 금액 이상만 수락 (계산 금액은 넘고 이 금액 미만이면 ${cfg.closeSec}초 열어 두고 수락은 직접)"
         val far = ruralFare(context, c, cfg)
-        if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${Config.RURAL_FARE}원 = ${won(far.second)} 더함"
+        if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${cfg.ruralFare}원 = ${won(far.second)} 더함"
         val calc = cfg.needPrice(c.minutes)?.plus(up + (far?.second ?: 0))
         val farDest = farPlace(context, c)
         val down = if (dis != null || farDest != null) 0 else if (calc == null) 0 else cfg.stepDown(c.minutes)

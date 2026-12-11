@@ -292,7 +292,7 @@ class MainActivity : Activity() {
 
     private fun decimalField(value: Double) = EditText(this).apply {
         setText(if (value > 0) Text.km(value) else "")
-        hint = "0"
+        // 흐린 예시 숫자(hint) 없음: 지운 칸에 숫자가 흐릿하게 남아 보임 (선우 12-12)
         setSingleLine()
         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
@@ -301,7 +301,7 @@ class MainActivity : Activity() {
     }
 
     /** 업단가 요약. */
-    private fun upSummary(c: Config): String = if (c.upOn) "운행 1분당 +${Config.UP_FARE}원" else "안 함"
+    private fun upSummary(c: Config): String = if (c.upOn) "운행 1분당 +${c.upFare}원" else "안 함"
 
     private fun unitRow(field: View, unit: String) = hbox(10).apply {
         gravity = Gravity.CENTER_VERTICAL
@@ -354,9 +354,9 @@ class MainActivity : Activity() {
                 "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더합니다. (예: 5분 12,000원, 이후 2분마다 800원 추가 → 8분 운행은 13,600원 이상)",
                 "구간 할인 설정" to "운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락합니다. '+ 구간 추가'로 구간을 더 넣으면 겹치는 시간은 할인이 더해집니다. (예: 6~20분 800원, 15~20분 800원 → 6~14분 800원, 15~20분 1,600원 할인) 줄 끝 적용 체크를 끄면 그 줄은 쓰지 않습니다. 줄을 길게 누르면 지울 수 있습니다.",
                 "할인 안 하는 콜" to "시외 콜(출발이나 도착이 군·읍·면·리)과 비선호지역 콜은 구간 할인을 하지 않습니다. 시외 할증을 꺼 두어도 같습니다.",
-                "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 총 운행 시간 1분당 150원을 추가합니다.",
-                "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 150원씩 추가합니다. 켜면 구간 할인이 꺼지고, 끄면 구간 할인이 다시 켜집니다. 귀환모드에는 더하지 않습니다.",
-                null to "(시외 할증과 업단가를 둘 다 켜면 1분당 300원입니다.)",
+                "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 총 운행 시간 1분당 정한 금액(기본 150원)을 추가합니다.",
+                "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 정한 금액(기본 150원)씩 추가합니다. 켜면 구간 할인이 꺼지고, 끄면 구간 할인이 다시 켜집니다. 귀환모드에는 더하지 않습니다.",
+                null to "(시외 할증과 업단가를 둘 다 켜면 두 금액을 더합니다. 예: 150원 + 150원 = 1분당 300원)",
                 "비선호지역" to "칸마다 지역명(쉼표로 여러 개)과 금액을 넣습니다. 정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액보다 적으면 잡지 않습니다. 계산 금액이 더 크면 계산 금액을 쓰고, 여러 칸에 들면 가장 큰 금액을 씁니다.",
             ),
             "상세 설정" to listOf(
@@ -406,7 +406,7 @@ class MainActivity : Activity() {
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
             "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
             "업단가" to upSummary(c),
-            "시외 할증" to (if (c.ruralFareOn) "군·읍·면 출발·도착 1분당 +150원" else "적용 안 함"),
+            "시외 할증" to (if (c.ruralFareOn) "군·읍·면 출발·도착 1분당 +${c.ruralFare}원" else "적용 안 함"),
             "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
             "추가 요금" to "${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
             "구간 할인" to (if (c.stepDownOn && c.discounts.isNotEmpty()) Config.discountPlan(c.discounts).joinToString("\n") { it.text() + " 할인" }.ifEmpty { "안 함" } else "안 함"),
@@ -460,7 +460,7 @@ class MainActivity : Activity() {
     private fun editFixed(f: FixedArea?, onChange: () -> Unit = {}) {
         val item = f ?: FixedArea()
         val places = textField(item.places, "예: 청주시, 세종시", multi = true)
-        val price = numberField(item.price.toLong(), "0")
+        val price = numberField(item.price.toLong())
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
             addView(fieldLabel("도착지에 이 글자가 있으면 · 쉼표로 여러 개"))
@@ -718,7 +718,7 @@ class MainActivity : Activity() {
             setHorizontallyScrolling(false)
             isVerticalScrollBarEnabled = false
         }
-        val mf = numberField(price.toLong(), "0")
+        val mf = numberField(price.toLong())
         val row = card().apply {
             addView(hbox().apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -745,6 +745,14 @@ class MainActivity : Activity() {
         compact(field)
         addView(field, lp(dp(width), WRAP))
         addView(label(unit, 16f, Palette.TEXT, BOLD), lp(dp(28), WRAP))
+    }
+
+    /** 체크 줄에 '1분 [150]원' 칸을 이름과 체크 사이에 끼운다: '시외 할증  1분 [150]원  ☑' (선우 12-12). */
+    private fun fareRow(row: LinearLayout, field: EditText): LinearLayout = row.apply {
+        compact(field)
+        addView(label("1분", 16f, Palette.TEXT, BOLD), 1)
+        addView(field, 2, lp(dp(72), WRAP).apply { marginStart = dp(6); marginEnd = dp(4) })
+        addView(label("원", 16f, Palette.TEXT, BOLD), 3)
     }
 
     /** 좁은 입력 칸: 흰 바탕, 가운데 정렬, 옆 여백 작게 (숫자가 잘리지 않게). */
@@ -822,13 +830,16 @@ class MainActivity : Activity() {
         val never = textField(c.never, "예: 예약, 대리운전 아님")
         var upOn = c.upOn
         var ruralFareOn = c.ruralFareOn
-        val basePrice = numberField(c.basePrice.toLong(), "0")
-        val baseMinField = numberField(Math.round(c.baseMinutes), "0")
+        // 시외 할증·업단가 1분당 금액 칸 (선우 12-12)
+        val ruralFareField = numberField(c.ruralFare.toLong())
+        val upFareField = numberField(c.upFare.toLong())
+        val basePrice = numberField(c.basePrice.toLong())
+        val baseMinField = numberField(Math.round(c.baseMinutes))
         // 그 뒤 시간은 분·초 두 칸 (예: 1분 30초)
         val stepTotal = Math.round(c.stepMinutes * 60)
-        val stepMinField = numberField(stepTotal / 60, "0")
-        val stepSecField = numberField(stepTotal % 60, "0")
-        val stepPrice = numberField(c.stepPrice.toLong(), "0")
+        val stepMinField = numberField(stepTotal / 60)
+        val stepSecField = numberField(stepTotal % 60)
+        val stepPrice = numberField(c.stepPrice.toLong())
         var stepDownOn = c.stepDownOn
         // 구간 할인과 업단가는 함께 안 켜짐 (요금 모드, 선우 12-12): 하나를 켜면 다른 칸의 체크가 꺼진다.
         var stepBox: CheckBox? = null
@@ -852,7 +863,7 @@ class MainActivity : Activity() {
             discountPlan.visibility = if (plan.isEmpty()) View.GONE else View.VISIBLE
         }
         fun addDiscountRow(d: Discount) {
-            val f = numberField(d.from.toLong(), "6"); val t = numberField(d.to.toLong(), "23"); val p = numberField(d.price.toLong(), "800")
+            val f = numberField(d.from.toLong()); val t = numberField(d.to.toLong()); val p = numberField(d.price.toLong())
             listOf(f, t, p).forEach {
                 compact(it) // 좁은 칸에도 숫자가 다 보이게 (선우 실기기: 잘림)
             }
@@ -910,7 +921,7 @@ class MainActivity : Activity() {
         var exOpen = c.excludeOpen
         var exAff = c.excludeAffiliate
         var autoReturn = c.autoReturn
-        val closeSec = numberField(c.closeSec.toLong(), "3")
+        val closeSec = numberField(c.closeSec.toLong())
         var homeCall = c.homeCall
         // 새로고침 앱: 카카오·티맵 체크박스 (둘 다 체크 = 0.2초 차이로 하나씩). 둘 다 끄면 마지막 것을 다시 켬
         val appBoxes = mutableListOf<CheckBox>()
@@ -1028,9 +1039,9 @@ class MainActivity : Activity() {
                     val from = last?.second?.longValue(0, 0, 10_000)?.toInt() ?: 6
                     addDiscountRow(Discount(from, from + 5, 800))
                 })
-                addView(excludeRow("시외 할증", ruralFareOn, null, "") { ruralFareOn = it }, lp(MATCH, WRAP))
-                addView(excludeRow("업단가", upOn, null, "") { upOn = it; stepBox?.isChecked = !it }
-                    .also { upBox = it.getChildAt(1) as? CheckBox }, lp(MATCH, WRAP))
+                addView(fareRow(excludeRow("시외 할증", ruralFareOn, null, "") { ruralFareOn = it }, ruralFareField), lp(MATCH, WRAP))
+                addView(fareRow(excludeRow("업단가", upOn, null, "") { upOn = it; stepBox?.isChecked = !it }, upFareField)
+                    .also { r -> upBox = (0 until r.childCount).map { r.getChildAt(it) }.filterIsInstance<CheckBox>().firstOrNull() }, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("3. 귀환모드", 0xFFE8F2E4.toInt(), "+ 추가", { editFixed(null) { drawFixed() } }) {
                 addView(fixedBox, lp(MATCH, WRAP))
@@ -1117,6 +1128,8 @@ class MainActivity : Activity() {
                 c.order = order.joinToString(",")
                 c.upOn = upOn
                 c.ruralFareOn = ruralFareOn
+                c.ruralFare = ruralFareField.longValue(Config.RURAL_FARE.toLong(), 0, 100_000).toInt()
+                c.upFare = upFareField.longValue(Config.UP_FARE.toLong(), 0, 100_000).toInt()
                 c.refreshApps = refreshApps
                 c.excludeOpen = exOpen
                 c.excludeAffiliate = exAff

@@ -142,7 +142,11 @@ class Config(
     val preferOpen: Boolean get() = true
 
     /** 업단가: 운행 시간 × [UP_FARE]원 (고정 금액 지역은 빼고). */
-    fun upFor(minutes: Int?): Int = if (upOn && minutes != null) minutes * UP_FARE else 0
+    fun upFor(minutes: Int?): Int = if (upOn && minutes != null) minutes * upFare else 0
+
+    /** 시외 할증·업단가 1분당 금액 (선우 12-12: 설정에서 바꿈, 기본 150원). */
+    var ruralFare: Int = RURAL_FARE
+    var upFare: Int = UP_FARE
 
     /** 고정 금액 지역 목록. */
     val fixedAreas: MutableList<FixedArea> = mutableListOf()
@@ -169,7 +173,7 @@ class Config(
         .put("refreshApps", refreshApps).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
         .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
-        .put("stepDownOn", stepDownOn)
+        .put("stepDownOn", stepDownOn).put("ruralFare", ruralFare).put("upFare", upFare)
         .put("preferKm", preferKm).put("detailOn", detailOn)
         .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price).put("on", it.on)) } })
 
@@ -194,9 +198,9 @@ class Config(
 
         /** 탈출모드: 기본 시간 뒤 1분당 금액. */
         const val ESCAPE_FARE = 300
-        /** 업단가: 운행 1분당 더하는 금액. */
+        /** 업단가: 운행 1분당 더하는 금액 (기본값). */
         const val UP_FARE = 150
-        /** 시외 할증: 운행 1분당 더하는 금액. */
+        /** 시외 할증: 운행 1분당 더하는 금액 (기본값). */
         const val RURAL_FARE = 150
         /** 새로고침 간격 (고정). */
         const val REFRESH_MS = 3000L
@@ -271,6 +275,8 @@ class Config(
             c.escapeOn = o.optBoolean("escapeOn", false)
             c.escapeSaved = o.optString("escapeSaved", "")
             c.stepDownOn = o.optBoolean("stepDownOn", true)
+            c.ruralFare = o.optInt("ruralFare", RURAL_FARE).coerceIn(0, 100_000)
+            c.upFare = o.optInt("upFare", UP_FARE).coerceIn(0, 100_000)
             // 구간 할인과 업단가는 함께 안 켜짐 (12-12). 둘 다 켜져 있던 설정은 업단가를 살림.
             if (c.upOn) c.stepDownOn = false
             o.optJSONArray("discounts")?.let { a ->
