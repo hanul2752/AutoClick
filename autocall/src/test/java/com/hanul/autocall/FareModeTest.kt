@@ -46,4 +46,19 @@ class FareModeTest {
             assertFalse(c.upOn && c.stepDownOn)
         }
     }
+
+    @Test fun upFareSetting() {
+        val c = Config()
+        c.setUp(true)
+        c.upFare = 200
+        assertEquals(3_000, c.upFor(15))
+    }
+
+    @Test fun ruralFareSetting() {
+        val c = Config()
+        c.ruralFareOn = true
+        c.ruralFare = 100
+        val call = Call(1.0, 20, 30000, "출발", "충청북도 청주시 상당구 미원면 미원리", "충청북도 청주시 상당구 미원면 미원리")
+        assertEquals(2_000, Judge.ruralFare(null, call, c)?.second)
+    }
 }
