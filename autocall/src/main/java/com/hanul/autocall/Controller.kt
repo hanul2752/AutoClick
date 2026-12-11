@@ -181,7 +181,7 @@ class Controller(private val service: CallService) {
         pill.addView(playBox, lp(sdp(62), sdp(62)))
         count = ctx.label("", 11f * sc, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         pill.addView(count, lp(sdp(52), WRAP).apply { topMargin = sdp(4) })
-        pill.addView(iconButton(R.drawable.ic_settings, "바로콜 설정 화면", pad = 9) { openApp() })
+        pill.addView(iconButton(R.drawable.ic_settings, "바로콜 설정 화면", pad = 6) { openApp() })
         pill.addView(iconButton(R.drawable.ic_minimize, "접기", pad = 3) { setCollapsed(true) })
         pill.addView(iconButton(R.drawable.ic_close, "닫기", pad = 3) { service.closeController() })
 
