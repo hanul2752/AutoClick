@@ -23,6 +23,12 @@ class StepDownTest {
         assertEquals(Verdict.SKIP, v(5, 11200))
     }
 
+    @Test fun noDiscountToRural() {
+        // 시외(군·읍·면·리)로 가는 콜은 할인 구간을 쓰지 않는다 (선우 12-11): 10분 계산 14,400원 그대로
+        assertEquals(Verdict.SKIP, v(10, 13600, dest = "충북 청주시 흥덕구 오송읍 오송생명1로 1"))
+        assertEquals(Verdict.SKIP, v(10, 13600, dest = "충북 진천군 덕산읍"))
+    }
+
     @Test fun rangeAndOff() {
         val c = Config.defaults().apply { discounts.clear(); discounts += Discount(8, 12, 800) }
         assertEquals(Verdict.GRAB, v(10, 13600, c))
