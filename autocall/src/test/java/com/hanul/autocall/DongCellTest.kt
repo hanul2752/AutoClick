@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** 도착지가 번지 없이 동까지만 나올 때(카카오 목록 '충북 청주 서원구 수곡동'): 다 칠한 동은 잡고, 안 칠한 동은 안 잡고, 일부만 칠한 동은 열어 두고 직접. */
+/** 도착지가 번지 없이 동까지만 나올 때(카카오 목록 '충북 청주 서원구 수곡동'): 칠한 칸이 한 칸이라도 있는 동은 잡고, 없으면 안 잡는다. */
 class DongCellTest {
     init {
         Korea.use(Korea.build(File("src/main/assets/korea.tsv").readLines()))
@@ -15,7 +15,7 @@ class DongCellTest {
             청주시서원구	수곡동	1:1=99,1:2=1
             청주시흥덕구	가경동	1:1=50,9:9=50
             청주시상당구	영동	9:9=100
-            청주시서원구	장성동	9:8=60,9:9=40,1:1=1
+            청주시서원구	장성동	9:8=60,9:9=40
         """.trimIndent().byteInputStream().use { CellBook.parseDongs(it) }
         CellBook.use(CellBook.Table(emptyMap(), emptyList(), dongs))
     }
@@ -32,12 +32,12 @@ class DongCellTest {
         assertEquals(Verdict.SKIP, v("충북 청주 서원구 장성동"))
     }
 
-    @Test fun partlyPaintedDongOpensForManual() {
-        assertEquals(CellBook.PARTIAL, CellBook.judge(null, "충북 청주 흥덕구 가경동", go.cells))
-        assertEquals(Verdict.OPEN, v("충북 청주 흥덕구 가경동"))
-        // 목록에서는 상세를 열어 상세 주소로 본다
-        assertEquals(Verdict.MAYBE, v("충북 청주 흥덕구 가경동", final = false))
-        // 금액이 모자라면 열지 않는다
+    @Test fun partlyPaintedDongGrabs() {
+        // 한 칸이라도 칠했으면 잡는다 (선우 12-11)
+        assertEquals("", CellBook.judge(null, "충북 청주 흥덕구 가경동", go.cells))
+        assertEquals(Verdict.GRAB, v("충북 청주 흥덕구 가경동"))
+        assertEquals(Verdict.GRAB, v("충북 청주 흥덕구 가경동", final = false))
+        // 금액이 모자라면 안 잡는다
         assertEquals(Verdict.SKIP, Judge.judge(null, Call(0.5, 20, 5_000, "", "청주 흥덕구 가경동", ""), go, true).verdict)
     }
 
@@ -53,8 +53,8 @@ class DongCellTest {
         val cells = Grid.parseFile(File("src/main/assets/default_cells.txt").readText()).toSet()
         val s = CellBook.dongShare(t, "충북 청주 서원구 수곡동", cells)!!
         assertEquals("수곡동", s.dong.name)
-        assertTrue(s.painted >= CellBook.DONG_IN)
-        assertTrue(CellBook.dongShare(t, "충북 청주 흥덕구 가경동", cells)!!.painted >= CellBook.DONG_IN)
+        assertTrue(s.painted > 0)
+        assertTrue(CellBook.dongShare(t, "충북 청주 흥덕구 가경동", cells)!!.painted > 0)
         assertTrue(CellBook.dongShare(t, "충북 청주 흥덕구 강서1동", cells) != null)
     }
 

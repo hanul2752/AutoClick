@@ -81,14 +81,7 @@ object CellBook {
         return out
     }
 
-    /**
-     * 동·리 이름만 나올 때(번지 없음): 거의 전부 칠한 동은 가는 곳, 거의 안 칠한 동은 안 가는 곳,
-     * 일부만 칠한 동은 [PARTIAL] (조건이 맞으면 상세를 열어 두고 수락은 직접, 선우).
-     * '거의'는 동떨어진 건물 몇 채 때문에 큰 동이 일부로 잡히지 않게 한 여유 (예: 가경동은 1채만 칠한 칸 밖).
-     */
-    const val DONG_IN = 0.95
-    const val DONG_OUT = 0.05
-    const val PARTIAL = "~"
+    /** 동·리 이름만 나올 때(번지 없음): 그 동·리에 칠한 칸이 한 칸이라도 있으면 가는 곳 (선우 12-11). */
 
     class DongShare(val dong: Dong, val painted: Double)
 
@@ -114,12 +107,12 @@ object CellBook {
         return DongShare(Dong(top.sigungu, top.name, all), painted.toDouble() / total)
     }
 
-    /** 기록용: 동 이름으로 칸을 판단했으면 '동 '수곡동' 칠한 칸 100%'. */
+    /** 기록용: 동·리 이름으로 칸을 판단했으면 그 동·리에 칠한 칸이 있는지. */
     fun dongNote(context: Context?, dest: String, cells: Set<String>): String? {
         val t = table(context)
         if (cells.isEmpty() || find(t, dest) != null) return null
         val s = dongShare(t, dest, cells) ?: return null
-        return "동 '${s.dong.name}' 건물 중 칠한 칸 ${Math.round(s.painted * 100)}%"
+        return "번지 없이 '${s.dong.name}'만 나옴: 칠한 칸 ${if (s.painted > 0) "있음" else "없음"}"
     }
 
     private val JIBUN = Regex("""([가-힣0-9]+(?:동|가|리))\s*(\d+)(?!\d)(?:\s*-\s*\d+)?(?!\s*(?:호|층|동))""")
@@ -164,7 +157,7 @@ object CellBook {
 
     /**
      * 칸 판단. null = 칸과 상관없음(칠한 칸이 없거나, 칠한 칸이 없는 시·군), "" = 칠한 칸 안,
-     * "?" = 칠한 칸이 있는 시·군인데 칸을 모름, [PARTIAL] = 동 이름만 나왔는데 일부만 칠한 동, 그 밖 = 칠하지 않은 칸 (칸 이름).
+     * "?" = 칠한 칸이 있는 시·군인데 칸을 모름, 그 밖 = 칠하지 않은 칸 (칸 이름).
      */
     fun judge(context: Context?, dest: String, cells: Set<String>): String? {
         if (cells.isEmpty() || dest.isBlank()) return null
@@ -177,14 +170,10 @@ object CellBook {
             if (siGun(hit.sigungu) !in lim) return null
             return if (hit.cell in cells) "" else hit.cell
         }
-        // 번지 없이 동·리까지만 나오면(카카오 목록: '청주 서원구 수곡동') 그 동이 칠한 칸에 드는지로 본다. 번지가 있으면 위에서 칸으로 판단.
+        // 번지 없이 동·리까지만 나오면(카카오 목록: '청주 서원구 수곡동') 그 동·리에 칠한 칸이 한 칸이라도 있으면 가는 곳. 번지가 있으면 위에서 칸으로 판단.
         dongShare(t, dest, cells)?.let { s ->
             if (siGun(s.dong.sigungu) !in lim) return null
-            when {
-                s.painted >= DONG_IN -> return ""
-                s.painted <= DONG_OUT -> return s.dong.cells.maxByOrNull { it.value }!!.key
-                else -> return PARTIAL
-            }
+            return if (s.painted > 0) "" else s.dong.cells.maxByOrNull { it.value }!!.key
         }
         // 칸을 모르면, 도착지가 칠한 칸이 있는 시·군인지 글자로 본다.
         val d = Text.norm(dest)

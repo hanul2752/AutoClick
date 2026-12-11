@@ -409,7 +409,6 @@ object Judge {
         val where = when (cell) {
             "" -> "칠한 곳"
             "?" -> return if (final) Judgement(Verdict.SKIP, "탈출모드: 지도 칸을 몰라 안 잡음") else Judgement(Verdict.MAYBE, "탈출모드: 지도 칸을 모름")
-            CellBook.PARTIAL -> return if (final) Judgement(Verdict.OPEN, "탈출모드: 일부만 칠한 동 → ${cfg.closeSec}초 열어 두고 수락은 직접") else Judgement(Verdict.MAYBE, "탈출모드: 일부만 칠한 동")
             null -> {
                 rural(context, c.dest)?.let { return Judgement(Verdict.SKIP, "탈출모드: 군·읍·면 '$it' 도착") }
                 val dong = dong(context, c.dest) ?: return if (final) Judgement(Verdict.SKIP, "탈출모드: 도착지가 동이 아님") else Judgement(Verdict.MAYBE, "탈출모드: 동인지 모름")
@@ -496,7 +495,7 @@ object Judge {
         // 운행 제외 지역 (도·시·군·구·읍). 단, 지도에서 칠한 칸(가는 곳)이면 칠한 칸이 먼저 (선우 규칙).
         if (cell != "") Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행 제외 지역 '${Korea.short(it)}'") }
         when (cell) {
-            null, "", CellBook.PARTIAL -> {}
+            null, "" -> {}
             "?" -> return if (final) Judgement(Verdict.SKIP, "지도 칸을 몰라 안 잡음") else Judgement(Verdict.MAYBE, "지도 칸을 모름")
             else -> return Judgement(Verdict.SKIP, "칠하지 않은 칸")
         }
@@ -541,10 +540,6 @@ object Judge {
         }
         // 기본요금(최소 금액, 예: 12,000원) 이하 콜은 조건이 맞아도 수락은 직접 (선우).
         lowPrice(c, cfg)?.let { return Judgement(Verdict.OPEN, "$label · $it → ${cfg.closeSec}초 열어 두고 수락은 직접") }
-        // 번지 없이 동 이름만 나왔고 일부만 칠한 동 (선우): 목록이면 상세를 열어 상세 주소(도로명·지번·건물 이름)로 칸을 본다.
-        // 상세에서도 동 이름까지만 나오면 열어 두고 수락은 직접.
-        if (cell == CellBook.PARTIAL) return if (final) Judgement(Verdict.OPEN, "$label · 일부만 칠한 동 → ${cfg.closeSec}초 열어 두고 수락은 직접")
-            else Judgement(Verdict.MAYBE, "$label · 일부만 칠한 동 → 상세 주소로 확인")
         val open = openWord(c)
         return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
     }
@@ -591,7 +586,6 @@ object Judge {
                 null -> "· 지도 칸: 칠한 칸이 없는 지역 (또는 칸 자료 없음)"
                 "" -> "✓ 지도 칸: 칠한 칸(가는 곳)"
                 "?" -> "✗ 지도 칸을 몰라 안 잡음"
-                CellBook.PARTIAL -> "· 지도 칸: 일부만 칠한 동 → 목록이면 상세 주소로 확인, 상세도 동까지만이면 직접"
                 else -> "✗ 지도 칸: 칠하지 않은 칸"
             }
         }
