@@ -194,8 +194,21 @@ class CallService : AccessibilityService() {
     }
 
     fun showController() {
-        if (controller == null) controller = Controller(this).also { it.show(); it.setTrip(onTrip) }
+        ensureController()
         changed()
+    }
+
+    /**
+     * 메뉴가 꼭 화면에 떠 있게 한다. 메뉴를 닫았거나(✕·메뉴 닫기) 띄우기에 실패해 안 보이는 채로
+     * 찾기가 돌면 멈출 길이 없어서, 시작할 때마다 이걸 부른다 (운행 완료 뒤 '다시 시작' 등, 선우).
+     */
+    private fun ensureController() {
+        val c = controller
+        if (c != null && c.isVisible) return
+        c?.dismiss()
+        controller = Controller(this).also { it.show(); it.setTrip(onTrip); if (running) it.setRunning(true) }
+        val ok = controller?.isVisible == true
+        if (c != null || !ok) CallLog.add(this, "메뉴", if (ok) "메뉴가 안 보여 다시 띄움" else "메뉴를 띄우지 못함", "", "시작", "")
     }
 
     /** 메뉴 크기·투명도를 바꿨을 때: 떠 있으면 다시 그린다. */
@@ -305,6 +318,8 @@ class CallService : AccessibilityService() {
         )
         refreshCount = 0
         engine = e
+        // 메뉴 없이 찾기만 돌면 멈출 수 없다: 닫혀 있으면 다시 띄운다.
+        ensureController()
         controller?.setRunning(true)
         e.start()
         changed()

@@ -79,6 +79,9 @@ class Controller(private val service: CallService) {
         afterLayout { clamp() }
     }
 
+    /** 창에 실제로 붙어 있는지 (띄우기 실패·시스템이 뗀 경우 false). */
+    val isVisible: Boolean get() = shown && root.parent != null
+
     fun dismiss() {
         if (shown) runCatching { wm.removeViewImmediate(root) }
         shown = false
