@@ -478,8 +478,11 @@ object Judge {
     fun judge(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
         if (context != null) { Regions.roots(context); Korea.roots(context) }
         excluded(c, cfg)?.let { return Judgement(Verdict.SKIP, "$it 제외") }
-        if (c.startKm != null && c.startKm > cfg.maxStartKm) {
-            return Judgement(Verdict.SKIP, "출발지 ${Text.km(c.startKm)}km (${Text.km(cfg.maxStartKm)}km 초과)")
+        // 선호도착지는 '선호도착지 거리'까지 (선우).
+        val pref = Ranking.preferred(c, cfg)
+        val maxKm = cfg.maxKmFor(pref)
+        if (c.startKm != null && c.startKm > maxKm) {
+            return Judgement(Verdict.SKIP, "출발지 ${Text.km(c.startKm)}km (${if (maxKm > cfg.maxStartKm) "선호도착지 " else ""}${Text.km(maxKm)}km 초과)")
         }
         // 고정 금액 지역: 최대 출발지 거리만 보고, 금액 이상이면 무조건 수락.
         fixed(c, cfg, context)?.let { (a, ok) -> if (ok) return Judgement(Verdict.GRAB, "귀환모드 '${a.name}' %,d원 이상".format(a.price)) }
@@ -511,7 +514,9 @@ object Judge {
         val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") +
             (far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: "")
         val downText = if (down > 0) " (할인 구간 %,d원)".format(calc - down) else ""
-        if (c.price < calc - down) {
+        // 선호도착지 금액 (선우): 계산 금액보다 낮아도 이 금액 이상이면 수락.
+        val prefOk = pref && cfg.preferPrice > 0 && c.price >= cfg.preferPrice && c.price < calc - down
+        if (c.price < calc - down && !prefOk) {
             val why = "운행 ${c.minutes}분$plus → %,d원$downText 미만".format(calc)
             // 선호도착지 열기(스위치): 출발지 거리는 맞고 금액만 모자라면 상세를 열어 두고 수락은 직접 (선우).
             if (cfg.preferOpen && Ranking.preferred(c, cfg)) return Judgement(Verdict.OPEN, "$why · 선호도착지 → ${cfg.closeSec}초 열어 두고 수락은 직접")
@@ -526,7 +531,8 @@ object Judge {
         }
         // 목록에서 도착지가 잘렸으면 운행 제외 지역이 가려졌을 수 있어 열어서 본다.
         if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
-        val label = (if (c.price < calc) "운행 ${c.minutes}분$plus %,d원 · 할인 구간 %,d원 이상".format(calc, need)
+        val label = (if (prefOk) "운행 ${c.minutes}분$plus %,d원 미만 · 선호도착지 %,d원 이상".format(calc - down, cfg.preferPrice)
+            else if (c.price < calc) "운행 ${c.minutes}분$plus %,d원 · 할인 구간 %,d원 이상".format(calc, need)
             else "운행 ${c.minutes}분$plus %,d원 이상".format(need)) +
             (dis?.takeIf { it.price > calc - down }?.let { " (비선호 '${it.name}' 설정 금액)" } ?: "")
         // 군·읍·면: 설정 금액 미만이면 조건이 맞아도 수락은 직접 (설정한 시간 열어 둠).
@@ -553,7 +559,8 @@ object Judge {
         out += if (never != null) "✗ 콜 제외 단어 '$never' 있음" else "✓ 콜 제외 단어 없음"
         out += when {
             c.startKm == null -> "· 출발지 거리 못 읽음"
-            c.startKm > cfg.maxStartKm -> "✗ 출발지 ${Text.km(c.startKm)}km > 최대 ${Text.km(cfg.maxStartKm)}km"
+            c.startKm > cfg.maxKmFor(Ranking.preferred(c, cfg)) -> "✗ 출발지 ${Text.km(c.startKm)}km > 최대 ${Text.km(cfg.maxKmFor(Ranking.preferred(c, cfg)))}km"
+            c.startKm > cfg.maxStartKm -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 선호도착지 거리 ${Text.km(cfg.preferKm)}km"
             else -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 최대 ${Text.km(cfg.maxStartKm)}km"
         }
         fixed(c, cfg, context)?.let { (a, ok) ->
@@ -596,6 +603,7 @@ object Judge {
             need == null -> "· 운행 시간 못 읽음 → 금액 계산 못 함"
             c.price == null -> "· 운행 ${c.minutes}분 → ${won(need)} 이상 필요 (금액 못 읽음)"
             c.price >= need -> "✓ 운행 ${c.minutes}분 → ${won(need)} 이상"
+            Ranking.preferred(c, cfg) && cfg.preferPrice > 0 && c.price >= cfg.preferPrice -> "✓ 운행 ${c.minutes}분 → ${won(need)} 미만이지만 선호도착지 ${won(cfg.preferPrice)} 이상"
             dis != null && c.price >= calc!! - down -> "· 운행 ${c.minutes}분 계산 금액은 넘음, 비선호 ${won(dis.price)} 미만 → 열어 두고 수락은 직접"
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
         }

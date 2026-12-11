@@ -122,6 +122,16 @@ class Config(
         return basePrice + over * ESCAPE_FARE
     }
 
+    /**
+     * 선호도착지 거리·금액 (선우, 12-11): 선호도착지 콜은 최대 출발지 거리를 넘어도 [preferKm]까지,
+     * 계산 금액보다 낮아도 [preferPrice]원 이상이면 수락. 0이면 안 씀(보통 콜과 같음).
+     */
+    var preferKm: Double = 0.0
+    var preferPrice: Int = 0
+
+    /** 이 콜에 쓰는 최대 출발지 거리: 선호도착지면 둘 중 먼 쪽. */
+    fun maxKmFor(preferred: Boolean): Double = if (preferred && preferKm > maxStartKm) preferKm else maxStartKm
+
     /** 선호도착지 열기 (선우, 늘 켜짐): 선호도착지로 가는 콜은 금액이 모자라도 상세를 열어 두고(자동 닫기 시간) 수락은 직접. */
     val preferOpen: Boolean get() = true
 
@@ -155,6 +165,7 @@ class Config(
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
         .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
         .put("stepDownOn", stepDownOn)
+        .put("preferKm", preferKm).put("preferPrice", preferPrice)
         .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price)) } })
 
     companion object {
@@ -238,6 +249,8 @@ class Config(
             // v13: 업데이트 때 한 번만 칸을 기본 칠하기(선우가 PC로 칠한 칸)로 바꾼다. 그 뒤 저장한 칸은 그대로.
             if (o.optInt("v", 0) < 13) { c.cells.clear(); c.cellsSaved = false }
             if (o.optInt("v", 0) >= 11) o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
+            c.preferKm = o.dbl("preferKm", 0.0).coerceIn(0.0, 1000.0)
+            c.preferPrice = o.optInt("preferPrice", 0).coerceAtLeast(0)
             // v14: 업데이트 때 한 번만 선우가 정한 청주 비선호지역 칸을 더한다 (이미 넣은 칸은 그대로).
             if (o.optInt("v", 0) < 14) addDefaultDislike(c)
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
