@@ -8,7 +8,15 @@ class PressCheck {
     /** 확인을 기다리는 앱 (없으면 null). */
     var pkg: String? = null
         private set
-    private var id = 0
+    /** 지금까지 누른 표 번호 (마지막). */
+    var id = 0
+        private set
+    /** [mark] 뒤 처음 눌림이 확인된 표 번호 (0이면 아직). 몇 번째 누름이 실제로 눌렸는지 기록용. */
+    var firstConfirmed = 0
+        private set
+
+    /** 새로 세기 시작 (콜 하나를 상세가 뜰 때까지 누르기 시작할 때). */
+    fun mark() { firstConfirmed = 0 }
 
     /** 새로 눌렀다: 앞의 것은 잊고 이 누르기의 표 번호를 준다. */
     fun start(p: String?): Int {
@@ -20,6 +28,7 @@ class PressCheck {
     fun confirm(p: String?): Boolean {
         if (pkg == null || p != pkg) return false
         pkg = null
+        if (firstConfirmed == 0) firstConfirmed = id
         return true
     }
 
@@ -33,6 +42,13 @@ class PressCheck {
 object Press {
     val check = PressCheck()
 
+    /** 콜 앱 화면(창)이 바뀐 마지막 때 (uptime). 누른 뒤 창이 바뀌면 상세가 뜨는 중이라 그 화면을 한 번 더 읽고 나서 다시 누른다. */
+    @Volatile var windowAt = 0L
+        private set
+
     /** 접근성 알림: 그 앱에서 눌림(TYPE_VIEW_CLICKED) 또는 화면 바뀜(TYPE_WINDOW_STATE_CHANGED). */
-    fun seen(pkg: String?) { check.confirm(pkg) }
+    fun seen(pkg: String?, window: Boolean = false) {
+        if (window) windowAt = android.os.SystemClock.uptimeMillis()
+        check.confirm(pkg)
+    }
 }
