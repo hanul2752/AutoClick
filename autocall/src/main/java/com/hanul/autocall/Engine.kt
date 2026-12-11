@@ -485,7 +485,7 @@ class Engine(
                 if (c.row != null && c.key !in rejected && j.verdict != Verdict.SKIP) cands += c to j
             }
         }
-        // 콜 우선순위(금액·거리)대로. 맨 앞이 비선호지역이면 선호도착지 콜 먼저.
+        // 자동 수락 콜 먼저, 그 안에서 콜 우선순위(금액·거리)대로. 맨 앞이 비선호지역이면 선호도착지 콜 먼저.
         val best = Ranking.best(cands, cfg, ctx)
         if (best != null) {
             val (pick, pickJ) = best

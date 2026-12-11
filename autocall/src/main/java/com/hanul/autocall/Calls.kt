@@ -664,7 +664,7 @@ object Judge {
 }
 
 /**
- * 목록에서 맞는 콜이 여럿이면 무엇부터 열지: 잡는 순서(금액 높은 순·출발지 가까운 순)로 1등을 고른다.
+ * 목록에서 맞는 콜이 여럿이면 무엇부터 열지: 자동 수락 콜 먼저, 그 안에서 잡는 순서(금액 높은 순·출발지 가까운 순)로 1등을 고른다.
  * 1등이 비선호지역 도착이고 선호도착지 콜이 있으면 선호도착지 콜 (선우, 12-11).
  */
 object Ranking {
@@ -682,7 +682,9 @@ object Ranking {
     fun label(cfg: Config) = order(cfg).joinToString(" → ") { KEYS.getValue(it) }
 
     fun best(cands: List<Pair<Call, Judgement>>, cfg: Config, context: android.content.Context? = null): Pair<Call, Judgement>? {
-        var cmp: Comparator<Pair<Call, Judgement>> = Comparator { _, _ -> 0 }
+        // 자동 수락 조건에 맞는 콜이 열어 두기 콜보다 먼저 (금액이 낮아도, 선우 12-11).
+        fun tier(p: Pair<Call, Judgement>) = if (p.second.verdict == Verdict.GRAB) 0 else 1
+        var cmp: Comparator<Pair<Call, Judgement>> = compareBy { tier(it) }
         for (k in order(cfg)) {
             cmp = when (k) {
                 "price" -> cmp.thenByDescending { it.first.price ?: 0 }
@@ -694,7 +696,7 @@ object Ranking {
         // 단, 맨 앞이 비선호지역 도착 콜이고 선호도착지 콜이 있으면 선호도착지 콜.
         val top = sorted.firstOrNull() ?: return null
         val topDislike = top.first.dest.isNotBlank() && Judge.dislike(context, top.first.dest, cfg) != null
-        return if (topDislike) sorted.firstOrNull { preferred(it.first, cfg) } ?: top else top
+        return if (topDislike) sorted.firstOrNull { tier(it) == tier(top) && preferred(it.first, cfg) } ?: top else top
     }
 
     fun note(c: Call, cfg: Config) = if (preferred(c, cfg)) " (선호도착지)" else ""

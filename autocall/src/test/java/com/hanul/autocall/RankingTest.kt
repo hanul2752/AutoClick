@@ -44,6 +44,17 @@ class RankingTest {
         assertEquals(bad, Ranking.best(listOf(bad to j, other to j), cfg)!!.first)
     }
 
+    @Test fun grabBeforeOpen() {
+        // 선우(12-11): 자동 수락 콜이 열어 두기 콜보다 먼저 (금액이 낮아도)
+        val cfg = Config.defaults()
+        val open = c("청주시서원구 산남동", 1.0, 30000)
+        val grab = c("청주시청원구 율량동", 2.0, 16000)
+        val o = Judgement(Verdict.OPEN, "")
+        assertEquals(grab, Ranking.best(listOf(open to o, grab to j), cfg)!!.first)
+        // 자동 수락 콜이 없으면 열어 두기 콜
+        assertEquals(open, Ranking.best(listOf(open to o), cfg)!!.first)
+    }
+
     @Test fun nearFirst_whenOrderChanged() {
         val cfg = Config.defaults().apply { order = "near,price" }
         val a = c("청주시흥덕구 복대동", 0.8, 16000)
