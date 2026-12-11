@@ -135,7 +135,7 @@ class Config(
      */
     var detailOn: Boolean = true
     /** 콜 제외 단어 (상세 설정이 켜졌을 때). '탁송'은 설정과 상관없이 늘 제외 (선우: 어떤 콜이든 탁송이면 무조건 제외). */
-    val activeNever: String get() = addWord(if (detailOn) never else "", ALWAYS_NEVER)
+    val activeNever: String get() = ALWAYS_NEVER.fold(if (detailOn) never else "") { l, w -> addWord(l, w) }
     val activeHomeCall: Boolean get() = detailOn && homeCall
 
     /** 선호도착지 열기 (선우, 늘 켜짐): 선호도착지로 가는 콜은 금액이 모자라도 상세를 열어 두고(자동 닫기 시간) 수락은 직접. */
@@ -206,8 +206,8 @@ class Config(
         const val REFRESH_MS = 3000L
         /** 콜 제외 단어 기본값. 예전 설정에도 한 번 넣어 준다 (지우면 다시 안 넣음). */
         const val DEFAULT_NEVER = "탁송"
-        /** 늘 제외하는 단어 (설정에서 지워도, 상세 설정을 꺼도). */
-        const val ALWAYS_NEVER = "탁송"
+        /** 늘 제외하는 단어 (설정에서 지워도, 상세 설정을 꺼도, 귀환·탈출모드여도). 선우 12-12: 탁송·예약은 아예 안 잡음. */
+        val ALWAYS_NEVER = listOf("탁송", "예약")
 
         fun addWord(list: String, w: String): String =
             if (Text.words(list).any { Text.norm(it) == Text.norm(w) }) list

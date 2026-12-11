@@ -127,8 +127,14 @@ class Call(
     /** 목록에서 누를 줄. */
     val row: Node? = null,
 ) {
-    /** 같은 콜인지 알아보는 표식. */
-    val key: String get() = Text.norm("$start|$dest|${price ?: ""}")
+    /**
+     * 같은 콜인지 알아보는 표식: 출발지·도착지·금액·운행 시간(분)이 모두 같아야 같은 콜 (선우 12-12, 운행 시간 추가).
+     * 출발지 거리는 내가 움직이면 바뀌어서 안 본다.
+     */
+    val key: String get() = Text.norm("$start|$dest|${price ?: ""}|${minutes ?: ""}")
+
+    /** 금액을 뺀 표식 (본 콜 기억용: 금액은 따로 비교해 오르면 다시 연다). */
+    val baseKey: String get() = Text.norm("$start|$dest|${minutes ?: ""}")
 
     /** 상세 화면에서 못 읽은 출발지 거리를 목록·팝업에서 읽은 값으로 채운다. */
     fun withStartKm(km: Double) = Call(km, minutes, price, start, dest, full, row)
@@ -288,7 +294,7 @@ object CallReader {
         val st = texts.filter { it.text == "출발" }
         val de = texts.filter { it.text == "도착" }
         // 금액 이름표: 일반 콜카드는 '요금', 프로 단독배정 콜카드는 '실제 수익' (12-11 22:41 기록).
-        val pr = texts.filter { Text.norm(it.text) in PRICE_LABELS }
+        val pr = texts.filter { priceLabel(it.text) }
         for (a in st) {
             val b = de.filter { it.bounds.top > a.bounds.top && kotlin.math.abs(it.bounds.left - a.bounds.left) < 40 }.minByOrNull { it.bounds.top } ?: continue
             val c = pr.filter { it.bounds.top > b.bounds.top && kotlin.math.abs(it.bounds.left - a.bounds.left) < 40 }.minByOrNull { it.bounds.top } ?: continue
@@ -307,7 +313,8 @@ object CallReader {
             val dest = destRow.firstOrNull { !isInfo(it) && !it.contains("전화") }.orEmpty()
             val all = inCard.sortedWith(compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left }).map { it.text }
             val km = startRow.firstNotNullOfOrNull { km(it) }
-            val price = price(priceRow) ?: return null
+            // 금액을 못 읽어도 콜카드로 본다: 콜카드는 무조건 눌러 상세에서 판정한다 (선우 12-11).
+            val price = price(priceRow)
             val box = Box(0, top, Int.MAX_VALUE, bottom)
             // X 버튼: 카드 위쪽 오른편의 작은 누를 수 있는 칸 (글자 없음·'닫기'·'X').
             val close = s.nodes.filter { n ->
@@ -315,11 +322,13 @@ object CallReader {
                     (n.bounds.right - n.bounds.left) < 250 && Text.norm(n.all).let { it.isEmpty() || it == "닫기" || it == "x" || it == "X" || it == "✕" }
             }.maxByOrNull { it.bounds.right }
             // '확인' 버튼이 있는 콜카드는 그 버튼을, 없으면 카드 아무 곳(카드 칸)을 누른다.
-            val ok = s.nodes.filter { it.clickable && Text.norm(it.all) == "확인" && it.bounds.top >= top && it.bounds.top <= bottom + h * 5 }
-                .minByOrNull { it.bounds.top }
+            // '확인' 글자가 누를 수 있는 칸이 아니거나 '확인(15)'처럼 남은 시간이 붙어도 찾는다 (누를 때는 누를 수 있는 위 칸으로).
+            val ok = s.nodes.filter { isConfirm(it) && it.bounds.top >= top && it.bounds.top <= bottom + h * 5 }
+                .sortedWith(compareBy<Node> { if (it.clickable) 0 else 1 }.thenBy { it.bounds.top }).firstOrNull()
             val row = ok ?: s.nodes.filter { it.clickable && it.bounds.contains(b.bounds) && it.bounds.contains(c.bounds) }
                 .minByOrNull { (it.bounds.right - it.bounds.left).toLong() * it.bounds.height() }
-                ?: Node(b.pkg, b.info, b.text, b.text, b.bounds, true, b.window)
+                // 누를 수 있는 카드 칸을 못 찾으면 카드 글자 범위의 가운데를 누른다 (선우 12-12: 확인 없으면 카드 가운데).
+                ?: Node(b.pkg, b.info, b.text, b.text, Box(a.bounds.left, a.bounds.top, inCard.maxOf { it.bounds.right }, c.bounds.bottom), true, b.window)
             // 프로 단독배정 콜카드는 '확인'을 눌러야 상세가 뜬다. '확인'이 안 보이면 누르지 않고 기다린다.
             val waitConfirm = ok == null && all.any { Text.norm(it).contains("단독배정") }
             return Card(Call(km, minutes(all), price, start, dest, all.joinToString(" "), row), box, close, waitConfirm)
@@ -328,6 +337,17 @@ object CallReader {
     }
 
     private val PRICE_LABELS = setOf("요금", "실제수익")
+
+    /** 콜카드 금액 이름표: '요금'·'실제 수익', 그 밖에 '예상 요금'·'수익'처럼 짧게 '요금'·'수익'으로 끝나는 것. */
+    private fun priceLabel(text: String): Boolean {
+        val n = Text.norm(text)
+        return n in PRICE_LABELS || (n.length <= 6 && (n.endsWith("요금") || n.endsWith("수익")))
+    }
+
+    /** 단독배정 '확인' 버튼: 글자가 '확인'이거나 '확인' 뒤에 숫자·괄호(남은 시간)만 붙은 것. */
+    private val CONFIRM = Regex("""^확인[\s()\d초]*$""")
+    private fun isConfirm(n: Node): Boolean =
+        CONFIRM.matches(Text.norm(n.text.ifEmpty { if (n.clickable) n.all else "" }))
 
     /** '예약콜 리스트' 제목 아래쪽 경계 (없으면 null). 이 아래 줄은 예약콜. */
     fun reservedTop(s: Snapshot): Int? =
