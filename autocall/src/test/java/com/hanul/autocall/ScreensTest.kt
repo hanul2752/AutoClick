@@ -199,7 +199,7 @@ class ScreensTest {
     @Test fun cheongju_under16000_skip() = assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", price = 15000), true))
 
     @Test fun ladder_bokdae8min_12800skip_13600grab() {
-        // 운행 8분 13,600원: 할인 구간(12,800원), 그보다 낮으면 안 잡음
+        // 운행 8분 13,600원: 구간 할인(12,800원), 그보다 낮으면 안 잡음
         assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 가경동", min = 8, price = 12800), true))
         assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 가경동", min = 8, price = 12700), true))
         assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 가경동", min = 8, price = 12800), Config.defaults().apply { stepDownOn = false }, true).verdict)

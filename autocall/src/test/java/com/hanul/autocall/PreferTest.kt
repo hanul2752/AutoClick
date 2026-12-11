@@ -21,14 +21,14 @@ class PreferTest {
     }
 
     @Test fun priceSameAsOthers() {
-        // 금액은 할인 구간 그대로: 운행 20분 계산 18,400원 → 17,600원 이상 수락
+        // 금액은 구간 할인 그대로: 운행 20분 계산 18,400원 → 17,600원 이상 수락
         assertEquals(Verdict.GRAB, v(3.4, 20, 17_600, cfg()))
         // 모자라면 예전처럼 열어 두고 직접
         assertEquals(Verdict.OPEN, v(3.4, 20, 17_500, cfg()))
     }
 }
 
-/** 할인 구간 줄마다 적용 체크 (선우, 12-11). */
+/** 구간 할인 줄마다 적용 체크 (선우, 12-11). */
 class DiscountOnTest {
     @Test fun offRowIgnored() {
         val list = listOf(Discount(6, 20, 800), Discount(15, 20, 800, on = false))
