@@ -14,7 +14,7 @@ class RuralTest {
         Regions.use(Regions.build(File("src/main/assets/regions.tsv").readLines()))
     }
 
-    private fun j(dest: String, price: Int, c: Config = Config.defaults().apply { tmapPractice = false }) =
+    private fun j(dest: String, price: Int, c: Config = Config.defaults().apply { tmapPractice = false; stepDownOn = false }) =
         Judge.judge(null, Call(1.0, 10, price, "출발", dest, dest), c, true)
 
     @Test fun names() {
@@ -40,7 +40,7 @@ class RuralTest {
 
     @Test fun fare() {
         // 시외 할증 켜면: 운행 10분 14,400원 + 10분 × 150원 = 15,900원 이상
-        val c = Config.defaults().apply { tmapPractice = false; ruralFareOn = true }
+        val c = Config.defaults().apply { tmapPractice = false; ruralFareOn = true; stepDownOn = false }
         assertEquals(Verdict.SKIP, j("청주시 청원구 오창읍 양청리 1", 15800, c).verdict)
         assertEquals(Verdict.OPEN, j("청주시 청원구 오창읍 양청리 1", 15900, c).verdict) // 2만원 미만이라 대기
         assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 20000, c).verdict)
@@ -51,7 +51,7 @@ class RuralTest {
     }
     @Test fun fareFromStart() {
         // 출발지가 읍이고 도착지가 동이어도 할증 (양방향)
-        val c = Config.defaults().apply { tmapPractice = false; ruralFareOn = true }
+        val c = Config.defaults().apply { tmapPractice = false; ruralFareOn = true; stepDownOn = false }
         fun v(start: String, price: Int) = Judge.judge(null, Call(1.0, 10, price, start, "청주시 상당구 용암동 1", "청주시 상당구 용암동 1"), c, true).verdict
         assertEquals(Verdict.SKIP, v("증평군 증평읍 초중리", 15800))
         assertEquals(Verdict.GRAB, v("증평군 증평읍 초중리", 15900))

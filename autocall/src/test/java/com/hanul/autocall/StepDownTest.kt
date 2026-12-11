@@ -1,0 +1,59 @@
+package com.hanul.autocall
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** 한 단계 낮아도 수락 (선우, 12-11): 계산 금액이 설정 금액(기본 2만원) 이하면 800원 모자라도 수락. 기본요금 이하는 수락은 직접. */
+class StepDownTest {
+    private fun v(min: Int, price: Int, c: Config = Config.defaults(), dest: String = "청주시 흥덕구 복대동 1") =
+        Judge.judge(null, Call(1.0, min, price, "출발", dest, dest), c, true).verdict
+
+    @Test fun oneStepLower() {
+        // 운행 10분 계산 14,400원 → 13,600원 이상 수락
+        assertEquals(Verdict.GRAB, v(10, 13600))
+        assertEquals(Verdict.SKIP, v(10, 13500))
+        // 운행 20분 계산 18,400원 → 17,600원
+        assertEquals(Verdict.GRAB, v(20, 17600))
+        // 운행 24분 계산 20,000원 (상한 포함) → 19,200원
+        assertEquals(Verdict.GRAB, v(24, 19200))
+        // 운행 26분 계산 20,800원 → 상한 넘어 그대로
+        assertEquals(Verdict.SKIP, v(26, 20000))
+        assertEquals(Verdict.GRAB, v(26, 20800))
+    }
+
+    @Test fun maxAndOff() {
+        val c = Config.defaults().apply { stepDownMax = 15_000 }
+        assertEquals(Verdict.GRAB, v(10, 13600, c))
+        // 14분 계산 16,000원 > 15,000원 → 낮춰 주지 않음
+        assertEquals(Verdict.SKIP, v(14, 15200, c))
+        assertEquals(Verdict.SKIP, v(10, 13600, Config.defaults().apply { stepDownOn = false }))
+    }
+
+    @Test fun basePriceOrLowerOpens() {
+        // 운행 6분 계산 12,800원 → 한 단계 낮추면 12,000원이지만 기본요금 이하라 열어 두기
+        assertEquals(Verdict.OPEN, v(6, 12000))
+        assertEquals(Verdict.OPEN, v(4, 12000))
+        assertEquals(Verdict.GRAB, v(4, 12800))
+    }
+
+    @Test fun dislikeNotLowered() {
+        // 비선호지역은 따로 판단: 한 단계 낮춰 주지 않음
+        val c = Config.defaults().apply { dislikes += FixedArea(name = "용암동", places = "용암동", price = 20000) }
+        assertEquals(Verdict.SKIP, v(10, 13600, c, "청주시 상당구 용암동 1"))
+        assertEquals(Verdict.OPEN, v(10, 14400, c, "청주시 상당구 용암동 1"))
+        assertEquals(Verdict.GRAB, v(10, 13600, c))
+    }
+
+    @Test fun withUpFare() {
+        // 업단가: 운행 10분 14,400 + 1,500 = 15,900원 → 15,100원 이상
+        val c = Config.defaults().apply { upOn = true }
+        assertEquals(Verdict.GRAB, v(10, 15100, c))
+        assertEquals(Verdict.SKIP, v(10, 15000, c))
+    }
+
+    @Test fun escapeUnchanged() {
+        // 탈출모드는 자기 금액 그대로 (10분 12,000 + 5분 × 300 = 13,500원)
+        val c = Config.defaults().apply { escapeOn = true }
+        assertEquals(Verdict.SKIP, v(10, 13400, c))
+    }
+}

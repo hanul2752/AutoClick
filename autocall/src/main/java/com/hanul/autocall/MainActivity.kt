@@ -343,12 +343,14 @@ class MainActivity : Activity() {
             "요금" to listOf(
                 "기본요금" to "기본 시간까지는 정한 기본요금 이상이면 잡습니다.",
                 "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더합니다. (예: 5분 12,000원, 이후 2분마다 800원 추가 → 8분 운행은 13,600원 이상)",
+                "한 단계 낮아도 수락" to "계산 금액이 정한 금액(예: 2만원) 이하면, 추가 요금 한 단계(예: 800원) 모자라도 수락합니다. 비선호지역은 낮춰 주지 않습니다. (예: 8분 운행 13,600원 → 12,800원 이상)",
                 "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 총 운행 시간 1분당 150원을 추가합니다.",
                 "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 150원씩 추가합니다.",
                 null to "(시외 할증과 업단가를 둘 다 켜면 1분당 300원입니다.)",
                 "비선호지역" to "정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액보다 적으면 잡지 않습니다.",
             ),
             "창만 띄워 두는 콜 (수락은 직접)" to listOf(
+                "기본요금 이하" to "금액이 기본요금(예: 12,000원) 이하면 상세 창만 띄워 두고 기다립니다.",
                 "군·읍·면 도착" to "도착지가 군·읍·면(리 포함)이고 2만원보다 적으면 상세 창만 띄워 두고 기다립니다.",
                 "제휴 + 경유" to "제휴와 경유가 둘 다 있는 콜은 상세 창만 띄워 두고 기다립니다.",
             ),
@@ -389,6 +391,7 @@ class MainActivity : Activity() {
             "시외 할증" to (if (c.ruralFareOn) "군·읍·면 출발·도착 1분당 +150원" else "적용 안 함"),
             "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
             "추가 요금" to "${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
+            "한 단계 낮아도 수락" to if (c.stepDownOn) "계산 %,d원까지".format(c.stepDownMax) else "안 함",
             "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
             "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
             "새로고침" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
@@ -848,6 +851,8 @@ class MainActivity : Activity() {
         val stepMinField = numberField(stepTotal / 60, "0")
         val stepSecField = numberField(stepTotal % 60, "0")
         val stepPrice = numberField(c.stepPrice.toLong(), "0")
+        var stepDownOn = c.stepDownOn
+        val stepDownMax = numberField(c.stepDownMax.toLong(), "20000")
         var refreshApps = c.refreshApps
         var exTmap = c.excludeTmap
         var exOpen = c.excludeOpen
@@ -945,6 +950,8 @@ class MainActivity : Activity() {
                     addView(label("초 마다", 15f, Palette.TEXT, BOLD))
                 }, lp(MATCH, WRAP))
                 addView(unitRow(stepPrice, "원"), lp(MATCH, WRAP))
+                addView(excludeRow("한 단계 낮아도 수락", stepDownOn, "계산 금액이 아래 금액 이하면 추가 요금 한 단계 모자라도 수락합니다 (비선호지역 제외)", "적용") { stepDownOn = it }, lp(MATCH, WRAP))
+                addView(unitRow(stepDownMax, "원까지"), lp(MATCH, WRAP))
                 addView(excludeRow("시외 할증", ruralFareOn, "출발·도착이 군·읍·면이면 총 운행 시간 1분당 150원 추가", "적용") { ruralFareOn = it }, lp(MATCH, WRAP))
                 addView(excludeRow("업단가", upOn, "비·눈 올 때. 총 운행 시간 1분당 ${Config.UP_FARE}원 추가 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
@@ -997,6 +1004,8 @@ class MainActivity : Activity() {
                 c.baseMinutes = baseMin().coerceIn(0.0, 10_000.0)
                 c.stepMinutes = stepMinField.longValue(0, 0, 10_000) + stepSecField.longValue(0, 0, 59) / 60.0
                 c.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
+                c.stepDownOn = stepDownOn
+                c.stepDownMax = stepDownMax.longValue(20_000, 0, 100_000_000).toInt()
                 save()
                 render()
             }
