@@ -81,9 +81,14 @@ object CellBook {
         return out
     }
 
-    /** 동 이름만으로 볼 때: 그 동 건물의 [DONG_IN] 이상이 칠한 칸이면 가는 곳, [DONG_OUT] 이하면 안 가는 곳, 그 사이는 모름. */
-    const val DONG_IN = 0.7
-    const val DONG_OUT = 0.3
+    /**
+     * 동·리 이름만 나올 때(번지 없음): 거의 전부 칠한 동은 가는 곳, 거의 안 칠한 동은 안 가는 곳,
+     * 일부만 칠한 동은 [PARTIAL] (조건이 맞으면 상세를 열어 두고 수락은 직접, 선우).
+     * '거의'는 동떨어진 건물 몇 채 때문에 큰 동이 일부로 잡히지 않게 한 여유 (예: 가경동은 1채만 칠한 칸 밖).
+     */
+    const val DONG_IN = 0.95
+    const val DONG_OUT = 0.05
+    const val PARTIAL = "~"
 
     class DongShare(val dong: Dong, val painted: Double)
 
@@ -159,7 +164,7 @@ object CellBook {
 
     /**
      * 칸 판단. null = 칸과 상관없음(칠한 칸이 없거나, 칠한 칸이 없는 시·군), "" = 칠한 칸 안,
-     * "?" = 칠한 칸이 있는 시·군인데 칸을 모름, 그 밖 = 칠하지 않은 칸 (칸 이름).
+     * "?" = 칠한 칸이 있는 시·군인데 칸을 모름, [PARTIAL] = 동 이름만 나왔는데 일부만 칠한 동, 그 밖 = 칠하지 않은 칸 (칸 이름).
      */
     fun judge(context: Context?, dest: String, cells: Set<String>): String? {
         if (cells.isEmpty() || dest.isBlank()) return null
@@ -172,12 +177,13 @@ object CellBook {
             if (siGun(hit.sigungu) !in lim) return null
             return if (hit.cell in cells) "" else hit.cell
         }
-        // 주소가 동까지만 나오면(카카오 목록: '청주 서원구 수곡동') 그 동 건물이 칠한 칸에 얼마나 있는지로 본다.
+        // 번지 없이 동·리까지만 나오면(카카오 목록: '청주 서원구 수곡동') 그 동이 칠한 칸에 드는지로 본다. 번지가 있으면 위에서 칸으로 판단.
         dongShare(t, dest, cells)?.let { s ->
             if (siGun(s.dong.sigungu) !in lim) return null
             when {
                 s.painted >= DONG_IN -> return ""
                 s.painted <= DONG_OUT -> return s.dong.cells.maxByOrNull { it.value }!!.key
+                else -> return PARTIAL
             }
         }
         // 칸을 모르면, 도착지가 칠한 칸이 있는 시·군인지 글자로 본다.
