@@ -431,6 +431,17 @@ class CallService : AccessibilityService() {
         engine?.stop()
     }
 
+    /**
+     * 접힌 동그라미를 눌러 펼칠 때: 찾는 중이든 운행 중(⏸)이든 완전히 멈춘 정지 상태로 (선우 12-12).
+     * ■ 누른 것과 같은 길 + 운행 중 표시·운행 지켜보기도 끈다.
+     */
+    fun stopAll() {
+        stopRun()
+        stopWatch()
+        if (onTrip) setTrip(false)
+        controller?.setRunning(false)
+    }
+
     fun toggleRun() = if (running) stopRun() else startRun()
 
     /** 잡았을 때 길게 두 번, 열어 뒀을 때 짧게 세 번 진동. */
