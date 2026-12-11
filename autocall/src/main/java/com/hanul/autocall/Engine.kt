@@ -776,6 +776,19 @@ class Engine(
         return true
     }
 
+    /** 노드와 그 아래 보이는 글자 전부 ([Snapshot] 읽을 때와 같은 방식). */
+    private fun textOf(node: AccessibilityNodeInfo, depth: Int = 0): String {
+        if (depth > 20 || !node.isVisibleToUser) return ""
+        val shown = node.text?.toString()?.trim().orEmpty()
+        val sb = StringBuilder(shown.ifEmpty { node.contentDescription?.toString()?.trim().orEmpty() }.replace(ICON_CHARS, ""))
+        for (i in 0 until node.childCount) {
+            val c = runCatching { node.getChild(i) }.getOrNull() ?: continue
+            val t = textOf(c, depth + 1)
+            if (t.isNotEmpty()) sb.append(' ').append(t)
+        }
+        return sb.toString()
+    }
+
     /** 글자 노드면 누를 수 있는 부모까지 올라간다. */
     private fun clickable(info: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
         var cur = info
@@ -786,10 +799,14 @@ class Engine(
         return info
     }
 
-    /** 그 버튼이 아직 화면에 그대로 있으면 지금 자리, 없으면 null. */
+    /**
+     * 그 버튼이 아직 화면에 그대로 있으면 지금 자리, 없으면 null.
+     * 글자까지 같아야 한다: 목록이 새로고침되며 같은 칸에 다른 콜이 들어왔으면 다시 누르지 않는다 (리뷰 반영).
+     */
     private fun stillThere(n: Node): Box? = runCatching {
         val info = n.info ?: return@runCatching null
         if (!info.refresh() || !info.isVisibleToUser) return@runCatching null
+        if (Text.norm(textOf(info)) != Text.norm(n.all)) return@runCatching null
         val r = android.graphics.Rect().also { info.getBoundsInScreen(it) }
         Box(r.left, r.top, r.right, r.bottom).takeIf { !it.isEmpty }
     }.getOrNull()
