@@ -7,17 +7,24 @@ import android.content.Context
  * assets/cells.tsv  한 줄: 시군구(비교용, 예: 청주시흥덕구) \t 도로명 \t 건물 본번 시작 \t 끝 \t 칸 (같은 칸인 이웃 번호를 묶음)
  * 만드는 법: tools/build_cells.py (위치정보요약DB entrc_*.txt, UTM-K 좌표 → 위도·경도 → 칸).
  * assets/cellnames.tsv 한 줄: 시군구 \t 건물 이름(띄어쓰기 없음) \t 칸
+ * assets/jibun.tsv  cells.tsv와 같은 모양, 도로명 대신 동·리 이름, 번호는 지번 본번 (tools/build_jibun.py)
+ * assets/dongs.tsv 한 줄: 시군구 \t 동 이름(법정동·행정동) \t 칸=건물 수,칸=건물 수... (tools/build_dongs.py)
+ *   카카오 목록처럼 도착지가 '청주 서원구 수곡동'까지만 나오면, 그 동 건물이 칠한 칸에 얼마나 있는지로 본다.
  */
 object CellBook {
     class Hit(val sigungu: String, val cell: String)
     class Range(val from: Int, val to: Int, val hit: Hit)
-    class Table(val roads: Map<String, List<Range>>, val names: List<Pair<String, Hit>>) {
-        val empty get() = roads.isEmpty() && names.isEmpty()
+    class Dong(val sigungu: String, val name: String, val cells: Map<String, Int>)
+    class Table(val roads: Map<String, List<Range>>, val names: List<Pair<String, Hit>>, val dongs: List<Dong> = emptyList(),
+                val lots: Map<String, List<Range>> = emptyMap()) {
+        val empty get() = roads.isEmpty() && names.isEmpty() && dongs.isEmpty() && lots.isEmpty()
         /** 칸 → 그 칸에 주소가 있는 시군구들. */
         val sigunguOf: Map<String, Set<String>> by lazy {
             val m = HashMap<String, MutableSet<String>>()
             roads.values.forEach { l -> l.forEach { r -> m.getOrPut(r.hit.cell) { mutableSetOf() } += r.hit.sigungu } }
             names.forEach { (_, h) -> m.getOrPut(h.cell) { mutableSetOf() } += h.sigungu }
+            lots.values.forEach { l -> l.forEach { r -> m.getOrPut(r.hit.cell) { mutableSetOf() } += r.hit.sigungu } }
+            dongs.forEach { d -> d.cells.keys.forEach { m.getOrPut(it) { mutableSetOf() } += d.sigungu } }
             m
         }
     }
@@ -33,7 +40,9 @@ object CellBook {
             table?.let { return it }
             val roads = runCatching { context.assets.open("cells.tsv").use { parseRoads(it) } }.getOrDefault(emptyMap())
             val names = runCatching { context.assets.open("cellnames.tsv").use { parseNames(it) } }.getOrDefault(emptyList())
-            return Table(roads, names).also { table = it }
+            val dongs = runCatching { context.assets.open("dongs.tsv").use { parseDongs(it) } }.getOrDefault(emptyList())
+            val lots = runCatching { context.assets.open("jibun.tsv").use { parseRoads(it) } }.getOrDefault(emptyMap())
+            return Table(roads, names, dongs, lots).also { table = it }
         }
     }
 
@@ -58,6 +67,55 @@ object CellBook {
         return out
     }
 
+    fun parseDongs(raw: java.io.InputStream): List<Dong> {
+        val out = ArrayList<Dong>()
+        raw.bufferedReader().forEachLine { line ->
+            val f = line.split('\t')
+            if (f.size < 3) return@forEachLine
+            val cells = f[2].split(',').mapNotNull { kv ->
+                val i = kv.indexOf('=')
+                if (i <= 0) null else kv.substring(i + 1).toIntOrNull()?.let { kv.substring(0, i) to it }
+            }.toMap()
+            if (cells.isNotEmpty()) out += Dong(f[0], f[1], cells)
+        }
+        return out
+    }
+
+    /** 동·리 이름만 나올 때(번지 없음): 그 동·리에 칠한 칸이 한 칸이라도 있으면 가는 곳 (선우 12-11). */
+
+    class DongShare(val dong: Dong, val painted: Double)
+
+    private val WORD_SPLIT = Regex("""[\s,()·]+""")
+
+    /** 도착지 글자에 동 이름(띄어 쓴 한 낱말, 예: '수곡동')이 있으면 그 동이 칠한 칸에 든 비율. 못 찾으면 null. */
+    fun dongShare(t: Table, dest: String, cells: Set<String>): DongShare? {
+        if (t.dongs.isEmpty()) return null
+        val words = dest.split(WORD_SPLIT).filter { it.isNotEmpty() }.toSet()
+        val hits = t.dongs.filter { it.name in words }
+        if (hits.isEmpty()) return null
+        val d = Text.norm(dest)
+        // 시·구 이름도 함께 있어야 한다 ('영동군 영동읍'의 '영동'을 청주 상당구 영동으로 보지 않게).
+        val inA = hits.filter { inArea(d, it.sigungu) }.ifEmpty { hits.filter { d.contains(siGun(it.sigungu).dropLast(1)) } }
+        if (inA.isEmpty()) return null
+        // 같은 이름이 여러 시군구에 있으면(예: 분평동) 건물 수를 합친다.
+        val all = HashMap<String, Int>()
+        inA.forEach { h -> h.cells.forEach { (c, n) -> all[c] = (all[c] ?: 0) + n } }
+        val total = all.values.sum()
+        if (total == 0) return null
+        val painted = all.filterKeys { it in cells }.values.sum()
+        val top = inA.maxByOrNull { it.cells.values.sum() }!!
+        return DongShare(Dong(top.sigungu, top.name, all), painted.toDouble() / total)
+    }
+
+    /** 기록용: 동·리 이름으로 칸을 판단했으면 그 동·리에 칠한 칸이 있는지. */
+    fun dongNote(context: Context?, dest: String, cells: Set<String>): String? {
+        val t = table(context)
+        if (cells.isEmpty() || find(t, dest) != null) return null
+        val s = dongShare(t, dest, cells) ?: return null
+        return "번지 없이 '${s.dong.name}'만 나옴: 칠한 칸 ${if (s.painted > 0) "있음" else "없음"}"
+    }
+
+    private val JIBUN = Regex("""([가-힣0-9]+(?:동|가|리))\s*(\d+)(?!\d)(?:\s*-\s*\d+)?(?!\s*(?:호|층|동))""")
     private val ROAD_NO = Regex("""([가-힣0-9]+(?:로|길))\s*(\d+)""")
 
     private fun inArea(d: String, sigungu: String): Boolean =
@@ -69,6 +127,15 @@ object CellBook {
         ROAD_NO.find(dest)?.let { m ->
             val n = m.groupValues[2].toInt()
             val hits = t.roads[m.groupValues[1]].orEmpty().filter { n in it.from..it.to }.map { it.hit }
+            val pick = hits.filter { inArea(d, it.sigungu) }.ifEmpty { hits }.distinctBy { it.cell }
+            if (pick.size == 1) return pick[0]
+        }
+        // 지번 주소 (예: 수곡동 123-4, 오창읍 양청리 45). '서원구수곡동'처럼 붙어 있어도 뒤쪽 이름으로 찾는다.
+        JIBUN.findAll(dest).forEach { m ->
+            val w = m.groupValues[1]
+            val n = m.groupValues[2].toInt()
+            val place = (0..w.length - 2).map { w.substring(it) }.firstOrNull { it in t.lots } ?: return@forEach
+            val hits = t.lots[place].orEmpty().filter { n in it.from..it.to }.map { it.hit }
             val pick = hits.filter { inArea(d, it.sigungu) }.ifEmpty { hits }.distinctBy { it.cell }
             if (pick.size == 1) return pick[0]
         }
@@ -102,6 +169,11 @@ object CellBook {
         if (hit != null) {
             if (siGun(hit.sigungu) !in lim) return null
             return if (hit.cell in cells) "" else hit.cell
+        }
+        // 번지 없이 동·리까지만 나오면(카카오 목록: '청주 서원구 수곡동') 그 동·리에 칠한 칸이 한 칸이라도 있으면 가는 곳. 번지가 있으면 위에서 칸으로 판단.
+        dongShare(t, dest, cells)?.let { s ->
+            if (siGun(s.dong.sigungu) !in lim) return null
+            return if (s.painted > 0) "" else s.dong.cells.maxByOrNull { it.value }!!.key
         }
         // 칸을 모르면, 도착지가 칠한 칸이 있는 시·군인지 글자로 본다.
         val d = Text.norm(dest)

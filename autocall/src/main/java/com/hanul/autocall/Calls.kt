@@ -581,6 +581,7 @@ object Judge {
                 painted -> "✓ 운행 제외 지역 '${Korea.short(no)}'이지만 칠한 칸이라 가는 곳"
                 else -> "✗ 운행 제외 지역 '${Korea.short(no)}'"
             }
+            if (cfg.cells.isNotEmpty()) CellBook.dongNote(context, c.dest, cfg.cells)?.let { out += "· $it" }
             if (cfg.cells.isNotEmpty()) out += when (CellBook.judge(context, c.dest, cfg.cells)) {
                 null -> "· 지도 칸: 칠한 칸이 없는 지역 (또는 칸 자료 없음)"
                 "" -> "✓ 지도 칸: 칠한 칸(가는 곳)"
