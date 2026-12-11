@@ -124,11 +124,10 @@ class Config(
     }
 
     /**
-     * 선호도착지 추가 거리·할인 금액 (선우, 12-11): 선호도착지 콜은 최대 출발지 거리보다 [preferKm]km 더 멀어도,
-     * 계산 금액보다 [preferPrice]원 싸도 수락. 할인 구간과 더하지 않고 큰 쪽 하나만. 0이면 안 씀(보통 콜과 같음).
+     * 선호도착지 추가 거리 (선우, 12-11): 선호도착지 콜은 최대 출발지 거리보다 [preferKm]km 더 멀어도 잡는다.
+     * 금액은 보통 콜과 같음(할인 구간 그대로). 0이면 안 씀.
      */
     var preferKm: Double = 0.0
-    var preferPrice: Int = 0
 
     /** 이 콜에 쓰는 최대 출발지 거리: 선호도착지면 둘 중 먼 쪽. */
     fun maxKmFor(preferred: Boolean): Double = if (preferred && preferKm > 0) maxStartKm + preferKm else maxStartKm
@@ -166,7 +165,7 @@ class Config(
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
         .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
         .put("stepDownOn", stepDownOn)
-        .put("preferKm", preferKm).put("preferPrice", preferPrice)
+        .put("preferKm", preferKm)
         .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price).put("on", it.on)) } })
 
     companion object {
@@ -251,7 +250,6 @@ class Config(
             if (o.optInt("v", 0) < 13) { c.cells.clear(); c.cellsSaved = false }
             if (o.optInt("v", 0) >= 11) o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
             c.preferKm = o.dbl("preferKm", 0.0).coerceIn(0.0, 1000.0)
-            c.preferPrice = o.optInt("preferPrice", 0).coerceAtLeast(0)
             // v14: 업데이트 때 한 번만 선우가 정한 청주 비선호지역 칸을 더한다 (이미 넣은 칸은 그대로).
             if (o.optInt("v", 0) < 14) addDefaultDislike(c)
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
