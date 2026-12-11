@@ -160,7 +160,7 @@ object CellBook {
 
     /**
      * 칸 판단. null = 칸과 상관없음(칠한 칸이 없거나, 칠한 칸이 없는 시·군), "" = 칠한 칸 안,
-     * "?" = 칠한 칸이 있는 시·군인데 칸을 모름, 그 밖 = 칠하지 않은 칸 (칸 이름).
+     * "?" = 칠한 칸이 있는 시·군인데 칸을 모름, [TOWN] = 읍·면까지만 나옴, 그 밖 = 칠하지 않은 칸 (칸 이름).
      */
     fun judge(context: Context?, dest: String, cells: Set<String>): String? {
         if (cells.isEmpty() || dest.isBlank()) return null
@@ -184,6 +184,12 @@ object CellBook {
             Korea.locate(context, dest).map { r -> generateSequence(r) { it.parent }.toList().reversed() }
                 .mapNotNull { ch -> ch.getOrNull(1)?.name }.firstOrNull { it in lim }
         }
-        return if (si != null) "?" else null
+        if (si == null) return null
+        // 번지·리 없이 읍·면까지만 나오면(예: '증평군 증평읍') 조건이 맞을 때 열어 두고 수락은 직접 (선우 12-11).
+        return if (TOWN_WORD.containsMatchIn(dest)) TOWN else "?"
     }
+
+    /** 읍·면까지만 나온 도착지 (리·번지 없음). */
+    const val TOWN = "읍면"
+    private val TOWN_WORD = Regex("""[가-힣]{1,4}(읍|면)(?![가-힣])""")
 }
