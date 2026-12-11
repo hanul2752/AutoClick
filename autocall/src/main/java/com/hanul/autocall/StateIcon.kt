@@ -7,13 +7,13 @@ import android.graphics.Path
 import android.view.View
 
 /**
- * 동그라미 안의 상태 모양 (선우 요청): 시작 전·정지 바로콜 마크(번개 그대로), 찾는 중 마크(번개 반짝임), 운행 중 ⏸, 펼친 메뉴의 정지 버튼 ■.
+ * 동그라미 안의 상태 모양 (선우 요청): 시작 전·정지 바로콜 마크(번개 그대로), 찾는 중 마크(번개 반짝임, 펼친 메뉴도 같음), 운행 중 ⏸.
  * 여백 없이 동그라미 안쪽에 꽉 차게 그린다 (테두리 [inset]만 비움).
  */
 class StateIcon(context: Context, private val inset: Float) : View(context) {
     enum class Shape { PLAY, PAUSE, STOP, MARK }
 
-    var shape: Shape = Shape.STOP
+    var shape: Shape = Shape.MARK
         set(v) { field = v; invalidate() }
 
     /** 마크의 번개를 반짝일지 (찾는 중일 때만, 선우). */
