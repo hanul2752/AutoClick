@@ -69,14 +69,16 @@ class Config(
     }
 
     /**
-     * 한 단계 낮아도 수락 (선우, 12-11): 계산 금액이 [stepDownMax]원 이하면 추가 요금 한 단계([stepPrice]원) 모자라도 수락.
-     * 예: 운행 8분 계산 13,600원 → 12,800원 이상이면 수락. 기본요금 이하 금액은 늘 수락은 직접.
+     * 한 단계 낮아도 수락 (선우, 12-11): 운행 [stepDownFrom]~[stepDownTo]분 콜은 추가 요금 한 단계([stepPrice]원) 모자라도 수락.
+     * 예: 6~23분(계산 12,800~19,200원), 8분 13,600원 → 12,800원 이상이면 수락. 기본요금 이하 금액은 늘 수락은 직접.
      */
     var stepDownOn: Boolean = true
-    var stepDownMax: Int = 20_000
+    var stepDownFrom: Int = 6
+    var stepDownTo: Int = 23
 
-    /** 한 단계 낮춘 금액을 쓸 수 있으면 그만큼(원), 아니면 0. [need]는 업단가·할증까지 더한 계산 금액. */
-    fun stepDown(need: Int): Int = if (stepDownOn && stepPrice > 0 && need > basePrice && need <= stepDownMax) stepPrice else 0
+    /** 운행 [minutes]분 콜에 한 단계 낮춘 금액을 쓸 수 있으면 그만큼(원), 아니면 0. */
+    fun stepDown(minutes: Int?): Int =
+        if (stepDownOn && stepPrice > 0 && minutes != null && minutes >= stepDownFrom && minutes <= stepDownTo) stepPrice else 0
 
     /** 새로고침을 누를 앱: kakao(카카오만), tmap(티맵만), both(둘 다, 0.2초 차이로). */
     var refreshApps: String = "kakao"
@@ -146,7 +148,7 @@ class Config(
         .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
         .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
-        .put("stepDownOn", stepDownOn).put("stepDownMax", stepDownMax)
+        .put("stepDownOn", stepDownOn).put("stepDownFrom", stepDownFrom).put("stepDownTo", stepDownTo)
 
     companion object {
         /** 탈출모드: 기본 시간 뒤 1분당 금액. */
@@ -226,7 +228,8 @@ class Config(
             c.escapeOn = o.optBoolean("escapeOn", false)
             c.escapeSaved = o.optString("escapeSaved", "")
             c.stepDownOn = o.optBoolean("stepDownOn", true)
-            c.stepDownMax = o.optInt("stepDownMax", 20_000).coerceAtLeast(0)
+            c.stepDownFrom = o.optInt("stepDownFrom", 6).coerceAtLeast(0)
+            c.stepDownTo = o.optInt("stepDownTo", 23).coerceAtLeast(0)
             return c
         }
 

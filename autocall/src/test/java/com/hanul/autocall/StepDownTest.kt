@@ -3,7 +3,7 @@ package com.hanul.autocall
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** 한 단계 낮아도 수락 (선우, 12-11): 계산 금액이 설정 금액(기본 2만원) 이하면 800원 모자라도 수락. 기본요금 이하는 수락은 직접. */
+/** 한 단계 낮아도 수락 (선우, 12-11): 운행 6~23분(기본)이면 800원 모자라도 수락. 기본요금 이하는 수락은 직접. */
 class StepDownTest {
     private fun v(min: Int, price: Int, c: Config = Config.defaults(), dest: String = "청주시 흥덕구 복대동 1") =
         Judge.judge(null, Call(1.0, min, price, "출발", dest, dest), c, true).verdict
@@ -14,18 +14,22 @@ class StepDownTest {
         assertEquals(Verdict.SKIP, v(10, 13500))
         // 운행 20분 계산 18,400원 → 17,600원
         assertEquals(Verdict.GRAB, v(20, 17600))
-        // 운행 24분 계산 20,000원 (상한 포함) → 19,200원
-        assertEquals(Verdict.GRAB, v(24, 19200))
-        // 운행 26분 계산 20,800원 → 상한 넘어 그대로
-        assertEquals(Verdict.SKIP, v(26, 20000))
-        assertEquals(Verdict.GRAB, v(26, 20800))
+        // 운행 23분 계산 19,200원 (구간 끝 포함) → 18,400원
+        assertEquals(Verdict.GRAB, v(23, 18400))
+        // 운행 24분 계산 20,000원 → 구간 밖이라 그대로
+        assertEquals(Verdict.SKIP, v(24, 19200))
+        assertEquals(Verdict.GRAB, v(24, 20000))
+        // 운행 5분 → 구간 밖 (기본요금 그대로)
+        assertEquals(Verdict.SKIP, v(5, 11200))
     }
 
-    @Test fun maxAndOff() {
-        val c = Config.defaults().apply { stepDownMax = 15_000 }
+    @Test fun rangeAndOff() {
+        val c = Config.defaults().apply { stepDownFrom = 8; stepDownTo = 12 }
         assertEquals(Verdict.GRAB, v(10, 13600, c))
-        // 14분 계산 16,000원 > 15,000원 → 낮춰 주지 않음
+        // 14분 → 구간 밖이라 낮춰 주지 않음 (계산 16,000원)
         assertEquals(Verdict.SKIP, v(14, 15200, c))
+        // 6분 → 구간 밖 (계산 12,800원)
+        assertEquals(Verdict.SKIP, v(6, 12000, c))
         assertEquals(Verdict.SKIP, v(10, 13600, Config.defaults().apply { stepDownOn = false }))
     }
 

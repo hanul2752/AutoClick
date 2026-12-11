@@ -502,11 +502,11 @@ object Judge {
         // 시외 할증: 군·읍·면으로 가면 운행 1분당 150원 더함 (스위치).
         val far = ruralFare(context, c, cfg)
         val extra = up + (far?.second ?: 0)
-        // 한 단계 낮아도 수락 (선우): 계산 금액이 설정 금액(기본 2만원) 이하면 추가 요금 한 단계만큼 모자라도 된다.
+        // 한 단계 낮아도 수락 (선우): 운행 시간이 정한 구간(기본 6~23분)이면 추가 요금 한 단계만큼 모자라도 된다.
         val calc = base + extra
         val dis = dislike(context, c.dest, cfg)
         // 비선호지역은 따로 판단 (선우): 한 단계 낮춰 주지 않는다.
-        val down = if (dis != null) 0 else cfg.stepDown(calc)
+        val down = if (dis != null) 0 else cfg.stepDown(c.minutes)
         val need = maxOf(calc - down, dis?.price ?: 0)
         val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") +
             (far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: "")
@@ -589,8 +589,8 @@ object Judge {
         val far = ruralFare(context, c, cfg)
         if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${Config.RURAL_FARE}원 = ${won(far.second)} 더함"
         val calc = cfg.needPrice(c.minutes)?.plus(up + (far?.second ?: 0))
-        val down = if (dis != null) 0 else calc?.let { cfg.stepDown(it) } ?: 0
-        if (calc != null && down > 0) out += "· 한 단계 낮아도 수락: 계산 ${won(calc)} (${won(cfg.stepDownMax)} 이하) → ${won(calc - down)} 이상"
+        val down = if (dis != null) 0 else if (calc == null) 0 else cfg.stepDown(c.minutes)
+        if (calc != null && down > 0) out += "· 한 단계 낮아도 수락: 운행 ${c.minutes}분 (${cfg.stepDownFrom}~${cfg.stepDownTo}분) 계산 ${won(calc)} → ${won(calc - down)} 이상"
         val need = calc?.let { maxOf(it - down, dis?.price ?: 0) }
         out += when {
             need == null -> "· 운행 시간 못 읽음 → 금액 계산 못 함"
