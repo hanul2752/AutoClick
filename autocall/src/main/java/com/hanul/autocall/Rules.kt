@@ -33,6 +33,11 @@ class FixedArea(
     }
 }
 
+/** 할인 구간 한 줄: 운행 [from]~[to]분이면 [price]원 할인. */
+data class Discount(val from: Int, val to: Int, val price: Int) {
+    fun text() = "${from}~${to}분 %,d원".format(price)
+}
+
 /** 설정. */
 class Config(
     /** 출발지까지 최대 거리(km). 넘으면 무조건 안 잡음 (0 이하는 기본값 3km). */
@@ -69,17 +74,19 @@ class Config(
     }
 
     /**
-     * 할인 구간 (선우, 12-11): 운행 [stepDownFrom]~[stepDownTo]분 콜은 계산 금액보다 [stepDownPrice]원 싸도 수락.
-     * 예: 6~23분(계산 12,800~19,200원), 8분 13,600원 → 12,800원 이상이면 수락. 기본요금 이하 금액은 늘 수락은 직접.
+     * 할인 구간 (선우, 12-11): 운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락.
+     * 단계는 더해진다: 1단계 6~15분 800원, 2단계 15~20분 800원 → 16~20분은 1,600원 할인.
+     * 운행 시간이 든 가장 뒤 단계까지의 금액을 모두 더한다 (겹치는 15분은 2단계 = 1,600원).
      */
     var stepDownOn: Boolean = true
-    var stepDownFrom: Int = 6
-    var stepDownTo: Int = 23
-    var stepDownPrice: Int = 800
+    val discounts: MutableList<Discount> = mutableListOf(Discount(6, 23, 800))
 
-    /** 운행 [minutes]분 콜이 할인 구간이면 할인 금액(원), 아니면 0. */
-    fun stepDown(minutes: Int?): Int =
-        if (stepDownOn && stepDownPrice > 0 && minutes != null && minutes >= stepDownFrom && minutes <= stepDownTo) stepDownPrice else 0
+    /** 운행 [minutes]분 콜의 할인 금액(원). 구간에 없으면 0. */
+    fun stepDown(minutes: Int?): Int {
+        if (!stepDownOn || minutes == null) return 0
+        val k = discounts.indexOfLast { minutes >= it.from && minutes <= it.to }
+        return if (k < 0) 0 else totalDiscount(discounts, k)
+    }
 
     /** 새로고침을 누를 앱: kakao(카카오만), tmap(티맵만), both(둘 다, 0.2초 차이로). */
     var refreshApps: String = "kakao"
@@ -149,9 +156,13 @@ class Config(
         .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
         .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
-        .put("stepDownOn", stepDownOn).put("stepDownFrom", stepDownFrom).put("stepDownTo", stepDownTo).put("stepDownPrice", stepDownPrice)
+        .put("stepDownOn", stepDownOn)
+        .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price)) } })
 
     companion object {
+        /** 할인 구간: [k]단계(0부터)까지 더한 할인 금액. */
+        fun totalDiscount(list: List<Discount>, k: Int): Int = list.take(k + 1).sumOf { it.price.coerceAtLeast(0) }
+
         /** 탈출모드: 기본 시간 뒤 1분당 금액. */
         const val ESCAPE_FARE = 300
         /** 업단가: 운행 1분당 더하는 금액. */
@@ -229,9 +240,12 @@ class Config(
             c.escapeOn = o.optBoolean("escapeOn", false)
             c.escapeSaved = o.optString("escapeSaved", "")
             c.stepDownOn = o.optBoolean("stepDownOn", true)
-            c.stepDownFrom = o.optInt("stepDownFrom", 6).coerceAtLeast(0)
-            c.stepDownTo = o.optInt("stepDownTo", 23).coerceAtLeast(0)
-            c.stepDownPrice = o.optInt("stepDownPrice", 800).coerceAtLeast(0)
+            o.optJSONArray("discounts")?.let { a ->
+                c.discounts.clear()
+                for (i in 0 until a.length()) a.optJSONObject(i)?.let { d ->
+                    c.discounts += Discount(d.optInt("from", 0).coerceAtLeast(0), d.optInt("to", 0).coerceAtLeast(0), d.optInt("price", 0).coerceAtLeast(0))
+                }
+            }
             return c
         }
 

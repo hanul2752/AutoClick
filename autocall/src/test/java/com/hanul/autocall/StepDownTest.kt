@@ -24,7 +24,7 @@ class StepDownTest {
     }
 
     @Test fun rangeAndOff() {
-        val c = Config.defaults().apply { stepDownFrom = 8; stepDownTo = 12 }
+        val c = Config.defaults().apply { discounts.clear(); discounts += Discount(8, 12, 800) }
         assertEquals(Verdict.GRAB, v(10, 13600, c))
         // 14분 → 구간 밖이라 낮춰 주지 않음 (계산 16,000원)
         assertEquals(Verdict.SKIP, v(14, 15200, c))
@@ -35,10 +35,27 @@ class StepDownTest {
 
     @Test fun customPrice() {
         // 할인 금액 1,600원, 구간 6~30분: 30분 계산 22,400원 → 20,800원 이상
-        val c = Config.defaults().apply { stepDownPrice = 1600; stepDownTo = 30 }
+        val c = Config.defaults().apply { discounts.clear(); discounts += Discount(6, 30, 1600) }
         assertEquals(Verdict.GRAB, v(30, 20800, c))
         assertEquals(Verdict.SKIP, v(30, 20700, c))
         assertEquals(Verdict.GRAB, v(10, 12800, c))
+    }
+
+    @Test fun severalZones() {
+        // 단계는 더해짐: 1단계 6~15분 800원, 2단계 15~20분 800원 → 16~20분 1,600원, 겹치는 15분은 2단계
+        val c = Config.defaults().apply { discounts.clear(); discounts += Discount(6, 15, 800); discounts += Discount(15, 20, 800) }
+        assertEquals(800, c.stepDown(14))
+        assertEquals(1600, c.stepDown(15))
+        assertEquals(1600, c.stepDown(20))
+        assertEquals(0, c.stepDown(21))
+        assertEquals(0, c.stepDown(5))
+        // 18분 계산 17,600원 → 16,000원 이상
+        assertEquals(Verdict.GRAB, v(18, 16000, c))
+        assertEquals(Verdict.SKIP, v(18, 15900, c))
+        assertEquals(Verdict.SKIP, v(21, 17600, c))
+        // 3단계 21~25분 400원 → 2,000원
+        c.discounts += Discount(21, 25, 400)
+        assertEquals(2000, c.stepDown(22))
     }
 
     @Test fun basePriceOrLowerOpens() {

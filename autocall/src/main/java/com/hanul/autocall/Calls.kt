@@ -590,7 +590,7 @@ object Judge {
         if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${Config.RURAL_FARE}원 = ${won(far.second)} 더함"
         val calc = cfg.needPrice(c.minutes)?.plus(up + (far?.second ?: 0))
         val down = if (dis != null) 0 else if (calc == null) 0 else cfg.stepDown(c.minutes)
-        if (calc != null && down > 0) out += "· 할인 구간 ${cfg.stepDownFrom}~${cfg.stepDownTo}분 ${won(down)} 할인: 계산 ${won(calc)} → ${won(calc - down)} 이상"
+        if (calc != null && down > 0) out += "· 할인 구간 운행 ${c.minutes}분 ${won(down)} 할인: 계산 ${won(calc)} → ${won(calc - down)} 이상"
         val need = calc?.let { maxOf(it - down, dis?.price ?: 0) }
         out += when {
             need == null -> "· 운행 시간 못 읽음 → 금액 계산 못 함"
