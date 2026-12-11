@@ -34,7 +34,8 @@ class FixedArea(
 }
 
 /** 할인 구간 한 줄: 운행 [from]~[to]분이면 [price]원 할인. */
-data class Discount(val from: Int, val to: Int, val price: Int) {
+/** 할인 구간 한 줄. [on]: 줄마다 적용 체크 (선우, 12-11). */
+data class Discount(val from: Int, val to: Int, val price: Int, val on: Boolean = true) {
     fun text() = (if (from == to) "${from}분" else "${from}~${to}분") + " %,d원".format(price)
 }
 
@@ -166,12 +167,12 @@ class Config(
         .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
         .put("stepDownOn", stepDownOn)
         .put("preferKm", preferKm).put("preferPrice", preferPrice)
-        .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price)) } })
+        .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price).put("on", it.on)) } })
 
     companion object {
         /** 할인 구간: 운행 [minutes]분이 든 줄의 금액을 모두 더한 할인 금액. */
         fun discountAt(list: List<Discount>, minutes: Int): Int =
-            list.filter { minutes >= it.from && minutes <= it.to }.sumOf { it.price.coerceAtLeast(0) }
+            list.filter { it.on && minutes >= it.from && minutes <= it.to }.sumOf { it.price.coerceAtLeast(0) }
 
         /** 할인 구간을 실제 적용으로 펼친다: 6~20분 800 + 15~20분 800 → [6~14분 800, 15~20분 1,600]. 할인 0인 분은 뺀다. */
         fun discountPlan(list: List<Discount>): List<Discount> {
@@ -269,7 +270,7 @@ class Config(
             o.optJSONArray("discounts")?.let { a ->
                 c.discounts.clear()
                 for (i in 0 until a.length()) a.optJSONObject(i)?.let { d ->
-                    c.discounts += Discount(d.optInt("from", 0).coerceAtLeast(0), d.optInt("to", 0).coerceAtLeast(0), d.optInt("price", 0).coerceAtLeast(0))
+                    c.discounts += Discount(d.optInt("from", 0).coerceAtLeast(0), d.optInt("to", 0).coerceAtLeast(0), d.optInt("price", 0).coerceAtLeast(0), d.optBoolean("on", true))
                 }
             }
             return c

@@ -31,3 +31,12 @@ class PreferTest {
         assertEquals(Verdict.OPEN, v(1.0, 20, 13_000, cfg().apply { preferPrice = 0 }))
     }
 }
+
+/** 할인 구간 줄마다 적용 체크 (선우, 12-11). */
+class DiscountOnTest {
+    @Test fun offRowIgnored() {
+        val list = listOf(Discount(6, 20, 800), Discount(15, 20, 800, on = false))
+        assertEquals(800, Config.discountAt(list, 16))
+        assertEquals(listOf(Discount(6, 20, 800)), Config.discountPlan(list))
+    }
+}

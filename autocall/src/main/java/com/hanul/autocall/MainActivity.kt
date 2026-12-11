@@ -344,7 +344,7 @@ class MainActivity : Activity() {
             "요금" to listOf(
                 "기본요금" to "기본 시간까지는 정한 기본요금 이상이면 잡습니다.",
                 "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더합니다. (예: 5분 12,000원, 이후 2분마다 800원 추가 → 8분 운행은 13,600원 이상)",
-                "할인 구간" to "운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락합니다. '+ 구간 추가'로 구간을 더 넣으면 겹치는 시간은 할인이 더해집니다. 비선호지역은 할인하지 않습니다. (예: 6~20분 800원, 15~20분 800원 → 6~14분 800원, 15~20분 1,600원 할인) 구간 줄을 길게 누르면 지울 수 있습니다.",
+                "할인 구간 설정" to "운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락합니다. '+ 구간 추가'로 구간을 더 넣으면 겹치는 시간은 할인이 더해집니다. 비선호지역은 할인하지 않습니다. (예: 6~20분 800원, 15~20분 800원 → 6~14분 800원, 15~20분 1,600원 할인) 줄 끝 적용 체크를 끄면 그 줄은 쓰지 않습니다. 줄을 길게 누르면 지울 수 있습니다.",
                 "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 총 운행 시간 1분당 150원을 추가합니다.",
                 "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 150원씩 추가합니다. 귀환모드에는 더하지 않습니다.",
                 null to "(시외 할증과 업단가를 둘 다 켜면 1분당 300원입니다.)",
@@ -864,12 +864,16 @@ class MainActivity : Activity() {
         // 할인 구간 줄: 시작 분·끝 분·할인 금액 (+ 추가로 여러 줄, ✕로 지움)
         val discountRows = mutableListOf<Triple<EditText, EditText, EditText>>()
         val discountBox = vbox(6)
+        // 줄마다 맨 끝 '적용' 체크 (선우)
+        val discountOn = mutableMapOf<Triple<EditText, EditText, EditText>, CheckBox>()
+        fun onOf(trip: Triple<EditText, EditText, EditText>) = discountOn[trip]?.isChecked ?: true
         // 겹치는 구간은 더해짐 (선우): 줄 아래에 실제 적용 '6~14분 800원 · 15~20분 1,600원'
         val discountPlan = label("", 13f, Palette.ACCENT, BOLD).apply { setPadding(dp(2), dp(6), 0, 0); setLineSpacing(0f, 1.3f) }
         fun drawSums() {
-            val list = discountRows.map { (f, t, p) ->
+            val list = discountRows.map { trip ->
+                val (f, t, p) = trip
                 val a = f.longValue(0, 0, 10_000).toInt(); val b = t.longValue(0, 0, 10_000).toInt()
-                Discount(minOf(a, b), maxOf(a, b), p.longValue(0, 0, 100_000_000).toInt())
+                Discount(minOf(a, b), maxOf(a, b), p.longValue(0, 0, 100_000_000).toInt(), onOf(trip))
             }
             val plan = Config.discountPlan(list)
             discountPlan.text = if (plan.isEmpty()) "" else "적용: " + plan.joinToString(" · ") { it.text() }
@@ -897,12 +901,26 @@ class MainActivity : Activity() {
             row.addView(label("분", 15f, Palette.TEXT, BOLD))
             row.addView(p, lp(0, WRAP, 1.7f))
             row.addView(label("원", 15f, Palette.TEXT, BOLD))
+            // 맨 끝 '적용' 체크: 끄면 그 줄은 계산에서 빠지고 흐리게 (선우)
+            val onBox = CheckBox(this).apply {
+                isChecked = d.on
+                buttonTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
+                minWidth = 0; minimumWidth = 0
+                setPadding(0, 0, 0, 0)
+            }
+            fun dim() { listOf(f, t, p).forEach { it.alpha = if (onBox.isChecked) 1f else 0.45f } }
+            onBox.setOnCheckedChangeListener { _, _ -> dim(); drawSums() }
+            discountOn[trip] = onBox
+            dim()
+            row.addView(onBox, lp(WRAP, dp(44)))
             // ✕ 대신 줄을 길게 눌러 지움 (선우: ✕ 없애기). 칸·글자 어디를 길게 눌러도 됨.
             val askDelete = View.OnLongClickListener {
                 AlertDialog.Builder(this)
+                    .setTitle("할인 구간 설정")
                     .setMessage("${f.text}~${t.text}분 ${p.text}원 구간을 지우시겠습니까?")
                     .setPositiveButton("지우기") { _, _ ->
                         discountRows.remove(trip)
+                        discountOn.remove(trip)
                         discountBox.removeView(row)
                         drawSums()
                     }
@@ -911,7 +929,7 @@ class MainActivity : Activity() {
                 true
             }
             row.setOnLongClickListener(askDelete)
-            for (i in 0 until row.childCount) row.getChildAt(i).setOnLongClickListener(askDelete)
+            for (i in 0 until row.childCount) row.getChildAt(i).takeIf { it !== onBox }?.setOnLongClickListener(askDelete)
             discountBox.addView(row, lp(MATCH, WRAP))
             drawSums()
         }
@@ -1032,7 +1050,7 @@ class MainActivity : Activity() {
                     addView(stepPrice, lp(0, WRAP, 1f).apply { marginStart = dp(6) })
                     addView(unitLabel("원"))
                 }, lp(MATCH, WRAP))
-                addView(excludeRow("할인 구간", stepDownOn, null, "적용") { stepDownOn = it }, lp(MATCH, WRAP))
+                addView(excludeRow("할인 구간 설정", stepDownOn, null, "적용") { stepDownOn = it }, lp(MATCH, WRAP))
                 addView(discountBox, lp(MATCH, WRAP))
                 addView(discountPlan, lp(MATCH, WRAP))
                 addView(pickLink("+ 구간 추가") {
@@ -1094,10 +1112,11 @@ class MainActivity : Activity() {
                 c.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
                 c.stepDownOn = stepDownOn
                 c.discounts.clear()
-                discountRows.forEach { (f, t, p) ->
+                discountRows.forEach { trip ->
+                    val (f, t, p) = trip
                     val a = f.longValue(0, 0, 10_000).toInt(); val b = t.longValue(0, 0, 10_000).toInt()
                     val won = p.longValue(0, 0, 100_000_000).toInt()
-                    c.discounts += Discount(minOf(a, b), maxOf(a, b), won)
+                    c.discounts += Discount(minOf(a, b), maxOf(a, b), won, onOf(trip))
                 }
                 save()
                 render()
