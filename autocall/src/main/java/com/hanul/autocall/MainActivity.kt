@@ -211,8 +211,6 @@ class MainActivity : Activity() {
             setPadding(0, dp(12), 0, dp(2))
         })
         addView(label("콜 대기 화면에서 메뉴의 ▶를 누르십시오", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
-        // 요금 모드 (선우, 12-12): 평소·비·눈·탈출 중 하나. 아래 체크박스가 묶음으로 바뀐다.
-        addView(modeRow(), lp(MATCH, WRAP).apply { topMargin = dp(12) })
         // 할인·시외 할증·업단가 바로 켜고 끄기 (선우). 기본설정의 같은 항목과 같은 값. 바꾸는 즉시 저장.
         addView(quickRows(), lp(MATCH, WRAP))
         // 테스트 모드 두 줄: 켜면 새로고침하며 콜을 찾고 판단만, 수락은 안 누름. 바꾸는 즉시 저장.
@@ -230,23 +228,9 @@ class MainActivity : Activity() {
         }, lp(WRAP, WRAP).apply { topMargin = dp(10) })
     }
 
-    /** 요금 모드 한 줄: 평소 · 비·눈 · 탈출 (하나만). 탈출은 시내 콜을 수락하면 저절로 꺼지고 탈출 전 모드로 돌아간다. */
-    private fun modeRow() = hbox(4).apply {
-        background = roundRect(Palette.SOFT, dp(24).toFloat())
-        setPadding(dp(4), dp(4), dp(4), dp(4))
-        val now = cfg.fareMode
-        for (m in FareMode.values()) {
-            val on = m == now
-            addView(pillButton(m.label, if (on) Palette.ACCENT else Palette.SOFT, if (on) Palette.CARD else Palette.TEXT, heightDp = 40) {
-                // 같은 모드는 그대로, 탈출 중 탈출을 다시 누르면 탈출 끄기
-                if (m != cfg.fareMode || m == FareMode.ESCAPE) { ConfigStore.setFareMode(this@MainActivity, m); render() }
-            }.apply { isSelected = on }, lp(0, dp(40), 1f))
-        }
-    }
-
     /**
-     * 메인 요금 칸: 구간 할인 · 업단가 · 시외 할증 (이름 왼쪽, 체크 오른쪽 — 앱 전체 같은 모양, 선우 12-12).
-     * 구간 할인과 업단가는 함께 안 켜짐. 탈출 중에는 셋 다 꺼지고 흐리게, 누를 수 없음. 아래에 탈출 금액 한 줄.
+     * 메인 요금 칸: 구간 할인 · 업단가 · 시외 할증 · 탈출모드 (이름 왼쪽, 체크 오른쪽 — 앱 전체 같은 모양, 선우 12-12).
+     * 업단가 켜면 구간 할인 꺼짐, 끄면 켜짐 (함께 안 켜짐). 탈출모드를 켜면 세 칸이 꺼지고 흐리게, 끄면 켜기 전 체크로 돌아옴.
      */
     private fun quickRows() = vbox(0).apply {
         setPadding(dp(8), dp(4), dp(8), 0)
@@ -261,6 +245,11 @@ class MainActivity : Activity() {
                 alpha = 0.35f
                 (getChildAt(1) as? CheckBox)?.isEnabled = false
             }
+        }, lp(MATCH, WRAP))
+        // 탈출모드: 켤 때 지금 설정을 기억하고 세 칸을 끈다. 끌 때(직접 끄거나 시내 콜 수락) 그 설정으로 되돌린다.
+        addView(switchRow("탈출모드", esc) { on ->
+            if (on) ConfigStore.escapeStart(this@MainActivity) else ConfigStore.escapeEnd(this@MainActivity)
+            render()
         }, lp(MATCH, WRAP))
         if (esc) addView(label("칠한 칸만 · ${minSec(cfg.baseMinutes)} %,d원 + 1분 %,d원".format(cfg.basePrice, Config.ESCAPE_FARE), 14f, Palette.ACCENT, HEAVY).apply {
             gravity = Gravity.CENTER
@@ -340,6 +329,9 @@ class MainActivity : Activity() {
             buttonTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
             minHeight = dp(44)
             setOnCheckedChangeListener { _, v -> onChange(v) }
+        }.also { box ->
+            // 이름을 눌러도 체크가 바뀜 (흐린 줄은 안 바뀜)
+            setOnClickListener { if (box.isEnabled) box.toggle() }
         })
     }
 
@@ -363,7 +355,7 @@ class MainActivity : Activity() {
                 "구간 할인 설정" to "운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락합니다. '+ 구간 추가'로 구간을 더 넣으면 겹치는 시간은 할인이 더해집니다. (예: 6~20분 800원, 15~20분 800원 → 6~14분 800원, 15~20분 1,600원 할인) 줄 끝 적용 체크를 끄면 그 줄은 쓰지 않습니다. 줄을 길게 누르면 지울 수 있습니다.",
                 "할인 안 하는 콜" to "시외 콜(출발이나 도착이 군·읍·면·리)과 비선호지역 콜은 구간 할인을 하지 않습니다. 시외 할증을 꺼 두어도 같습니다.",
                 "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 총 운행 시간 1분당 150원을 추가합니다.",
-                "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 150원씩 추가합니다. 귀환모드에는 더하지 않습니다.",
+                "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 150원씩 추가합니다. 켜면 구간 할인이 꺼지고, 끄면 구간 할인이 다시 켜집니다. 귀환모드에는 더하지 않습니다.",
                 null to "(시외 할증과 업단가를 둘 다 켜면 1분당 300원입니다.)",
                 "비선호지역" to "칸마다 지역명(쉼표로 여러 개)과 금액을 넣습니다. 정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액보다 적으면 잡지 않습니다. 계산 금액이 더 크면 계산 금액을 쓰고, 여러 칸에 들면 가장 큰 금액을 씁니다.",
             ),
@@ -379,17 +371,12 @@ class MainActivity : Activity() {
                 "군·읍·면 도착" to "도착지가 군·읍·면(리 포함)이고 2만원보다 적으면 상세 창만 띄워 두고 기다립니다.",
                 "제휴 + 경유" to "제휴와 경유가 둘 다 있는 콜은 상세 창만 띄워 두고 기다립니다.",
             ),
-            "요금 모드" to listOf(
-                "평소" to "구간 할인·시외 할증을 켜고 업단가를 끕니다.",
-                "비·눈" to "업단가·시외 할증을 켜고 구간 할인을 끕니다.",
-                "탈출" to "탈출모드를 켭니다. 구간 할인·시외 할증·업단가는 꺼지고 흐리게 보입니다. 탈출이 끝나면 켜기 전대로 돌아옵니다.",
-                null to "(업단가를 켜면 구간 할인이 꺼지고, 업단가를 끄면 구간 할인이 다시 켜집니다.)",
-            ),
             "탈출모드" to listOf(
                 "잡는 콜" to "빨갛게 칠한 지역만 수락합니다.",
+                "켤 때" to "구간 할인·시외 할증·업단가가 꺼집니다. 탈출모드를 끄면 켜기 전 체크로 돌아갑니다.",
                 "금액" to "기본 시간까지는 기본요금, 그 뒤로 1분당 300원씩 더한 금액 이상이면 잡습니다. 추가 요금·업단가·시외 할증·비선호지역은 보지 않습니다. (예: 5분 12,000원이면 30분 운행은 12,000원 + 25분 × 300원 = 19,500원 이상)",
                 "지키는 것" to "최대 출발지 거리와 운행 제외 지역은 그대로 지켭니다.",
-                "끝날 때" to "콜수락지도에 칠한 곳으로 가는 콜을 수락하면(바로콜이든 직접이든) 저절로 꺼지고, 켜기 전 설정과 모드(평소·비·눈)로 돌아갑니다. 탈출 단추를 다시 누르거나 탈출 전 모드를 눌러도 켜기 전 체크 그대로 돌아갑니다.",
+                "끝날 때" to "콜수락지도에 칠한 곳으로 가는 콜을 수락하면(바로콜이든 직접이든) 저절로 꺼지고, 켜기 전 설정으로 돌아갑니다.",
             ),
         )
         parts.forEach { (title, rows) ->
@@ -418,7 +405,6 @@ class MainActivity : Activity() {
         val rows = listOf(
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
             "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
-            "요금 모드" to c.fareMode.label,
             "업단가" to upSummary(c),
             "시외 할증" to (if (c.ruralFareOn) "군·읍·면 출발·도착 1분당 +150원" else "적용 안 함"),
             "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
