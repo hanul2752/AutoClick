@@ -544,7 +544,7 @@ object Judge {
         // 시외 할증: 군·읍·면으로 가면 운행 1분당 150원 더함 (스위치).
         val far = ruralFare(context, c, cfg)
         val extra = up + (far?.second ?: 0)
-        // 할인 구간 (선우): 운행 시간이 정한 구간(기본 6~23분)이면 할인 금액(기본 800원)만큼 싸도 된다.
+        // 구간 할인 (선우): 운행 시간이 정한 구간(기본 6~23분)이면 할인 금액(기본 800원)만큼 싸도 된다.
         val calc = base + extra
         val dis = dislike(context, c.dest, cfg)
         // 비선호지역은 따로 판단 (선우): 할인하지 않는다. 시외 할증이 붙는 콜(출발·도착 중 하나라도 군·읍·면·리)도 할인하지 않는다 (선우 12-11, 할증 스위치와 상관없이).
@@ -552,7 +552,7 @@ object Judge {
         val need = maxOf(calc - down, dis?.price ?: 0)
         val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") +
             (far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: "")
-        val downText = if (down > 0) " (할인 구간 %,d원)".format(calc - down) else ""
+        val downText = if (down > 0) " (구간 할인 %,d원)".format(calc - down) else ""
         // 선호도착지 금액 (선우): 계산 금액보다 낮아도 이 금액 이상이면 수락.
         if (c.price < calc - down) {
             val why = "운행 ${c.minutes}분$plus → %,d원$downText 미만".format(calc)
@@ -569,7 +569,7 @@ object Judge {
         }
         // 목록에서 도착지가 잘렸으면 운행 제외 지역이 가려졌을 수 있어 열어서 본다.
         if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
-        val label = (if (c.price < calc) "운행 ${c.minutes}분$plus %,d원 · 할인 구간 %,d원 이상".format(calc, need)
+        val label = (if (c.price < calc) "운행 ${c.minutes}분$plus %,d원 · 구간 할인 %,d원 이상".format(calc, need)
             else "운행 ${c.minutes}분$plus %,d원 이상".format(need)) +
             (dis?.takeIf { it.price > calc - down }?.let { " (비선호 '${it.name}' 설정 금액)" } ?: "")
         // 군·읍·면: 설정 금액 미만이면 조건이 맞아도 수락은 직접 (설정한 시간 열어 둠).
@@ -640,8 +640,8 @@ object Judge {
         val calc = cfg.needPrice(c.minutes)?.plus(up + (far?.second ?: 0))
         val farDest = farPlace(context, c)
         val down = if (dis != null || farDest != null) 0 else if (calc == null) 0 else cfg.stepDown(c.minutes)
-        if (calc != null && farDest != null && cfg.stepDown(c.minutes) > 0) out += "· 할인 구간: 시외 '$farDest' 콜이라 할인 안 함"
-        if (calc != null && down > 0) out += "· 할인 구간 운행 ${c.minutes}분 ${won(down)} 할인: 계산 ${won(calc)} → ${won(calc - down)} 이상"
+        if (calc != null && farDest != null && cfg.stepDown(c.minutes) > 0) out += "· 구간 할인: 시외 '$farDest' 콜이라 할인 안 함"
+        if (calc != null && down > 0) out += "· 구간 할인 운행 ${c.minutes}분 ${won(down)} 할인: 계산 ${won(calc)} → ${won(calc - down)} 이상"
         val need = calc?.let { maxOf(it - down, dis?.price ?: 0) }
         out += when {
             need == null -> "· 운행 시간 못 읽음 → 금액 계산 못 함"

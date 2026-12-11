@@ -33,8 +33,8 @@ class FixedArea(
     }
 }
 
-/** 할인 구간 한 줄: 운행 [from]~[to]분이면 [price]원 할인. */
-/** 할인 구간 한 줄. [on]: 줄마다 적용 체크 (선우, 12-11). */
+/** 구간 할인 한 줄: 운행 [from]~[to]분이면 [price]원 할인. */
+/** 구간 할인 한 줄. [on]: 줄마다 적용 체크 (선우, 12-11). */
 data class Discount(val from: Int, val to: Int, val price: Int, val on: Boolean = true) {
     fun text() = (if (from == to) "${from}분" else "${from}~${to}분") + " %,d원".format(price)
 }
@@ -73,7 +73,7 @@ class Config(
     }
 
     /**
-     * 할인 구간 (선우, 12-11): 운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락.
+     * 구간 할인 (선우, 12-11): 운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락.
      * 구간은 여러 개, 겹치면 더한다 (선우): 6~20분 800원 + 15~20분 800원 → 6~14분 800원, 15~20분 1,600원.
      */
     var stepDownOn: Boolean = true
@@ -122,7 +122,7 @@ class Config(
 
     /**
      * 선호도착지 추가 거리 (선우, 12-11): 선호도착지 콜은 최대 출발지 거리보다 [preferKm]km 더 멀어도 잡는다.
-     * 금액은 보통 콜과 같음(할인 구간 그대로). 0이면 안 씀.
+     * 금액은 보통 콜과 같음(구간 할인 그대로). 0이면 안 씀.
      */
     var preferKm: Double = 0.0
 
@@ -174,11 +174,11 @@ class Config(
         .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price).put("on", it.on)) } })
 
     companion object {
-        /** 할인 구간: 운행 [minutes]분이 든 줄의 금액을 모두 더한 할인 금액. */
+        /** 구간 할인: 운행 [minutes]분이 든 줄의 금액을 모두 더한 할인 금액. */
         fun discountAt(list: List<Discount>, minutes: Int): Int =
             list.filter { it.on && minutes >= it.from && minutes <= it.to }.sumOf { it.price.coerceAtLeast(0) }
 
-        /** 할인 구간을 실제 적용으로 펼친다: 6~20분 800 + 15~20분 800 → [6~14분 800, 15~20분 1,600]. 할인 0인 분은 뺀다. */
+        /** 구간 할인을 실제 적용으로 펼친다: 6~20분 800 + 15~20분 800 → [6~14분 800, 15~20분 1,600]. 할인 0인 분은 뺀다. */
         fun discountPlan(list: List<Discount>): List<Discount> {
             val max = list.maxOfOrNull { it.to }?.coerceAtMost(1_000) ?: return emptyList()
             val out = mutableListOf<Discount>()

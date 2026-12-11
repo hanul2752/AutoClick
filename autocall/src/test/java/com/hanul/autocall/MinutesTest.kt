@@ -17,7 +17,7 @@ class MinutesTest {
         val c = CallReader.list(Snapshot(listOf(row) + inside, setOf("app")), listOf("새로고침")).single()
         assertEquals(16, c.minutes)
         assertEquals(1.9, c.startKm!!, 0.001)
-        // 16분 → 16,800원 필요인데 16,000원 → 안 잡음 (할인 구간을 끈 경우)
+        // 16분 → 16,800원 필요인데 16,000원 → 안 잡음 (구간 할인을 끈 경우)
         assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { stepDownOn = false }, false).verdict)
     }
 
