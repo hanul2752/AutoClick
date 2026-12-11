@@ -211,6 +211,8 @@ class MainActivity : Activity() {
             setPadding(0, dp(12), 0, dp(2))
         })
         addView(label("콜 대기 화면에서 메뉴의 ▶를 누르십시오", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
+        // 할인·시외 할증·업단가 바로 켜고 끄기 (선우). 기본설정의 같은 항목과 같은 값. 바꾸는 즉시 저장.
+        addView(quickRow(), lp(MATCH, WRAP))
         // 테스트 모드 두 줄: 켜면 새로고침하며 콜을 찾고 판단만, 수락은 안 누름. 바꾸는 즉시 저장.
         addView(switchRow("카카오 테스트 모드", cfg.practice) { on ->
             cfg.practice = on; save(); render()
@@ -230,6 +232,28 @@ class MainActivity : Activity() {
             background = roundRect(Palette.ACCENT_SOFT, dp(14).toFloat())
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }, lp(WRAP, WRAP).apply { topMargin = dp(10) })
+    }
+
+    /** 메인 한 줄: 할인 · 시외 할증 · 업단가 체크박스. */
+    private fun quickRow() = hbox(0).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(48)
+        setPadding(dp(4), dp(4), dp(4), 0)
+        val items = listOf<Triple<String, Boolean, (Boolean) -> Unit>>(
+            Triple("할인", cfg.stepDownOn) { on -> cfg.stepDownOn = on },
+            Triple("시외 할증", cfg.ruralFareOn) { on -> cfg.ruralFareOn = on },
+            Triple("업단가", cfg.upOn) { on -> cfg.upOn = on },
+        )
+        for ((name, checked, set) in items) addView(CheckBox(context).apply {
+            text = name
+            isChecked = checked
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = BOLD
+            setTextColor(Palette.TEXT)
+            buttonTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
+            minHeight = dp(44)
+            setOnCheckedChangeListener { _, v -> set(v); save(); render() }
+        }, lp(0, WRAP, 1f))
     }
 
     private fun toggleMenu() {
