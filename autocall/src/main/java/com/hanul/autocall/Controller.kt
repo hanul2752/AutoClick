@@ -15,7 +15,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 
 /**
- * 플로팅 메뉴: ▶/■, 설정, 접기, 닫기 (판정·글자 버튼은 기록으로 대신해 삭제, 선우).
+ * 플로팅 메뉴: 시작·정지(바로콜 마크), 설정, 접기, 닫기 (판정·글자 버튼은 기록으로 대신해 삭제, 선우).
  * 아무 곳이나 누른 채 끌면 옮겨지고, 위치는 화면 크기(폴드 접힘/펼침)별로 기억한다.
  */
 class Controller(private val service: CallService) {
@@ -67,6 +67,8 @@ class Controller(private val service: CallService) {
         root.alpha = Prefs.alphaFor(prefs.controllerTransparency)
         runCatching { wm.addView(root, params) }.onSuccess { shown = true }
         apply()
+        // 처음부터 상태 모양을 맞춰 둔다 (기본 모양이 그대로 보이지 않게).
+        showState()
     }
 
     /** 폴드폰 접기·펼치기, 회전: 그 화면에서 쓰던 위치로 옮긴다. */
@@ -85,8 +87,9 @@ class Controller(private val service: CallService) {
     fun setRunning(value: Boolean) {
         running = value
         if (!shown) return
-        // 시작 버튼은 ▶ 대신 바로콜 마크(번개 그대로), 찾는 중이면 정지 ■ (선우).
-        playIcon.shape = if (value) StateIcon.Shape.STOP else StateIcon.Shape.MARK
+        // 시작 버튼은 늘 바로콜 마크. 찾는 중이면 번개 반짝임 (네모 ■ 대신, 선우). 누르면 멈춤.
+        playIcon.shape = StateIcon.Shape.MARK
+        playIcon.blink = value
         play.contentDescription = if (value) "정지" else "시작"
         playSpin.spin(value)
         bubbleSpin.spin(value)
@@ -155,7 +158,7 @@ class Controller(private val service: CallService) {
         pill.setPadding(sdp(6), sdp(8), sdp(6), sdp(8))
         pill.elevation = sdp(10).toFloat()
         pill.gravity = Gravity.CENTER_HORIZONTAL
-        // ▶/■ 모양은 접힌 동그라미와 같은 크기 (선우): 안쪽 반지름이 둘 다 (54/2 - 7)dp = 20dp.
+        // 마크는 접힌 동그라미와 같은 크기 (선우): 안쪽 반지름이 둘 다 (54/2 - 7)dp = 20dp.
         playIcon = StateIcon(ctx, (sdp(52) - sdp(54)) / 2f + sdp(3).toFloat() + sdp(4).toFloat()).apply {
             shape = StateIcon.Shape.MARK
             color = Palette.CARD
