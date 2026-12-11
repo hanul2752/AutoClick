@@ -280,6 +280,9 @@ object CallReader {
         return Call(walkKm(all) ?: all.firstNotNullOfOrNull { km(it) }, minutes(all), price(all), start, dest, all.joinToString(" "))
     }
 
+    /** 팝업의 콜 제외 단어: 팝업에서 읽은 글자([popup]의 full, 뒤에 깔린 목록 제외)에서만 찾는다. */
+    fun popupNever(c: Call, cfg: Config): String? = Text.containsAny(c.full, Text.words(cfg.activeNever))
+
     /** 콜카드: 콜 리스트 위쪽에 따로 뜨는 카드 (가깝거나 우선배차 콜). [close]는 카드를 지우는 X 버튼 (못 찾으면 null). */
     /** [waitConfirm]: '프로 단독배정' 콜카드인데 '확인' 버튼이 아직 안 보임 (카드를 눌러도 상세가 안 뜬다 · 선우 12-11). */
     class Card(val call: Call, val box: Box, val close: Node?, val waitConfirm: Boolean = false)

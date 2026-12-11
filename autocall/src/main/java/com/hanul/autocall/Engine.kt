@@ -429,7 +429,9 @@ class Engine(
             val call = CallReader.popup(s)
             // (팝업은 카카오 모양: 확인·넘기기)
             val pk = popupKey(call)
-            val never = Text.containsAny(s.nodes.joinToString(" ") { it.text }, Text.words(cfg.activeNever))
+            // 콜 제외 단어는 팝업 글자에서만 본다. 예전엔 화면 전체(뒤에 깔린 목록 포함)를 봐서, 목록에 '예약콜 리스트' 제목이나
+            // '탁송' 줄이 보이면 모든 팝업을 '넘기기' 했다 (12-12 점검). 팝업 위쪽 글자는 상세에서 다시 본다 (상세 판정도 콜 제외 단어 확인).
+            val never = CallReader.popupNever(call, cfg)
             val again = never != null || (pk.isNotEmpty() && (pk in rejected || pk in stuck)) || (call.dest.isNotEmpty() && rejected.seen(call)) || (pk.isEmpty() && now - lastPopupRejectAt < POPUP_AGAIN_MS)
             if (again) {
                 val why = if (never != null) "콜 제외 단어 '$never' → 넘기기" else "상세에서 안 잡은 콜 → 넘기기"
