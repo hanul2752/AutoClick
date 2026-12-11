@@ -310,8 +310,8 @@ val Config.fareMode: FareMode get() = when { escapeOn -> FareMode.ESCAPE; upOn -
 /** 구간 할인 켜고 끄기: 켜면 업단가는 꺼진다 (서로 함께 안 켜짐). */
 fun Config.setStepDown(on: Boolean) { stepDownOn = on; if (on) upOn = false }
 
-/** 업단가 켜고 끄기: 켜면 구간 할인은 꺼진다. */
-fun Config.setUp(on: Boolean) { upOn = on; if (on) stepDownOn = false }
+/** 업단가 켜고 끄기: 켜면 구간 할인은 꺼지고, 끄면 구간 할인이 다시 켜진다 (선우 12-12). */
+fun Config.setUp(on: Boolean) { upOn = on; stepDownOn = !on }
 
 /** 설정 저장소 (앱 내부 파일). */
 object ConfigStore {

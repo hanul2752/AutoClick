@@ -383,7 +383,7 @@ class MainActivity : Activity() {
                 "평소" to "구간 할인·시외 할증을 켜고 업단가를 끕니다.",
                 "비·눈" to "업단가·시외 할증을 켜고 구간 할인을 끕니다.",
                 "탈출" to "탈출모드를 켭니다. 구간 할인·시외 할증·업단가는 꺼지고 흐리게 보입니다. 탈출이 끝나면 켜기 전대로 돌아옵니다.",
-                null to "(구간 할인과 업단가는 함께 켜지지 않습니다. 하나를 켜면 다른 하나는 꺼집니다.)",
+                null to "(업단가를 켜면 구간 할인이 꺼지고, 업단가를 끄면 구간 할인이 다시 켜집니다.)",
             ),
             "탈출모드" to listOf(
                 "잡는 콜" to "빨갛게 칠한 지역만 수락합니다.",
@@ -1043,7 +1043,7 @@ class MainActivity : Activity() {
                     addDiscountRow(Discount(from, from + 5, 800))
                 })
                 addView(excludeRow("시외 할증", ruralFareOn, null, "") { ruralFareOn = it }, lp(MATCH, WRAP))
-                addView(excludeRow("업단가", upOn, null, "") { upOn = it; if (it) stepBox?.isChecked = false }
+                addView(excludeRow("업단가", upOn, null, "") { upOn = it; stepBox?.isChecked = !it }
                     .also { upBox = it.getChildAt(1) as? CheckBox }, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("3. 귀환모드", 0xFFE8F2E4.toInt(), "+ 추가", { editFixed(null) { drawFixed() } }) {

@@ -41,6 +41,14 @@ class FareModeTest {
         assertEquals(FareMode.NORMAL, c.fareMode)
     }
 
+    @Test fun upOffTurnsDiscountOn() {
+        val c = Config()
+        c.setUp(true)
+        c.setUp(false)
+        assertTrue(c.stepDownOn)
+        assertEquals(FareMode.NORMAL, c.fareMode)
+    }
+
     @Test fun ruralIsSeparate() {
         val c = Config()
         c.ruralFareOn = true
