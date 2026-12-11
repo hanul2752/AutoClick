@@ -22,8 +22,6 @@ class CallService : AccessibilityService() {
 
     private var controller: Controller? = null
     private var engine: Engine? = null
-    private var textPanel: TextPanel? = null
-    private var judgePanel: JudgePanel? = null
 
     val running: Boolean get() = engine?.running == true
     val showing: Boolean get() = controller != null
@@ -188,7 +186,6 @@ class CallService : AccessibilityService() {
         runCatching { getSystemService(android.hardware.display.DisplayManager::class.java).unregisterDisplayListener(displayListener) }
         engine?.stop()
         engine = null
-        closePanels()
         controller?.dismiss()
         controller = null
         if (instance === this) instance = null
@@ -230,7 +227,6 @@ class CallService : AccessibilityService() {
         prefs.controllerOn = false
         engine?.stop()
         endTestModes()
-        closePanels()
         controller?.dismiss()
         controller = null
         changed()
@@ -244,7 +240,6 @@ class CallService : AccessibilityService() {
         if (running) return
         stopWatch()
         if (onTrip) setTrip(false)
-        closePanels()
         // 운행이 끝나 다시 시작할 때: 지켜보던 콜 앱을 기억해 둔다 (첫 화면에서도 열고 들어갈 수 있게).
         if (target != null && prefs.callApp == null) prefs.callApp = target
         // 콜 목록 화면이 아니면 기억한 콜 앱을 열고, 엔진이 '콜 리스트'를 눌러 들어간다.
@@ -433,25 +428,6 @@ class CallService : AccessibilityService() {
     }
 
     fun toggleRun() = if (running) stopRun() else startRun()
-
-    fun toggleTextPanel() {
-        val p = textPanel
-        if (p != null && p.isShown) { p.dismiss(); textPanel = null; return }
-        judgePanel?.dismiss(); judgePanel = null
-        textPanel = TextPanel(this).also { it.show() }
-    }
-
-    fun toggleJudgePanel() {
-        val p = judgePanel
-        if (p != null && p.isShown) { p.dismiss(); judgePanel = null; return }
-        textPanel?.dismiss(); textPanel = null
-        judgePanel = JudgePanel(this).also { it.show() }
-    }
-
-    private fun closePanels() {
-        textPanel?.dismiss(); textPanel = null
-        judgePanel?.dismiss(); judgePanel = null
-    }
 
     /** 잡았을 때 길게 두 번, 열어 뒀을 때 짧게 세 번 진동. */
     private fun buzz(grab: Boolean) {

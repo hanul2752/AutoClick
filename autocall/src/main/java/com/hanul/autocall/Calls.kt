@@ -221,7 +221,8 @@ object CallReader {
         }
         val order = compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left }
         val all = texts.sortedWith(order).map { it.text }
-        val acceptTop = s.button("수락")?.bounds?.top ?: Int.MAX_VALUE
+        // 수락 버튼 위까지만 본다 ('수락', 티맵 '콜 수락하기' 모두).
+        val acceptTop = (s.button("수락") ?: tmapAccept(s))?.bounds?.top ?: Int.MAX_VALUE
         val sectionTop = (startLabel ?: destLabel)?.bounds?.top
         val section = if (sectionTop == null) all
         else texts.filter { it.bounds.top >= sectionTop - 4 && it.bounds.top < acceptTop }.sortedWith(order).map { it.text }
@@ -238,10 +239,6 @@ object CallReader {
     }
 
     /**
-     * 팝업('넘기기 / 확인'): 위에서 아래로 출발 → 도착 순서. 가장 아래 주소가 도착지.
-     * '도보 ○km' 줄부터 확인 버튼까지만 본다(뒤에 깔린 목록 제외).
-     */
-    /**
      * 티맵 상세의 '콜수락' 버튼. 화면에 하나뿐일 때만 (목록 줄마다 콜수락이 있으면 상세가 아니다).
      */
     fun tmapAccept(s: Snapshot): Node? {
@@ -252,6 +249,10 @@ object CallReader {
         return list.singleOrNull()
     }
 
+    /**
+     * 팝업('넘기기 / 확인'): 위에서 아래로 출발 → 도착 순서. 가장 아래 주소가 도착지.
+     * '도보 ○km' 줄부터 확인 버튼까지만 본다(뒤에 깔린 목록 제외).
+     */
     fun popup(whole: Snapshot): Call {
         val s = whole.sameWindow(whole.button("확인"))
         val ok = s.button("확인")
@@ -515,6 +516,8 @@ object Judge {
     fun judge(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
         if (context != null) { Regions.roots(context); Korea.roots(context) }
         excluded(c, cfg)?.let { return Judgement(Verdict.SKIP, "$it 제외") }
+        // 콜 제외 단어('탁송' 등)는 귀환모드·탈출모드보다 먼저 (선우: 어떤 콜이든 무조건 제외).
+        Text.containsAny(c.full, Text.words(cfg.activeNever))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
         // 선호도착지는 '선호도착지 거리'까지 (선우).
         val pref = Ranking.preferred(c, cfg)
         val maxKm = cfg.maxKmFor(pref)
@@ -523,7 +526,6 @@ object Judge {
         }
         // 고정 금액 지역: 최대 출발지 거리만 보고, 금액 이상이면 무조건 수락.
         fixed(c, cfg, context)?.let { (a, ok) -> if (ok) return Judgement(Verdict.GRAB, "귀환모드 '${a.name}' %,d원 이상".format(a.price)) }
-        Text.containsAny(c.full, Text.words(cfg.activeNever))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
         if (c.dest.isBlank()) return later(final, "도착지를 못 읽음")
         if (cfg.escapeOn) return escape(context, c, cfg, final)
         // 지도 칸: 칠한 칸이 있는 시·군에서는 칠한 칸(가는 곳)만.
