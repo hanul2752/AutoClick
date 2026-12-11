@@ -478,8 +478,11 @@ object Judge {
     fun judge(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
         if (context != null) { Regions.roots(context); Korea.roots(context) }
         excluded(c, cfg)?.let { return Judgement(Verdict.SKIP, "$it 제외") }
-        if (c.startKm != null && c.startKm > cfg.maxStartKm) {
-            return Judgement(Verdict.SKIP, "출발지 ${Text.km(c.startKm)}km (${Text.km(cfg.maxStartKm)}km 초과)")
+        // 선호도착지는 '선호도착지 거리'까지 (선우).
+        val pref = Ranking.preferred(c, cfg)
+        val maxKm = cfg.maxKmFor(pref)
+        if (c.startKm != null && c.startKm > maxKm) {
+            return Judgement(Verdict.SKIP, "출발지 ${Text.km(c.startKm)}km (${if (maxKm > cfg.maxStartKm) "선호도착지 " else ""}${Text.km(maxKm)}km 초과)")
         }
         // 고정 금액 지역: 최대 출발지 거리만 보고, 금액 이상이면 무조건 수락.
         fixed(c, cfg, context)?.let { (a, ok) -> if (ok) return Judgement(Verdict.GRAB, "귀환모드 '${a.name}' %,d원 이상".format(a.price)) }
@@ -511,6 +514,7 @@ object Judge {
         val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") +
             (far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: "")
         val downText = if (down > 0) " (할인 구간 %,d원)".format(calc - down) else ""
+        // 선호도착지 금액 (선우): 계산 금액보다 낮아도 이 금액 이상이면 수락.
         if (c.price < calc - down) {
             val why = "운행 ${c.minutes}분$plus → %,d원$downText 미만".format(calc)
             // 선호도착지 열기(스위치): 출발지 거리는 맞고 금액만 모자라면 상세를 열어 두고 수락은 직접 (선우).
@@ -553,7 +557,8 @@ object Judge {
         out += if (never != null) "✗ 콜 제외 단어 '$never' 있음" else "✓ 콜 제외 단어 없음"
         out += when {
             c.startKm == null -> "· 출발지 거리 못 읽음"
-            c.startKm > cfg.maxStartKm -> "✗ 출발지 ${Text.km(c.startKm)}km > 최대 ${Text.km(cfg.maxStartKm)}km"
+            c.startKm > cfg.maxKmFor(Ranking.preferred(c, cfg)) -> "✗ 출발지 ${Text.km(c.startKm)}km > 최대 ${Text.km(cfg.maxKmFor(Ranking.preferred(c, cfg)))}km"
+            c.startKm > cfg.maxStartKm -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 선호도착지 ${Text.km(cfg.maxKmFor(true))}km (+${Text.km(cfg.preferKm)}km)"
             else -> "✓ 출발지 ${Text.km(c.startKm)}km ≤ 최대 ${Text.km(cfg.maxStartKm)}km"
         }
         fixed(c, cfg, context)?.let { (a, ok) ->
@@ -659,8 +664,8 @@ object Judge {
 }
 
 /**
- * 목록에서 맞는 콜이 여럿이면 무엇부터 열지: 잡는 순서(금액 높은 순·출발지 가까운 순)로 1등을 고르고,
- * 1등보다 조금 싸거나(금액 범위) 조금 멀어도(거리 범위) 선호도착지 콜이 있으면 그 콜을 먼저.
+ * 목록에서 맞는 콜이 여럿이면 무엇부터 열지: 자동 수락 콜 먼저, 그 안에서 잡는 순서(금액 높은 순·출발지 가까운 순)로 1등을 고른다.
+ * 1등이 비선호지역 도착이고 선호도착지 콜이 있으면 선호도착지 콜 (선우, 12-11).
  */
 object Ranking {
     fun preferred(c: Call, cfg: Config) = Judge.place(c.dest, Text.words(cfg.preferred)) != null
@@ -676,8 +681,10 @@ object Ranking {
 
     fun label(cfg: Config) = order(cfg).joinToString(" → ") { KEYS.getValue(it) }
 
-    fun best(cands: List<Pair<Call, Judgement>>, cfg: Config): Pair<Call, Judgement>? {
-        var cmp: Comparator<Pair<Call, Judgement>> = Comparator { _, _ -> 0 }
+    fun best(cands: List<Pair<Call, Judgement>>, cfg: Config, context: android.content.Context? = null): Pair<Call, Judgement>? {
+        // 자동 수락 조건에 맞는 콜이 열어 두기 콜보다 먼저 (금액이 낮아도, 선우 12-11).
+        fun tier(p: Pair<Call, Judgement>) = if (p.second.verdict == Verdict.GRAB) 0 else 1
+        var cmp: Comparator<Pair<Call, Judgement>> = compareBy { tier(it) }
         for (k in order(cfg)) {
             cmp = when (k) {
                 "price" -> cmp.thenByDescending { it.first.price ?: 0 }
@@ -685,8 +692,11 @@ object Ranking {
             }
         }
         val sorted = cands.sortedWith(cmp)
-        // 선호도착지 콜이 있으면 금액·거리와 상관없이 먼저 (범위 설정 삭제, 선우 12-11).
-        return sorted.firstOrNull { preferred(it.first, cfg) } ?: sorted.firstOrNull()
+        // 선우(12-11): 선호도착지도 콜 우선순위(금액 등)대로 고른다 — 더 비싼 일반 콜이면 일반 콜.
+        // 단, 맨 앞이 비선호지역 도착 콜이고 선호도착지 콜이 있으면 선호도착지 콜.
+        val top = sorted.firstOrNull() ?: return null
+        val topDislike = top.first.dest.isNotBlank() && Judge.dislike(context, top.first.dest, cfg) != null
+        return if (topDislike) sorted.firstOrNull { tier(it) == tier(top) && preferred(it.first, cfg) } ?: top else top
     }
 
     fun note(c: Call, cfg: Config) = if (preferred(c, cfg)) " (선호도착지)" else ""

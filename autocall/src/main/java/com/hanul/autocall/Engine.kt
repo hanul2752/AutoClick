@@ -485,8 +485,8 @@ class Engine(
                 if (c.row != null && c.key !in rejected && j.verdict != Verdict.SKIP) cands += c to j
             }
         }
-        // 선호 도착지 → 금액 높은 순 → 출발지 가까운 순.
-        val best = Ranking.best(cands, cfg)
+        // 자동 수락 콜 먼저, 그 안에서 콜 우선순위(금액·거리)대로. 맨 앞이 비선호지역이면 선호도착지 콜 먼저.
+        val best = Ranking.best(cands, cfg, ctx)
         if (best != null) {
             val (pick, pickJ) = best
             // 먼저 누르고, 기록은 그다음 (기록이 누르기를 늦추지 않게).

@@ -338,12 +338,13 @@ class MainActivity : Activity() {
                 "콜 제외 단어" to "해당 단어가 있으면 콜을 제외합니다. (예: 탁송)",
                 "콜수락지도" to "지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠합니다. 칠한 칸이 있는 시·군에서는 칠한 칸으로 가는 콜만 잡고, 나머지는 자동 닫기 시간만큼 보여 준 뒤 닫습니다. 지도를 볼 때만 인터넷을 씁니다.",
                 "운행 제외 지역" to "체크한 지역으로 가는 콜은 잡지 않습니다. 도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼칩니다. 충북·충남·세종은 동·리까지 있습니다. 다 고른 뒤 '저장'을 누릅니다.",
-                "선호도착지" to "출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다립니다. 수락은 직접 누릅니다. 잡을 수 있는 콜이 여럿이면 선호도착지 콜을 먼저 잡습니다.",
+                "선호도착지" to "출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다립니다. 수락은 직접 누릅니다. 잡을 수 있는 콜이 여럿이면 자동 수락할 콜을 먼저, 그 안에서 콜 우선순위(금액 등)대로 고릅니다. 다만 맨 앞이 비선호지역으로 가는 콜이면 선호도착지 콜을 잡습니다. (예: 선호도착지 12,000원, 일반 20,000원 → 20,000원)",
+                "선호도착지 추가 거리" to "선호도착지 콜은 최대 출발지 거리보다 '추가 거리'만큼 더 멀어도 잡습니다. 금액은 다른 콜과 같게 판단합니다(할인 구간 그대로). 비워 두면 쓰지 않습니다. (예: 최대 3km, 추가 0.5km → 선호도착지 콜은 3.5km까지)",
             ),
             "요금" to listOf(
                 "기본요금" to "기본 시간까지는 정한 기본요금 이상이면 잡습니다.",
                 "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더합니다. (예: 5분 12,000원, 이후 2분마다 800원 추가 → 8분 운행은 13,600원 이상)",
-                "할인 구간" to "운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락합니다. '+ 구간 추가'로 구간을 더 넣으면 겹치는 시간은 할인이 더해집니다. 비선호지역은 할인하지 않습니다. (예: 6~20분 800원, 15~20분 800원 → 6~14분 800원, 15~20분 1,600원 할인)",
+                "할인 구간 설정" to "운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락합니다. '+ 구간 추가'로 구간을 더 넣으면 겹치는 시간은 할인이 더해집니다. 비선호지역은 할인하지 않습니다. (예: 6~20분 800원, 15~20분 800원 → 6~14분 800원, 15~20분 1,600원 할인) 줄 끝 적용 체크를 끄면 그 줄은 쓰지 않습니다. 줄을 길게 누르면 지울 수 있습니다.",
                 "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 총 운행 시간 1분당 150원을 추가합니다.",
                 "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 150원씩 추가합니다. 귀환모드에는 더하지 않습니다.",
                 null to "(시외 할증과 업단가를 둘 다 켜면 1분당 300원입니다.)",
@@ -697,12 +698,16 @@ class MainActivity : Activity() {
         // 선호도착지 (선우: 지역 설정에서 비선호지역 위에)
         content.addView(header("선호도착지"))
         val prefField = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
+        // 선호도착지 추가 거리 (선우): 최대 출발지 거리보다 이만큼 더 멀어도 잡음. 금액은 보통 콜과 같음. 비우면 안 씀.
+        val prefKm = decimalField(c.preferKm)
         content.addView(card().apply {
             addView(fieldLabel("지역명 · 쉼표로 여러 개"))
             addView(prefField, lp(MATCH, WRAP))
             addView(pickLink("선호도착지 고르기 ›") { pick("선호도착지", prefField) })
+            addView(inlineRow("추가 거리 +", prefKm, "km", 72, 16f).apply { prefKm.background = roundRect(Palette.BG, dp(14).toFloat()) }, lp(MATCH, WRAP))
         }, lp(MATCH, WRAP))
         content.addView(pillButton("저장", Palette.ACCENT, Palette.CARD, heightDp = 52) {
+            c.preferKm = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
             c.preferred = prefField.text.toString().trim()
             save()
             Toast.makeText(this@MainActivity, "선호도착지를 저장했습니다", Toast.LENGTH_SHORT).show()
@@ -760,6 +765,25 @@ class MainActivity : Activity() {
         box.addView(row, lp(MATCH, WRAP))
     }
 
+    /** 이름 옆에 좁은 칸 + 단위 한 줄: '최대 출발지 거리 [ 5 ] km' (선우). */
+    private fun inlineRow(name: String, field: EditText, unit: String, width: Int, size: Float = 17f) = hbox(8).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(52)
+        addView(label(name, size, Palette.TEXT, BOLD), lp(0, WRAP, 1f))
+        compact(field)
+        addView(field, lp(dp(width), WRAP))
+        addView(label(unit, 16f, Palette.TEXT, BOLD), lp(dp(28), WRAP))
+    }
+
+    /** 좁은 입력 칸: 흰 바탕, 가운데 정렬, 옆 여백 작게 (숫자가 잘리지 않게). */
+    private fun compact(e: EditText) {
+        e.tag = COMPACT
+        e.background = roundRect(Palette.CARD, dp(14).toFloat())
+        e.setPadding(dp(4), dp(10), dp(4), dp(10))
+        e.minHeight = dp(48)
+        e.gravity = Gravity.CENTER
+    }
+
     /** 분 → '5분' (예전에 초까지 넣은 값은 가까운 분으로). */
     private fun minSec(m: Double): String = "${Math.round(m)}분"
 
@@ -767,17 +791,6 @@ class MainActivity : Activity() {
     private fun secText(m: Double): String {
         val t = Math.round(m * 60).toInt()
         return when { t % 60 == 0 -> "${t / 60}분"; t < 60 -> "${t}초"; else -> "${t / 60}분 ${t % 60}초" }
-    }
-
-    /** 분 입력 한 칸 (초는 안 받음). 돌려주는 함수로 지금 값을 읽는다. */
-    private fun minSecRow(m: Double, suffix: String): Pair<View, () -> Double> {
-        val mf = numberField(Math.round(m), "0")
-        val row = hbox(8).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(mf, lp(0, WRAP, 1f))
-            addView(label("분 $suffix", 15f, Palette.TEXT, BOLD))
-        }
-        return row to { mf.longValue(0, 0, 10_000).toDouble() }
     }
 
     /** 떠 있는 메뉴·누르는 자리 동그라미의 크기와 투명도 (오토클릭과 같은 방식). 바꾸면 바로 적용. */
@@ -838,7 +851,7 @@ class MainActivity : Activity() {
         var upOn = c.upOn
         var ruralFareOn = c.ruralFareOn
         val basePrice = numberField(c.basePrice.toLong(), "0")
-        val (baseMinRow, baseMin) = minSecRow(c.baseMinutes, "까지")
+        val baseMinField = numberField(Math.round(c.baseMinutes), "0")
         // 그 뒤 시간은 분·초 두 칸 (예: 1분 30초)
         val stepTotal = Math.round(c.stepMinutes * 60)
         val stepMinField = numberField(stepTotal / 60, "0")
@@ -848,12 +861,16 @@ class MainActivity : Activity() {
         // 할인 구간 줄: 시작 분·끝 분·할인 금액 (+ 추가로 여러 줄, ✕로 지움)
         val discountRows = mutableListOf<Triple<EditText, EditText, EditText>>()
         val discountBox = vbox(6)
+        // 줄마다 맨 끝 '적용' 체크 (선우)
+        val discountOn = mutableMapOf<Triple<EditText, EditText, EditText>, CheckBox>()
+        fun onOf(trip: Triple<EditText, EditText, EditText>) = discountOn[trip]?.isChecked ?: true
         // 겹치는 구간은 더해짐 (선우): 줄 아래에 실제 적용 '6~14분 800원 · 15~20분 1,600원'
         val discountPlan = label("", 13f, Palette.ACCENT, BOLD).apply { setPadding(dp(2), dp(6), 0, 0); setLineSpacing(0f, 1.3f) }
         fun drawSums() {
-            val list = discountRows.map { (f, t, p) ->
+            val list = discountRows.map { trip ->
+                val (f, t, p) = trip
                 val a = f.longValue(0, 0, 10_000).toInt(); val b = t.longValue(0, 0, 10_000).toInt()
-                Discount(minOf(a, b), maxOf(a, b), p.longValue(0, 0, 100_000_000).toInt())
+                Discount(minOf(a, b), maxOf(a, b), p.longValue(0, 0, 100_000_000).toInt(), onOf(trip))
             }
             val plan = Config.discountPlan(list)
             discountPlan.text = if (plan.isEmpty()) "" else "적용: " + plan.joinToString(" · ") { it.text() }
@@ -862,11 +879,7 @@ class MainActivity : Activity() {
         fun addDiscountRow(d: Discount) {
             val f = numberField(d.from.toLong(), "6"); val t = numberField(d.to.toLong(), "23"); val p = numberField(d.price.toLong(), "800")
             listOf(f, t, p).forEach {
-                it.background = roundRect(Palette.CARD, dp(14).toFloat())
-                // 좁은 칸에도 숫자가 다 보이게 (선우 실기기: 잘림) 가운데 정렬, 옆 여백 작게
-                it.setPadding(dp(4), dp(10), dp(4), dp(10))
-                it.minHeight = dp(48)
-                it.gravity = Gravity.CENTER
+                compact(it) // 좁은 칸에도 숫자가 다 보이게 (선우 실기기: 잘림)
             }
             val trip = Triple(f, t, p)
             discountRows += trip
@@ -885,15 +898,35 @@ class MainActivity : Activity() {
             row.addView(label("분", 15f, Palette.TEXT, BOLD))
             row.addView(p, lp(0, WRAP, 1.7f))
             row.addView(label("원", 15f, Palette.TEXT, BOLD))
-            row.addView(label("✕", 15f, Palette.TEXT2, BOLD).apply {
-                gravity = Gravity.CENTER
-                isClickable = true
-                setOnClickListener {
-                    discountRows.remove(trip)
-                    discountBox.removeView(row)
-                    drawSums()
-                }
-            }, lp(dp(28), dp(44)))
+            // 맨 끝 '적용' 체크: 끄면 그 줄은 계산에서 빠지고 흐리게 (선우)
+            val onBox = CheckBox(this).apply {
+                isChecked = d.on
+                buttonTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
+                minWidth = 0; minimumWidth = 0
+                setPadding(0, 0, 0, 0)
+            }
+            fun dim() { listOf(f, t, p).forEach { it.alpha = if (onBox.isChecked) 1f else 0.45f } }
+            onBox.setOnCheckedChangeListener { _, _ -> dim(); drawSums() }
+            discountOn[trip] = onBox
+            dim()
+            row.addView(onBox, lp(WRAP, dp(44)))
+            // ✕ 대신 줄을 길게 눌러 지움 (선우: ✕ 없애기). 칸·글자 어디를 길게 눌러도 됨.
+            val askDelete = View.OnLongClickListener {
+                AlertDialog.Builder(this)
+                    .setTitle("할인 구간 설정")
+                    .setMessage("${f.text}~${t.text}분 ${p.text}원 구간을 지우시겠습니까?")
+                    .setPositiveButton("지우기") { _, _ ->
+                        discountRows.remove(trip)
+                        discountOn.remove(trip)
+                        discountBox.removeView(row)
+                        drawSums()
+                    }
+                    .setNegativeButton("취소", null)
+                    .showTinted()
+                true
+            }
+            row.setOnLongClickListener(askDelete)
+            for (i in 0 until row.childCount) row.getChildAt(i).takeIf { it !== onBox }?.setOnLongClickListener(askDelete)
             discountBox.addView(row, lp(MATCH, WRAP))
             drawSums()
         }
@@ -966,35 +999,55 @@ class MainActivity : Activity() {
         // 비슷한 기능끼리 다섯 묶음, 묶음마다 배경 음영 (선우)
         fun group(title: String, color: Int, action: String? = null, onAction: () -> Unit = {}, body: LinearLayout.() -> Unit) = vbox(2).apply {
             background = roundRect(color, dp(18).toFloat())
-            setPadding(dp(14), dp(10), dp(14), dp(12))
-            addView(if (action == null) label(title, 15f, Palette.ACCENT, HEAVY)
-                else sectionTitle(title, action, 15f, onAction).apply { (getChildAt(0) as? android.widget.TextView)?.setTextColor(Palette.ACCENT) }, lp(MATCH, WRAP))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            // 큰 제목(1~5번)은 크게 (선우)
+            addView(if (action == null) label(title, 20f, Palette.ACCENT, HEAVY).apply { setPadding(0, 0, 0, dp(2)) }
+                else sectionTitle(title, action, 20f, onAction).apply { (getChildAt(0) as? android.widget.TextView)?.setTextColor(Palette.ACCENT) }, lp(MATCH, WRAP))
             body()
         }
         // 항목 이름은 체크박스 줄과 같게 크고 굵게 (선우)
-        fun fieldLabel(text: String) = label(text, 15f, Palette.TEXT, BOLD).apply { setPadding(0, dp(10), 0, dp(4)) }
+        // 중간 제목도 조금 크게 (선우)
+        fun fieldLabel(text: String) = label(text, 17f, Palette.TEXT, BOLD).apply { setPadding(0, dp(10), 0, dp(4)) }
+        // 이름 옆에 좁은 칸 + 단위 한 줄: '최대 출발지 거리 [ 5 ] km' (선우)
+        fun unitLabel(text: String) = label(text, 16f, Palette.TEXT, BOLD)
+        // 체크박스·스위치 줄의 이름도 중간 제목과 같은 크기로
+        fun excludeRow(text: String, checked: Boolean, sub: String?, box: String = "제외", onChange: (Boolean) -> Unit) =
+            this@MainActivity.excludeRow(text, checked, sub, box, onChange).apply {
+                ((getChildAt(0) as? android.view.ViewGroup)?.getChildAt(0) as? android.widget.TextView)?.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            }
+        fun realSwitchRow(text: String, checked: Boolean, sub: String?, onChange: (Boolean) -> Unit) =
+            this@MainActivity.realSwitchRow(text, checked, sub, onChange).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f) }
         val box = vbox(10).apply {
             setPadding(dp(16), dp(4), dp(16), dp(8))
             addView(group("1. 콜 고르기", 0xFFFBE3DF.toInt()) {
-                addView(fieldLabel("최대 출발지 거리"))
-                addView(unitRow(km, "km"), lp(MATCH, WRAP))
+                addView(inlineRow("최대 출발지 거리", km, "km", 72), lp(MATCH, WRAP))
                 addView(fieldLabel("콜 우선순위"))
                 addView(orderBox, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("2. 요금", 0xFFE6EEF8.toInt()) {
-                addView(fieldLabel("기본"))
-                addView(baseMinRow, lp(MATCH, WRAP))
-                addView(unitRow(basePrice, "원"), lp(MATCH, WRAP))
-                addView(fieldLabel("추가 요금"))
-                addView(hbox(8).apply {
+                // 기본요금: '[5]분까지 [12000]원' 한 줄 (선우)
+                addView(fieldLabel("기본요금"))
+                addView(hbox(6).apply {
                     gravity = Gravity.CENTER_VERTICAL
-                    addView(stepMinField, lp(0, WRAP, 1f))
-                    addView(label("분", 15f, Palette.TEXT, BOLD))
-                    addView(stepSecField, lp(0, WRAP, 1f))
-                    addView(label("초 마다", 15f, Palette.TEXT, BOLD))
+                    listOf(baseMinField, basePrice).forEach { compact(it) }
+                    addView(baseMinField, lp(dp(56), WRAP))
+                    addView(unitLabel("분까지"))
+                    addView(basePrice, lp(0, WRAP, 1f).apply { marginStart = dp(6) })
+                    addView(unitLabel("원"))
                 }, lp(MATCH, WRAP))
-                addView(unitRow(stepPrice, "원"), lp(MATCH, WRAP))
-                addView(excludeRow("할인 구간", stepDownOn, null, "적용") { stepDownOn = it }, lp(MATCH, WRAP))
+                // 추가 요금: '[2]분 [0]초마다 [800]원' 한 줄 (선우)
+                addView(fieldLabel("추가 요금"))
+                addView(hbox(6).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    listOf(stepMinField, stepSecField, stepPrice).forEach { compact(it) }
+                    addView(stepMinField, lp(dp(48), WRAP))
+                    addView(unitLabel("분"))
+                    addView(stepSecField, lp(dp(48), WRAP))
+                    addView(unitLabel("초마다"))
+                    addView(stepPrice, lp(0, WRAP, 1f).apply { marginStart = dp(6) })
+                    addView(unitLabel("원"))
+                }, lp(MATCH, WRAP))
+                addView(excludeRow("할인 구간 설정", stepDownOn, null, "적용") { stepDownOn = it }, lp(MATCH, WRAP))
                 addView(discountBox, lp(MATCH, WRAP))
                 addView(discountPlan, lp(MATCH, WRAP))
                 addView(pickLink("+ 구간 추가") {
@@ -1017,8 +1070,7 @@ class MainActivity : Activity() {
                 addView(never, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("5. 앱 동작", 0xFFECEAE6.toInt()) {
-                addView(fieldLabel("자동 닫기"))
-                addView(unitRow(closeSec, "초"), lp(MATCH, WRAP))
+                addView(inlineRow("자동 닫기", closeSec, "초", 72), lp(MATCH, WRAP))
                 addView(realSwitchRow("자동 복귀", autoReturn, null) { autoReturn = it }, lp(MATCH, WRAP))
                 addView(fieldLabel("새로고침"))
                 addView(appGroup, lp(MATCH, WRAP))
@@ -1027,6 +1079,7 @@ class MainActivity : Activity() {
         // 입력 칸 바탕은 모두 흰색 (선우)
         fun whiten(v: View) {
             if (v === discountBox) return // 할인 구간 칸은 좁아서 따로 여백을 정함
+            if (v is EditText && v.tag == COMPACT) return // 좁은 칸은 compact()가 정함
             if (v is EditText) {
                 v.background = roundRect(Palette.CARD, dp(14).toFloat())
                 v.setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -1051,15 +1104,16 @@ class MainActivity : Activity() {
                 c.closeSec = closeSec.longValue(3, 1, 30).toInt()
                 c.homeCall = homeCall
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
-                c.baseMinutes = baseMin().coerceIn(0.0, 10_000.0)
+                c.baseMinutes = baseMinField.longValue(0, 0, 10_000).toDouble()
                 c.stepMinutes = stepMinField.longValue(0, 0, 10_000) + stepSecField.longValue(0, 0, 59) / 60.0
                 c.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
                 c.stepDownOn = stepDownOn
                 c.discounts.clear()
-                discountRows.forEach { (f, t, p) ->
+                discountRows.forEach { trip ->
+                    val (f, t, p) = trip
                     val a = f.longValue(0, 0, 10_000).toInt(); val b = t.longValue(0, 0, 10_000).toInt()
                     val won = p.longValue(0, 0, 100_000_000).toInt()
-                    c.discounts += Discount(minOf(a, b), maxOf(a, b), won)
+                    c.discounts += Discount(minOf(a, b), maxOf(a, b), won, onOf(trip))
                 }
                 save()
                 render()
@@ -1084,3 +1138,6 @@ class MainActivity : Activity() {
 
     // endregion
 }
+
+/** 좁은 입력 칸 표시 (흰 바탕 칠할 때 여백을 덮어쓰지 않게). */
+private const val COMPACT = "compact"
