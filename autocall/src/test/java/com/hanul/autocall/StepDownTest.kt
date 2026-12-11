@@ -24,9 +24,11 @@ class StepDownTest {
     }
 
     @Test fun noDiscountToRural() {
-        // 시외(군·읍·면·리)로 가는 콜은 할인 구간을 쓰지 않는다 (선우 12-11): 10분 계산 14,400원 그대로
+        // 시외 할증이 붙는 콜(출발·도착 중 하나라도 군·읍·면·리)은 할인 구간을 쓰지 않는다 (선우 12-11): 10분 계산 14,400원 그대로
         assertEquals(Verdict.SKIP, v(10, 13600, dest = "충북 청주시 흥덕구 오송읍 오송생명1로 1"))
         assertEquals(Verdict.SKIP, v(10, 13600, dest = "충북 진천군 덕산읍"))
+        // 시외에서 시내로 들어오는 콜도 (시외 할증과 같은 조건)
+        assertEquals(Verdict.SKIP, Judge.judge(null, Call(1.0, 10, 13600, "충북 청주시 흥덕구 오송읍", "청주시 흥덕구 복대동 1", "청주시 흥덕구 복대동 1"), Config.defaults(), true).verdict)
     }
 
     @Test fun rangeAndOff() {
