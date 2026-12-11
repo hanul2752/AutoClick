@@ -208,7 +208,7 @@ class Engine(
             return
         }
         val head = headsUp(words)
-        val how = if (head != null) { tap(head, twice = false); "알림 누름" } else {
+        val how = if (head != null) { tap(head, check = false); "알림 누름" } else {
             val ok = runCatching { n?.contentIntent?.send(); n?.contentIntent != null }.getOrDefault(false)
             if (ok) "알림 열기" else "열 수 없음"
         }
@@ -350,7 +350,6 @@ class Engine(
                         hold(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · $why: 수락 안 누름)"), call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
                     } else {
                         click(accept)
-                        retry(accept, ACCEPT_RETRY_MS) { true }
                         val t = SystemClock.uptimeMillis()
                         record(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · 도착지 같음) · " + timing(t)), call, s, dw, pkg = accept.pkg)
                         escapeDone(call, cfg)
@@ -372,7 +371,6 @@ class Engine(
                     hold(Judgement(Verdict.GRAB, j.reason + " ($why: 수락 안 누름)"), call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
                 } else {
                     click(accept)
-                    retry(accept, ACCEPT_RETRY_MS) { true }
                     val t = SystemClock.uptimeMillis()
                     record(Judgement(j.verdict, j.reason + " · " + timing(t)), call, s, dw, pkg = accept.pkg)
                     escapeDone(call, cfg)
@@ -407,9 +405,8 @@ class Engine(
                 return
             }
             ok.pkg?.let { if (it != target) popupPkgs += it }
-            tap(ok)
             val okAt = SystemClock.uptimeMillis()
-            retry(ok, OPEN_RETRY_MS) { opening(okAt) }
+            tap(ok) { opening(okAt) }
             val first = pk != lastPopupKey
             lastPopupKey = pk
             opened = call
@@ -555,8 +552,8 @@ class Engine(
      */
     private fun refresh(s: Snapshot, words: List<String>, cfg: Config) {
         val btns = CallApps.pick(s, words, cfg.refreshApps)
-        btns.firstOrNull()?.let { tap(it, twice = false) }
-        btns.drop(1).forEachIndexed { i, b -> handler.postDelayed({ if (running) tap(b, twice = false) }, 200L * (i + 1)) }
+        btns.firstOrNull()?.let { tap(it, check = false) }
+        btns.drop(1).forEachIndexed { i, b -> handler.postDelayed({ if (running) tap(b, check = false) }, 200L * (i + 1)) }
         onRefresh(btns.isNotEmpty())
     }
 
@@ -733,32 +730,50 @@ class Engine(
 
     private fun sec(ms: Long) = "%.2f".format(ms / 1000.0)
 
-    /** 손가락 터치처럼: 버튼 안쪽 가운데 부근 한 점을 잠깐 누른다. 탐지 방지(항상)로 위치·누르는 시간을 조금씩 바꾼다. */
-    private fun tap(n: Node, twice: Boolean = true) {
-        if (twice) again(n)
-        val b = n.bounds
+    /**
+     * 손가락 터치처럼: 버튼 안쪽 가운데 부근 한 점을 잠깐 누른다. 탐지 방지(항상)로 위치·누르는 시간을 조금씩 바꾼다.
+     * [check]면 눌렸는지 확인하고 안 눌렸으면 바로 다시 누른다 ([watch]). 새로고침·상단 알림은 확인 안 함.
+     */
+    private fun tap(n: Node, check: Boolean = true, ok: () -> Boolean = { true }) {
+        val viaNode = !gesture(n, n.bounds, jitter = true)
+        if (check) watch(n, viaNode, 0, ok)
+    }
+
+    /** 버튼에 직접 누르고, 안 되면 손가락 터치. [check]면 눌렸는지 확인 ([watch]). */
+    private fun click(n: Node, check: Boolean = true, ok: () -> Boolean = { true }) {
+        onTap(n.bounds.centerX().toFloat(), n.bounds.centerY().toFloat())
+        val viaNode = nodeClick(n) || !gesture(n, n.bounds, jitter = false)
+        if (check) watch(n, viaNode, 0, ok)
+    }
+
+    /** 누를 수 있는 버튼(글자 노드면 그 부모)에 직접 누르기. 됐으면 true. */
+    private fun nodeClick(n: Node): Boolean =
+        runCatching { (clickable(n.info) ?: n.info)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true }.getOrDefault(false)
+
+    /**
+     * 손가락 터치를 보낸다. 보냈으면 true. 못 보냈거나(메뉴가 그 자리를 덮음 등) 터치가 취소되면 버튼에 직접 누른다 (그때는 false 또는 나중에 직접).
+     */
+    private fun gesture(n: Node, b: Box, jitter: Boolean): Boolean {
         // 글자 가운데 기준, 글자 크기의 ±30% 안에서 조금씩 벗어난다.
-        val dx = (Random.nextDouble(-0.3, 0.3) * (b.right - b.left)).toFloat()
-        val dy = (Random.nextDouble(-0.3, 0.3) * (b.bottom - b.top)).toFloat()
-        val path = Path().apply { moveTo(b.centerX() + dx, b.centerY() + dy) }
-        onTap(b.centerX() + dx, b.centerY() + dy)
-        val ms = Random.nextLong(60, 121)
-        // 터치가 취소되거나 못 보내면 버튼(누를 수 있는 부모)을 직접 누른다.
-        val fallback = { runCatching { clickable(n.info)?.performAction(AccessibilityNodeInfo.ACTION_CLICK) } }
-        if (covered(b.centerX() + dx, b.centerY() + dy)) {
-            fallback()
-            return
-        }
+        val dx = if (jitter) (Random.nextDouble(-0.3, 0.3) * (b.right - b.left)).toFloat() else 0f
+        val dy = if (jitter) (Random.nextDouble(-0.3, 0.3) * (b.bottom - b.top)).toFloat() else 0f
+        val x = b.centerX() + dx
+        val y = b.centerY() + dy
+        if (jitter) onTap(x, y)
+        if (covered(x, y)) { nodeClick(n); return false }
+        val ms = if (jitter) Random.nextLong(60, GESTURE_MS + 1) else 40L
+        val path = Path().apply { moveTo(x, y) }
         val sent = runCatching {
             service.dispatchGesture(
                 GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms)).build(),
                 object : AccessibilityService.GestureResultCallback() {
-                    override fun onCancelled(g: GestureDescription?) { fallback() }
+                    override fun onCancelled(g: GestureDescription?) { nodeClick(n) }
                 },
                 handler,
             )
         }.getOrDefault(false)
-        if (!sent) fallback()
+        if (!sent) { nodeClick(n); return false }
+        return true
     }
 
     /** 글자 노드면 누를 수 있는 부모까지 올라간다. */
@@ -771,64 +786,45 @@ class Engine(
         return info
     }
 
-    /**
-     * 두 번 누르기 (선우 12-11): [AGAIN_MS] 뒤 같은 버튼이 아직 화면에 있을 때만 그 버튼을 한 번 더 누른다.
-     * 첫 번째로 화면이 바뀌었으면(상세·배정 화면이 뜸) 누르지 않는다. 두 번째는 화면 좌표가 아니라 그 버튼에 직접 눌러서
-     * 바뀐 화면의 다른 버튼(닫기·수락 등)을 누를 일이 없다. [ok]가 false면(이미 상세가 보임 등) 안 누른다.
-     */
-    private fun again(n: Node, ok: () -> Boolean = { true }) {
-        if (!TAP_TWICE) return
-        val info = clickable(n.info) ?: return
-        handler.postDelayed({
-            runCatching {
-                if (!ok() || !info.refresh() || !info.isVisibleToUser) return@runCatching
-                val r = android.graphics.Rect().also { info.getBoundsInScreen(it) }
-                if (r.isEmpty) return@runCatching
-                info.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            }
-        }, AGAIN_MS)
-    }
+    /** 그 버튼이 아직 화면에 그대로 있으면 지금 자리, 없으면 null. */
+    private fun stillThere(n: Node): Box? = runCatching {
+        val info = n.info ?: return@runCatching null
+        if (!info.refresh() || !info.isVisibleToUser) return@runCatching null
+        val r = android.graphics.Rect().also { info.getBoundsInScreen(it) }
+        Box(r.left, r.top, r.right, r.bottom).takeIf { !it.isEmpty }
+    }.getOrNull()
 
-    /** 콜(목록 줄·콜카드)을 열 때: 두 번째는 상세가 아직 안 보일 때만. */
     /**
-     * 안 눌렸으면 바로 다시 (선우 12-11): [gap]마다 그 버튼이 아직 화면에 그대로 있고 [ok]면 그 버튼을 다시 누른다 (최대 [RETRY_TIMES]번).
-     * 화면이 바뀌어 버튼이 없어지면 그만. 다시 누를 때는 버튼에 직접 눌러서 바뀐 화면의 다른 곳은 누르지 않는다.
+     * 눌렸는지 확인하고 안 눌렸으면 바로 다시 (선우 12-11: '안 눌리면 즉시 다시, 딜레이 주지 말 것').
+     * 누른 앱에서 '눌림'(클릭) 알림이나 화면 바뀜 알림이 오면 눌린 것 ([Press]). 일부러 기다리지 않고, 알림이 올 수 있는 가장 짧은 시간
+     * (버튼 직접: [CONFIRM_MS], 손가락 터치: 손 떼는 시간 [GESTURE_MS] + [CONFIRM_MS]) 안에 안 오면 그 버튼이 아직 그대로 있을 때
+     * 다른 방법(버튼 직접 ↔ 손가락 터치)으로 바로 다시 누른다. 최대 [RETRY_TIMES]번. 버튼이 없어졌거나 [ok]가 false면(이미 상세가 보임 등) 그만.
      */
-    private fun retry(n: Node, gap: Long, left: Int = RETRY_TIMES, ok: () -> Boolean) {
-        val info = clickable(n.info) ?: return
+    private fun watch(n: Node, viaNode: Boolean, tries: Int, ok: () -> Boolean) {
+        val token = Press.check.start(n.pkg)
+        val wait = if (viaNode) CONFIRM_MS else GESTURE_MS + CONFIRM_MS
         handler.postDelayed({
-            val pressed = runCatching {
-                if (!ok() || !info.refresh() || !info.isVisibleToUser) return@runCatching false
-                val r = android.graphics.Rect().also { info.getBoundsInScreen(it) }
-                !r.isEmpty && info.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            }.getOrDefault(false)
-            if (!pressed) return@postDelayed
-            CallLog.add(ctx, "다시", "'${n.all.take(20)}' 눌렀는데 화면이 그대로 → 다시 누름", "", "화면", "")
-            if (left > 1) retry(n, gap, left - 1, ok)
-        }, gap)
+            if (!Press.check.missed(token)) return@postDelayed
+            Press.check.clear()
+            if (tries >= RETRY_TIMES || !ok()) return@postDelayed
+            val box = stillThere(n) ?: return@postDelayed
+            val next = if (viaNode) {
+                !gesture(n, box, jitter = false)
+            } else {
+                nodeClick(n) || !gesture(n, box, jitter = false)
+            }
+            CallLog.add(ctx, "다시", "'${n.all.take(20)}' 누른 뒤 반응 없음 → 바로 다시 누름 (${if (next) "버튼 직접" else "손가락 터치"}, ${tries + 2}번째)", "", "화면", "")
+            watch(n, next, tries + 1, ok)
+        }, wait)
     }
 
     /** 콜을 연 뒤 아직 상세가 안 보이는지 (다시 누를지). */
     private fun opening(at: Long) = running && detailSeenAt == 0L && waitUntil > 0L && SystemClock.uptimeMillis() - at < WAIT_DETAIL_MS
 
+    /** 콜(목록 줄·콜카드·단독배정 '확인')을 연다: 상세가 안 보이는 동안만 다시 누른다. */
     private fun open(n: Node) {
         val at = SystemClock.uptimeMillis()
-        click(n, twice = false)
-        retry(n, OPEN_RETRY_MS) { opening(at) }
-        again(n) { running && detailSeenAt == 0L && waitUntil > 0L && SystemClock.uptimeMillis() - at < 1000 }
-    }
-
-    private fun click(n: Node, twice: Boolean = true) {
-        if (twice) again(n)
-        onTap(n.bounds.centerX().toFloat(), n.bounds.centerY().toFloat())
-        val ok = runCatching { n.info?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false }.getOrDefault(false)
-        if (ok) return
-        val path = Path().apply { moveTo(n.bounds.centerX().toFloat(), n.bounds.centerY().toFloat()) }
-        runCatching {
-            service.dispatchGesture(
-                GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 40)).build(), null, handler,
-            )
-        }
+        click(n) { opening(at) }
     }
 
     companion object {
@@ -849,16 +845,12 @@ class Engine(
         private const val REJECT_MS = 90_000L
         private const val OPENED_MS = 20_000L
         private const val POPUP_AGAIN_MS = 10_000L
-        /** 콜(목록 줄·콜카드·확인)을 누른 뒤 상세가 안 뜨면 다시 누르는 간격. 보통 상세는 0.2~0.46초 안에 뜬다 (12-11 기록). */
-        private const val OPEN_RETRY_MS = 500L
-        /** 수락을 누른 뒤 수락 버튼이 그대로 있으면 다시 누르는 간격. */
-        private const val ACCEPT_RETRY_MS = 300L
-        /** 다시 누르는 최대 횟수. */
+        /** 누른 뒤 '눌림'·화면 바뀜 알림을 기다리는 시간: 접근성 알림은 0.05초씩 묶여 오므로(notificationTimeout 50) 그 두 배. */
+        private const val CONFIRM_MS = 100L
+        /** 손가락 터치를 누르고 있는 가장 긴 시간 (이게 끝나야 앱이 눌림을 받는다). */
+        private const val GESTURE_MS = 120L
+        /** 안 눌렸을 때 다시 누르는 최대 횟수. */
         private const val RETRY_TIMES = 3
-        /** 두 번 누르기 간격. */
-        private const val AGAIN_MS = 150L
-        /** 두 번 누르기 켜기 (선우 12-11: 우선 끔, 한 번만 누름). */
-        private const val TAP_TWICE = false
         /** 상세가 이만큼 안 보이면 열어 두기가 끝난 것 (직접 닫음 등). */
         private const val HOLD_GONE_MS = 1500L
         /** 같은 상단 알림을 다시 누르지 않는 시간. */
