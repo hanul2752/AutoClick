@@ -22,4 +22,16 @@ class NeverTest {
         val j = Judge.judge(null, c, Config.defaults(), false)
         assertEquals(Verdict.SKIP, j.verdict)
     }
+
+    /** '탁송'은 설정에서 지워도, 상세 설정을 꺼도, 귀환모드여도 무조건 제외 (선우 12-11). */
+    @Test fun takSongAlwaysSkips() {
+        val c = Call(1.0, 20, 50_000, "가경동", "청주시흥덕구 복대동", "가경동 청주시흥덕구 복대동 탁송 50,000원")
+        val cfg = Config.defaults().apply { never = "" }
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, cfg, true).verdict)
+        cfg.detailOn = false
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, cfg, true).verdict)
+        cfg.detailOn = true
+        cfg.fixedAreas += FixedArea(name = "청주", places = "청주시", price = 10_000)
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, cfg, true).verdict)
+    }
 }

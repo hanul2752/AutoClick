@@ -500,6 +500,8 @@ object Judge {
     fun judge(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
         if (context != null) { Regions.roots(context); Korea.roots(context) }
         excluded(c, cfg)?.let { return Judgement(Verdict.SKIP, "$it 제외") }
+        // 콜 제외 단어('탁송' 등)는 귀환모드·탈출모드보다 먼저 (선우: 어떤 콜이든 무조건 제외).
+        Text.containsAny(c.full, Text.words(cfg.activeNever))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
         // 선호도착지는 '선호도착지 거리'까지 (선우).
         val pref = Ranking.preferred(c, cfg)
         val maxKm = cfg.maxKmFor(pref)
@@ -508,7 +510,6 @@ object Judge {
         }
         // 고정 금액 지역: 최대 출발지 거리만 보고, 금액 이상이면 무조건 수락.
         fixed(c, cfg, context)?.let { (a, ok) -> if (ok) return Judgement(Verdict.GRAB, "귀환모드 '${a.name}' %,d원 이상".format(a.price)) }
-        Text.containsAny(c.full, Text.words(cfg.activeNever))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
         if (c.dest.isBlank()) return later(final, "도착지를 못 읽음")
         if (cfg.escapeOn) return escape(context, c, cfg, final)
         // 지도 칸: 칠한 칸이 있는 시·군에서는 칠한 칸(가는 곳)만.
