@@ -15,19 +15,33 @@ class RankingTest {
         assertEquals(d, Ranking.best(listOf(a to j, b to j, d to j), cfg)!!.first)
     }
 
-    @Test fun preferred_alwaysFirst() {
+    @Test fun preferred_followsOrder() {
+        // 선우(12-11): 더 비싼 일반 콜이 있으면 일반 콜
         val cfg = Config.defaults().apply { preferred = "흥덕구 복대동" }
         val pref = c("청주시흥덕구 복대동", 2.9, 15000)
         val top = c("청주시서원구 산남동", 1.0, 25000)
-        assertEquals(pref, Ranking.best(listOf(top to j, pref to j), cfg)!!.first)
+        assertEquals(top, Ranking.best(listOf(top to j, pref to j), cfg)!!.first)
+        // 선호도착지가 더 비싸면 선호도착지
+        val pref2 = c("청주시흥덕구 복대동", 2.9, 26000)
+        assertEquals(pref2, Ranking.best(listOf(top to j, pref2 to j), cfg)!!.first)
+        // 선우 예: 선호도착지 12,000원 vs 일반 20,000원 → 20,000원
+        val p12 = c("청주시흥덕구 복대동", 1.0, 12000)
+        val n20 = c("청주시청원구 율량동", 2.0, 20000)
+        assertEquals(n20, Ranking.best(listOf(p12 to j, n20 to j), cfg)!!.first)
     }
 
-    @Test fun preferred_bestAmongPreferred() {
-        val cfg = Config.defaults().apply { preferred = "흥덕구 복대동" }
-        val p1 = c("청주시흥덕구 복대동", 2.0, 15000)
-        val p2 = c("청주시흥덕구 복대동", 2.0, 18000)
-        val top = c("청주시서원구 산남동", 1.0, 25000)
-        assertEquals(p2, Ranking.best(listOf(top to j, p1 to j, p2 to j), cfg)!!.first)
+    @Test fun preferred_beatsDislike() {
+        // 맨 앞이 비선호지역 도착이면 선호도착지 콜
+        val cfg = Config.defaults().apply {
+            preferred = "흥덕구 복대동"
+            dislikes += FixedArea(name = "산남동", places = "산남동", price = 20000)
+        }
+        val pref = c("청주시흥덕구 복대동", 2.9, 15000)
+        val bad = c("청주시서원구 산남동", 1.0, 25000)
+        assertEquals(pref, Ranking.best(listOf(bad to j, pref to j), cfg)!!.first)
+        // 선호도착지 콜이 없으면 그대로
+        val other = c("청주시청원구 율량동", 1.0, 16000)
+        assertEquals(bad, Ranking.best(listOf(bad to j, other to j), cfg)!!.first)
     }
 
     @Test fun nearFirst_whenOrderChanged() {

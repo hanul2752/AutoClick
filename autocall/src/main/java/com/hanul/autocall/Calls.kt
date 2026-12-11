@@ -681,7 +681,7 @@ object Ranking {
 
     fun label(cfg: Config) = order(cfg).joinToString(" → ") { KEYS.getValue(it) }
 
-    fun best(cands: List<Pair<Call, Judgement>>, cfg: Config): Pair<Call, Judgement>? {
+    fun best(cands: List<Pair<Call, Judgement>>, cfg: Config, context: android.content.Context? = null): Pair<Call, Judgement>? {
         var cmp: Comparator<Pair<Call, Judgement>> = Comparator { _, _ -> 0 }
         for (k in order(cfg)) {
             cmp = when (k) {
@@ -690,8 +690,11 @@ object Ranking {
             }
         }
         val sorted = cands.sortedWith(cmp)
-        // 선호도착지 콜이 있으면 금액·거리와 상관없이 먼저 (범위 설정 삭제, 선우 12-11).
-        return sorted.firstOrNull { preferred(it.first, cfg) } ?: sorted.firstOrNull()
+        // 선우(12-11): 선호도착지도 콜 우선순위(금액 등)대로 고른다 — 더 비싼 일반 콜이면 일반 콜.
+        // 단, 맨 앞이 비선호지역 도착 콜이고 선호도착지 콜이 있으면 선호도착지 콜.
+        val top = sorted.firstOrNull() ?: return null
+        val topDislike = top.first.dest.isNotBlank() && Judge.dislike(context, top.first.dest, cfg) != null
+        return if (topDislike) sorted.firstOrNull { preferred(it.first, cfg) } ?: top else top
     }
 
     fun note(c: Call, cfg: Config) = if (preferred(c, cfg)) " (선호도착지)" else ""
