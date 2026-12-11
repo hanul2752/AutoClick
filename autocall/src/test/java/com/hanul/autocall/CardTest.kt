@@ -63,4 +63,42 @@ class CardTest {
         val card = CallReader.card(Snapshot(nodes, setOf(pkg)))!!
         assertEquals("확인", card.call.row!!.all)
     }
+
+    /** 12/12 03:13 기록 (가로 화면 2504x2256): '확인' 없는 프로 단독배정 콜카드. 몸통을 누를 곳으로 잡는다. */
+    private val proNodes = listOf(
+        t("귀가지원콜 자동수락 중", 1260, 683, 1296, 748), t("프로 단독배정 4분 10초", 2468, 683, 2504, 748),
+        t("출발지", 1284, 808, 1571, 880), t("도착지", 1571, 816, 2193, 877), t("실제수익", 2193, 805, 2504, 877),
+        t("대기중인 리스트콜이 없습니다.", 1563, 979, 2201, 1051),
+        t("새로고침", 2132, 2001, 2316, 2073), Node(pkg, null, "", "새로고침", Box(1883, 1962, 2504, 2112), true),
+        t("출발", 1332, 306, 1424, 378), t("오창읍 560m", 1454, 306, 1742, 378),
+        t("도착", 1332, 402, 1424, 474), t("충북 진천군 진천읍", 1454, 402, 1848, 474),
+        t("약 23분 운행", 1454, 474, 1724, 546),
+        t("실제 수익", 1332, 546, 1424, 690), t("카드 | 확정 | 21,600", 1454, 546, 1932, 618),
+        t("프로 단독배정", 1738, 729, 2027, 801),
+        Node(pkg, null, "", "출발 오창읍 560m 도착 충북 진천군 진천읍 약 23분 운행 실제 수익 카드 | 확정 | 21,600 프로 단독배정", Box(1296, 258, 2468, 816), true),
+    )
+
+    @Test fun proCardWithoutOkTapsBody() {
+        val card = CallReader.card(Snapshot(proNodes, setOf(pkg)))!!
+        assertEquals(true, card.waitConfirm)
+        assertEquals(21600, card.call.price)
+        assertEquals("충북 진천군 진천읍", card.call.dest)
+        assertEquals(258, card.call.row!!.bounds.top)
+        assertEquals(1296, card.call.row!!.bounds.left)
+    }
+
+    @Test fun proCardOkWithTimer() {
+        // '확인 (15)'처럼 남은 시간이 붙거나 누를 수 없는 글자 칸이어도 '확인'을 누른다.
+        val card = CallReader.card(Snapshot(proNodes + t("확인 (15)", 1500, 830, 1900, 900), setOf(pkg)))!!
+        assertEquals(false, card.waitConfirm)
+        assertEquals("확인 (15)", card.call.row!!.text)
+    }
+
+    @Test fun cardWithoutPriceStillCard() {
+        // 금액을 못 읽어도 콜카드로 본다 (무조건 누름).
+        val nodes = cardNodes.map { if (it.text == "카드 | 확정 | 22,000") t("카드 | 확정", 160, 340, 460, 380) else it }
+        val card = CallReader.card(Snapshot(nodes, setOf(pkg)))
+        assertNotNull(card)
+        assertNull(card!!.call.price)
+    }
 }

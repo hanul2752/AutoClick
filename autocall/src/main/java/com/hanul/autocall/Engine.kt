@@ -105,6 +105,10 @@ class Engine(
         stuck.clear()
         holdKey = ""
         cardKey = ""
+        cardTapKey = ""
+        cardMiss.clear()
+        cardDone.clear()
+        confirmWaitKey = ""
         locked = navigate
         navUntil = if (navigate) SystemClock.uptimeMillis() + NAV_MS else 0L
         navTapAt = 0L
@@ -156,8 +160,10 @@ class Engine(
     private var cardTapKey = ""
     /** 콜카드를 눌러 연 때 ([openedAt]과 같으면 지금 연 콜이 콜카드). */
     private var cardOpenedAt = 0L
-    /** 상세가 안 떠서 한 번 더 누른 콜카드. */
-    private val cardRetried = HashSet<String>()
+    /** 콜카드마다 눌렀는데 상세가 안 뜬 횟수. 콜카드는 무조건 누른다: 안 떠도 막지 않고 다시 누른다 (선우 12-11). */
+    private val cardMiss = HashMap<String, Int>()
+    /** 상세를 열어 판정까지 하고 닫은 콜카드와 그 때 (남아 있으면 X로 지운다, 다시 열기 반복 막기). */
+    private val cardDone = HashMap<String, Long>()
     private var cardTapAt = 0L
 
     /** 마지막으로 누른 상단 알림 콜 (같은 알림을 또 누르지 않게)과 그 때. */
@@ -423,18 +429,30 @@ class Engine(
 
         // 3) 목록
         if (now < waitUntil) {
-            later(WAIT_POLL_MS)
-            return
+            // 단독배정 콜카드 몸통을 누르고 기다리는 중에 '확인'이 보이면 기다리지 않고 바로 '확인'을 누른다.
+            val confirmNow = cardOpenedAt == openedAt && cardTapKey.endsWith("|몸통") &&
+                CallReader.card(s.only(target))?.let { !it.waitConfirm && it.call.key + "|몸통" == cardTapKey } == true
+            if (!confirmNow) {
+                later(WAIT_POLL_MS)
+                return
+            }
+            waitUntil = 0L
+            missAt = openedAt
         }
         // 눌렀는데 상세 화면을 못 알아봤으면: 그때 화면 글자를 기록하고, 그 콜은 멈출 때까지 다시 누르지 않는다 (계속 열기 막기).
         val o = opened
         if (o != null && detailSeenAt == 0L && now - openedAt < OPENED_MS && missAt != openedAt) {
             missAt = openedAt
-            // 콜카드는 한 번 더 눌러 본다 (선우 12-11). 두 번째도 안 뜨면 그때부터 다시 안 누름.
-            if (cardOpenedAt == openedAt && cardRetried.add(o.key)) {
-                cardTapKey = ""
+            // 콜카드는 무조건 누른다 (선우 12-11): 상세가 안 떠도 막지 않고 다시 누른다.
+            // [CARD_TRIES]번까지는 바로, 그 뒤로는 [CARD_AGAIN_MS]마다.
+            if (cardOpenedAt == openedAt) {
+                val n = (cardMiss[o.key] ?: 0) + 1
+                cardMiss[o.key] = n
+                val soon = n < CARD_TRIES
+                if (soon) cardTapKey = ""
                 val dump = missDump(whole)
-                CallLog.addLater(ctx, "콜카드", "콜카드를 눌렀지만 상세가 안 뜸 → 한 번 더 누름", o.describe(), appWhere(o.row?.pkg, whole, "콜카드")) { dump() to "" }
+                val why = "콜카드를 눌렀지만 상세가 안 뜸 (${n}번째) → " + if (soon) "바로 다시 누름" else "${CARD_AGAIN_MS / 1000}초 뒤 다시 누름"
+                CallLog.addLater(ctx, "콜카드", why, o.describe(), appWhere(o.row?.pkg, whole, "콜카드")) { dump() to "" }
             } else {
                 rejected[o.key] = now
                 stuck += o.key
@@ -458,7 +476,11 @@ class Engine(
             cardBox = card.box
             val c = card.call
             val never = Text.containsAny(c.full, Text.words(cfg.activeNever))
-            if (never != null || c.key in rejected) {
+            // 콜카드는 조건과 상관없이 무조건 눌러 상세에서 판정한다 (선우 12-11).
+            // 안 누르는 것은 콜 제외 단어('탁송' 등)와, 이 콜카드를 이미 열어 상세에서 판정하고 닫은 경우(다시 열기 반복 막기)뿐.
+            // 목록에서 안 잡은 콜·상세를 못 알아본 콜과 글자가 같아도 콜카드는 누른다.
+            val done = cardDone[c.key]?.let { now - it < REJECT_MS } == true
+            if (never != null || done) {
                 if (card.close != null && cardKey != c.key) {
                     cardKey = c.key
                     tap(card.close)
@@ -469,17 +491,17 @@ class Engine(
                 }
                 break
             }
-            // 프로 단독배정 콜카드인데 '확인'이 아직 안 보이면 누르지 않고 기다린다 (카드를 눌러도 상세가 안 뜬다).
-            if (card.waitConfirm) {
-                if (confirmWaitKey != c.key) {
-                    confirmWaitKey = c.key
-                    CallLog.addLater(ctx, "콜카드", "프로 단독배정 콜카드: '확인' 버튼이 안 보여 기다림", c.describe(), appWhere(pkg, app, "콜카드")) { app.dump() to "" }
-                }
-                break
+            // 프로 단독배정 콜카드인데 '확인'이 안 보여도 기다리지 않고 카드 몸통을 누른다 (선우 12-11: 콜카드는 무조건 누름).
+            // 12/12 03:13 기록: '확인' 없이 몸통만 있는 단독배정 카드를 4분 넘게 기다리기만 함. '확인'이 나중에 보이면 그때 '확인'을 바로 누른다.
+            if (card.waitConfirm && confirmWaitKey != c.key) {
+                confirmWaitKey = c.key
+                CallLog.addLater(ctx, "콜카드", "프로 단독배정 콜카드: '확인' 버튼이 안 보임 → 카드 몸통 누름", c.describe(), appWhere(pkg, app, "콜카드")) { app.dump() to "" }
             }
             // 눌렀는데 상세가 안 뜬 카드는 한동안 다시 누르지 않는다 (계속 누르기 막기).
-            if (c.key == cardTapKey && now - cardTapAt < CARD_AGAIN_MS) break
-            cardTapKey = c.key
+            // 누를 곳이 바뀌면(몸통 → '확인') 바로 누른다.
+            val tapKey = c.key + if (card.waitConfirm) "|몸통" else ""
+            if (tapKey == cardTapKey && now - cardTapAt < CARD_AGAIN_MS) break
+            cardTapKey = tapKey
             cardTapAt = now
             cardOpenedAt = now
             open(c.row!!, c)
@@ -673,6 +695,8 @@ class Engine(
     /** 상세 화면을 닫고 목록으로. 방금 연 콜은 한동안 다시 열지 않는다. */
     private fun closeDetail(call: Call, close: Node?, now: Long) {
         rejected[call.key] = now
+        // 콜카드로 연 콜이면 남은 카드는 다시 열지 않고 X로 지운다.
+        if (cardOpenedAt == openedAt && now - openedAt < OPENED_MS) opened?.let { cardDone[it.key] = now }
         // 방금 연 콜(목록 줄·팝업)은 도착지 글자가 달라도 다시 열지 않는다.
         if (now - openedAt < OPENED_MS) {
             opened?.let { rejected[it.key] = now }
@@ -887,7 +911,9 @@ class Engine(
         /** 같은 상단 알림을 다시 누르지 않는 시간. */
         private const val NOTE_AGAIN_MS = 30_000L
         /** 같은 콜카드를 다시 누르지 않는 시간 (상세가 안 떴을 때). */
-        private const val CARD_AGAIN_MS = 10_000L
+        private const val CARD_AGAIN_MS = 6_000L
+        /** 상세가 안 뜬 콜카드를 바로 다시 누르는 횟수 (그 뒤로는 [CARD_AGAIN_MS]마다). */
+        private const val CARD_TRIES = 3
 
         /** 배정 완료 화면: '밀어서 고객에게 도착알림'. */
         fun assigned(s: Snapshot) = s.nodes.any { Text.norm(it.text).contains("도착알림") }
