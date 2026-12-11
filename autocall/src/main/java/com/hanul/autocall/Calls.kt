@@ -603,7 +603,7 @@ object Judge {
             need == null -> "· 운행 시간 못 읽음 → 금액 계산 못 함"
             c.price == null -> "· 운행 ${c.minutes}분 → ${won(need)} 이상 필요 (금액 못 읽음)"
             c.price >= need -> "✓ 운행 ${c.minutes}분 → ${won(need)} 이상"
-            Ranking.preferred(c, cfg) && cfg.preferPrice > 0 && c.price >= cfg.preferPrice -> "✓ 운행 ${c.minutes}분 → ${won(need)} 미만이지만 선호도착지 ${won(cfg.preferPrice)} 이상"
+            Ranking.preferred(c, cfg) && cfg.preferPrice > 0 && c.price >= cfg.preferPrice && (dis == null || c.price >= dis.price) -> "✓ 운행 ${c.minutes}분 → ${won(need)} 미만이지만 선호도착지 ${won(cfg.preferPrice)} 이상"
             dis != null && c.price >= calc!! - down -> "· 운행 ${c.minutes}분 계산 금액은 넘음, 비선호 ${won(dis.price)} 미만 → 열어 두고 수락은 직접"
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
         }
