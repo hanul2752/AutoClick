@@ -16,7 +16,7 @@ class UpPriceTest {
         assertEquals(18_400, need)
         assertEquals(Verdict.SKIP, v(c, "청주시흥덕구 복대동", need + 2_999))
         assertEquals(Verdict.GRAB, v(c, "청주시흥덕구 복대동", need + 3_000))
-        // 6~23분은 한 단계(800원) 낮아도 수락
+        // 할인 구간 6~23분은 800원 싸도 수락
         c.stepDownOn = true
         assertEquals(Verdict.SKIP, v(c, "청주시흥덕구 복대동", need + 2_199))
         assertEquals(Verdict.GRAB, v(c, "청주시흥덕구 복대동", need + 2_200))

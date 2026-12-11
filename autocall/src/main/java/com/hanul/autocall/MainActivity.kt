@@ -343,7 +343,7 @@ class MainActivity : Activity() {
             "요금" to listOf(
                 "기본요금" to "기본 시간까지는 정한 기본요금 이상이면 잡습니다.",
                 "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더합니다. (예: 5분 12,000원, 이후 2분마다 800원 추가 → 8분 운행은 13,600원 이상)",
-                "한 단계 낮아도 수락" to "운행 시간이 정한 구간(예: 6~23분)이면 추가 요금 한 단계(예: 800원) 모자라도 수락합니다. 비선호지역은 낮춰 주지 않습니다. (예: 8분 운행 13,600원 → 12,800원 이상)",
+                "할인 구간" to "운행 시간이 정한 구간(예: 6~23분)이면 계산 금액보다 정한 금액(예: 800원) 싸도 수락합니다. 비선호지역은 할인하지 않습니다. (예: 8분 운행 13,600원 → 12,800원 이상)",
                 "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 총 운행 시간 1분당 150원을 추가합니다.",
                 "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 150원씩 추가합니다.",
                 null to "(시외 할증과 업단가를 둘 다 켜면 1분당 300원입니다.)",
@@ -391,7 +391,7 @@ class MainActivity : Activity() {
             "시외 할증" to (if (c.ruralFareOn) "군·읍·면 출발·도착 1분당 +150원" else "적용 안 함"),
             "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
             "추가 요금" to "${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
-            "한 단계 낮아도 수락" to if (c.stepDownOn) "운행 ${c.stepDownFrom}~${c.stepDownTo}분" else "안 함",
+            "할인 구간" to if (c.stepDownOn) "${c.stepDownFrom}~${c.stepDownTo}분 %,d원 할인".format(c.stepDownPrice) else "안 함",
             "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
             "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
             "새로고침" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
@@ -854,6 +854,7 @@ class MainActivity : Activity() {
         var stepDownOn = c.stepDownOn
         val stepDownFrom = numberField(c.stepDownFrom.toLong(), "6")
         val stepDownTo = numberField(c.stepDownTo.toLong(), "23")
+        val stepDownPrice = numberField(c.stepDownPrice.toLong(), "800")
         var refreshApps = c.refreshApps
         var exTmap = c.excludeTmap
         var exOpen = c.excludeOpen
@@ -951,13 +952,15 @@ class MainActivity : Activity() {
                     addView(label("초 마다", 15f, Palette.TEXT, BOLD))
                 }, lp(MATCH, WRAP))
                 addView(unitRow(stepPrice, "원"), lp(MATCH, WRAP))
-                addView(excludeRow("한 단계 낮아도 수락", stepDownOn, "이 운행 시간이면 추가 요금 한 단계 모자라도 수락합니다 (비선호지역 제외)", "적용") { stepDownOn = it }, lp(MATCH, WRAP))
+                addView(excludeRow("할인 구간", stepDownOn, "이 운행 시간은 할인 금액만큼 싸도 수락합니다 (비선호지역 제외)", "적용") { stepDownOn = it }, lp(MATCH, WRAP))
                 addView(hbox(8).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     addView(stepDownFrom, lp(0, WRAP, 1f))
-                    addView(label("분부터", 15f, Palette.TEXT, BOLD))
+                    addView(label("분 ~", 15f, Palette.TEXT, BOLD))
                     addView(stepDownTo, lp(0, WRAP, 1f))
-                    addView(label("분까지", 15f, Palette.TEXT, BOLD))
+                    addView(label("분", 15f, Palette.TEXT, BOLD))
+                    addView(stepDownPrice, lp(0, WRAP, 1.6f))
+                    addView(label("원", 15f, Palette.TEXT, BOLD))
                 }, lp(MATCH, WRAP))
                 addView(excludeRow("시외 할증", ruralFareOn, "출발·도착이 군·읍·면이면 총 운행 시간 1분당 150원 추가", "적용") { ruralFareOn = it }, lp(MATCH, WRAP))
                 addView(excludeRow("업단가", upOn, "비·눈 올 때. 총 운행 시간 1분당 ${Config.UP_FARE}원 추가 (귀환모드 제외)", "적용") { upOn = it }, lp(MATCH, WRAP))
@@ -1014,6 +1017,7 @@ class MainActivity : Activity() {
                 c.stepDownOn = stepDownOn
                 c.stepDownFrom = stepDownFrom.longValue(6, 0, 10_000).toInt()
                 c.stepDownTo = stepDownTo.longValue(23, 0, 10_000).toInt()
+                c.stepDownPrice = stepDownPrice.longValue(800, 0, 100_000_000).toInt()
                 save()
                 render()
             }

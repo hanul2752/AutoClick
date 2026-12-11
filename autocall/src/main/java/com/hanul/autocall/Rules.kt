@@ -69,16 +69,17 @@ class Config(
     }
 
     /**
-     * 한 단계 낮아도 수락 (선우, 12-11): 운행 [stepDownFrom]~[stepDownTo]분 콜은 추가 요금 한 단계([stepPrice]원) 모자라도 수락.
+     * 할인 구간 (선우, 12-11): 운행 [stepDownFrom]~[stepDownTo]분 콜은 계산 금액보다 [stepDownPrice]원 싸도 수락.
      * 예: 6~23분(계산 12,800~19,200원), 8분 13,600원 → 12,800원 이상이면 수락. 기본요금 이하 금액은 늘 수락은 직접.
      */
     var stepDownOn: Boolean = true
     var stepDownFrom: Int = 6
     var stepDownTo: Int = 23
+    var stepDownPrice: Int = 800
 
-    /** 운행 [minutes]분 콜에 한 단계 낮춘 금액을 쓸 수 있으면 그만큼(원), 아니면 0. */
+    /** 운행 [minutes]분 콜이 할인 구간이면 할인 금액(원), 아니면 0. */
     fun stepDown(minutes: Int?): Int =
-        if (stepDownOn && stepPrice > 0 && minutes != null && minutes >= stepDownFrom && minutes <= stepDownTo) stepPrice else 0
+        if (stepDownOn && stepDownPrice > 0 && minutes != null && minutes >= stepDownFrom && minutes <= stepDownTo) stepDownPrice else 0
 
     /** 새로고침을 누를 앱: kakao(카카오만), tmap(티맵만), both(둘 다, 0.2초 차이로). */
     var refreshApps: String = "kakao"
@@ -148,7 +149,7 @@ class Config(
         .put("refreshApps", refreshApps).put("excludeTmap", excludeTmap).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
         .put("tmapPractice", tmapPractice).put("autoReturn", autoReturn).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
         .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
-        .put("stepDownOn", stepDownOn).put("stepDownFrom", stepDownFrom).put("stepDownTo", stepDownTo)
+        .put("stepDownOn", stepDownOn).put("stepDownFrom", stepDownFrom).put("stepDownTo", stepDownTo).put("stepDownPrice", stepDownPrice)
 
     companion object {
         /** 탈출모드: 기본 시간 뒤 1분당 금액. */
@@ -230,6 +231,7 @@ class Config(
             c.stepDownOn = o.optBoolean("stepDownOn", true)
             c.stepDownFrom = o.optInt("stepDownFrom", 6).coerceAtLeast(0)
             c.stepDownTo = o.optInt("stepDownTo", 23).coerceAtLeast(0)
+            c.stepDownPrice = o.optInt("stepDownPrice", 800).coerceAtLeast(0)
             return c
         }
 

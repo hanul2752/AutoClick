@@ -3,7 +3,7 @@ package com.hanul.autocall
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** 한 단계 낮아도 수락 (선우, 12-11): 운행 6~23분(기본)이면 800원 모자라도 수락. 기본요금 이하는 수락은 직접. */
+/** 할인 구간 (선우, 12-11): 운행 6~23분(기본)이면 800원(기본) 싸도 수락. 기본요금 이하는 수락은 직접. */
 class StepDownTest {
     private fun v(min: Int, price: Int, c: Config = Config.defaults(), dest: String = "청주시 흥덕구 복대동 1") =
         Judge.judge(null, Call(1.0, min, price, "출발", dest, dest), c, true).verdict
@@ -33,15 +33,23 @@ class StepDownTest {
         assertEquals(Verdict.SKIP, v(10, 13600, Config.defaults().apply { stepDownOn = false }))
     }
 
+    @Test fun customPrice() {
+        // 할인 금액 1,600원, 구간 6~30분: 30분 계산 22,400원 → 20,800원 이상
+        val c = Config.defaults().apply { stepDownPrice = 1600; stepDownTo = 30 }
+        assertEquals(Verdict.GRAB, v(30, 20800, c))
+        assertEquals(Verdict.SKIP, v(30, 20700, c))
+        assertEquals(Verdict.GRAB, v(10, 12800, c))
+    }
+
     @Test fun basePriceOrLowerOpens() {
-        // 운행 6분 계산 12,800원 → 한 단계 낮추면 12,000원이지만 기본요금 이하라 열어 두기
+        // 운행 6분 계산 12,800원 → 800원 할인하면 12,000원이지만 기본요금 이하라 열어 두기
         assertEquals(Verdict.OPEN, v(6, 12000))
         assertEquals(Verdict.OPEN, v(4, 12000))
         assertEquals(Verdict.GRAB, v(4, 12800))
     }
 
     @Test fun dislikeNotLowered() {
-        // 비선호지역은 따로 판단: 한 단계 낮춰 주지 않음
+        // 비선호지역은 따로 판단: 할인 안 함
         val c = Config.defaults().apply { dislikes += FixedArea(name = "용암동", places = "용암동", price = 20000) }
         assertEquals(Verdict.SKIP, v(10, 13600, c, "청주시 상당구 용암동 1"))
         assertEquals(Verdict.OPEN, v(10, 14400, c, "청주시 상당구 용암동 1"))

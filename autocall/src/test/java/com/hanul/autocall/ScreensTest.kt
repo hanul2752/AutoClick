@@ -190,7 +190,7 @@ class ScreensTest {
     }
 
     @Test fun shortTrip_tooLong_skip() {
-        // 운행 6분 계산 12,800원: 한 단계 낮추면 12,000원이지만 기본요금 이하라 열어 두기만
+        // 운행 6분 계산 12,800원: 800원 할인하면 12,000원이지만 기본요금 이하라 열어 두기만
         assertEquals(Verdict.OPEN, judge(call("청주시흥덕구 복대동", 1.2, 6, 12000), true))
         assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 복대동", 1.2, 6, 12000), Config.defaults().apply { stepDownOn = false }, true).verdict)
         assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", 1.2, 8, 12000), true))
@@ -199,7 +199,7 @@ class ScreensTest {
     @Test fun cheongju_under16000_skip() = assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 복대동", price = 15000), true))
 
     @Test fun ladder_bokdae8min_12800skip_13600grab() {
-        // 운행 8분 13,600원: 한 단계 낮아도 수락(12,800원), 그보다 낮으면 안 잡음
+        // 운행 8분 13,600원: 할인 구간(12,800원), 그보다 낮으면 안 잡음
         assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 가경동", min = 8, price = 12800), true))
         assertEquals(Verdict.SKIP, judge(call("청주시흥덕구 가경동", min = 8, price = 12700), true))
         assertEquals(Verdict.SKIP, Judge.judge(null, call("청주시흥덕구 가경동", min = 8, price = 12800), Config.defaults().apply { stepDownOn = false }, true).verdict)
