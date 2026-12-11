@@ -33,3 +33,13 @@ class DetailOffTest {
         assertEquals(near, Ranking.best(listOf(near to j, rich to j), c)!!.first)
     }
 }
+
+/** 상세 설정 끄면 5. 앱 동작도 기본값 (선우, 12-11). */
+class DetailOffAppTest {
+    @Test fun appDefaultsWhenOff() {
+        val c = Config.defaults().apply { closeSec = 10; autoReturn = true; refreshApps = "both" }
+        assertEquals(10, c.activeCloseSec); assertEquals(true, c.activeAutoReturn); assertEquals("both", c.activeRefreshApps)
+        c.detailOn = false
+        assertEquals(3, c.activeCloseSec); assertEquals(false, c.activeAutoReturn); assertEquals("kakao", c.activeRefreshApps)
+    }
+}

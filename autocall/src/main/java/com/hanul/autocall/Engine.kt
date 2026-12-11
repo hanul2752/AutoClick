@@ -159,7 +159,7 @@ class Engine(
     fun onNotification(pkg: String, n: android.app.Notification?, texts: List<String>) {
         if (!running || refreshOnly) return
         val cfg = ConfigStore.get(ctx)
-        val callApp = pkg == target || (cfg.refreshApps != "kakao" && "tmap" in pkg.lowercase())
+        val callApp = pkg == target || (cfg.activeRefreshApps != "kakao" && "tmap" in pkg.lowercase())
         if (!callApp) return
         if (n != null && (n.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0) return
         val ex = n?.extras
@@ -270,7 +270,7 @@ class Engine(
             lastFullRead = now
             callPkgs.clear()
             target?.let { callPkgs += it }
-            if (cfg.refreshApps != "kakao") callPkgs += raw.packages.filter { CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }
+            if (cfg.activeRefreshApps != "kakao") callPkgs += raw.packages.filter { CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }
         }
         if (navUntil > 0 && !navigateStep(raw, Text.words(cfg.refreshText), now)) return
         if (refreshOnly) {
@@ -296,7 +296,7 @@ class Engine(
 
         // 티맵: 새로고침 앱에 티맵을 골랐을 때만 티맵 화면도 판단한다. 아니면 티맵 화면은 안 본다.
         val tmapPkgs = raw.packages.filter { it != target && CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }.toSet()
-        val judgeTmap = cfg.refreshApps != "kakao"
+        val judgeTmap = cfg.activeRefreshApps != "kakao"
         val whole = raw
         val s = if (judgeTmap || tmapPkgs.isEmpty()) raw else Snapshot(raw.nodes.filter { it.pkg !in tmapPkgs }, raw.packages - tmapPkgs)
         fun isTmap(pkg: String?) = pkg != null && CallApps.kind(pkg, whole) == CallApps.Kind.TMAP
@@ -332,7 +332,7 @@ class Engine(
                 if (q == null) {
                     if (cfg.practice || (tmap && cfg.tmapPractice)) {
                         val why = if (cfg.practice) "카카오 테스트 모드" else "티맵 테스트 모드"
-                        hold(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · $why: 수락 안 누름)"), call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
+                        hold(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · $why: 수락 안 누름)"), call, s, close, now, accept.pkg, cfg.activeCloseSec * 1000L)
                     } else {
                         click(accept)
                         val t = SystemClock.uptimeMillis()
@@ -353,7 +353,7 @@ class Engine(
                 Verdict.GRAB -> if (cfg.practice || (tmap && cfg.tmapPractice)) {
                     // 테스트 모드: 수락은 안 누르고, 직접 수락할 시간을 준 뒤 닫고 계속 찾는다.
                     val why = if (cfg.practice) "카카오 테스트 모드" else "티맵 테스트 모드"
-                    hold(Judgement(Verdict.GRAB, j.reason + " ($why: 수락 안 누름)"), call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
+                    hold(Judgement(Verdict.GRAB, j.reason + " ($why: 수락 안 누름)"), call, s, close, now, accept.pkg, cfg.activeCloseSec * 1000L)
                 } else {
                     click(accept)
                     val t = SystemClock.uptimeMillis()
@@ -363,9 +363,9 @@ class Engine(
                     stop()
                 }
                 // 열기만(제휴·경유·군·읍·면·비선호)·직접 판단: 수락은 직접. 자동 닫기 시간 안에 수락하지 않으면 닫고 콜 대기로 돌아간다.
-                Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
+                Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now, accept.pkg, cfg.activeCloseSec * 1000L)
                 // 안 맞는 콜: 바로 닫지 않고 자동 닫기 시간(설정, 기본 3초) 보여 준 뒤 닫는다.
-                Verdict.SKIP -> hold(j, call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
+                Verdict.SKIP -> hold(j, call, s, close, now, accept.pkg, cfg.activeCloseSec * 1000L)
             }
             return
         }
@@ -518,7 +518,7 @@ class Engine(
      * 콜 앱 설정에 따라 카카오만·티맵만·둘 다 (둘 다면 왼쪽 것을 누르고 0.2초 뒤 오른쪽 것).
      */
     private fun refresh(s: Snapshot, words: List<String>, cfg: Config) {
-        val btns = CallApps.pick(s, words, cfg.refreshApps)
+        val btns = CallApps.pick(s, words, cfg.activeRefreshApps)
         btns.firstOrNull()?.let { tap(it) }
         btns.drop(1).forEachIndexed { i, b -> handler.postDelayed({ if (running) tap(b) }, 200L * (i + 1)) }
         onRefresh(btns.isNotEmpty())
@@ -593,7 +593,7 @@ class Engine(
      * 시작할 때 첫 화면이었거나, 콜 앱이 목록에서 첫 화면으로 돌아간 경우.
      */
     private fun backToList(s: Snapshot, words: List<String>, now: Long): Boolean {
-        if (words.isEmpty() || now - navTapAt < 1500 || !ConfigStore.get(ctx).autoReturn) return false
+        if (words.isEmpty() || now - navTapAt < 1500 || !ConfigStore.get(ctx).activeAutoReturn) return false
         val app = s.only(target)
         if (findRefresh(app, words) != null) return false
         val btn = navButton(app) ?: s.packages.filter { CallApps.isCallApp(it, s) }.firstNotNullOfOrNull { navButton(s.only(it)) } ?: return false

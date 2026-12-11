@@ -230,7 +230,7 @@ class CallService : AccessibilityService() {
         fun showsRefresh(snap: Snapshot) = snap.nodes.any { n -> !n.desc && words.any { w -> Text.norm(n.text).contains(Text.norm(w)) } }
         // 카카오를 새로고침하는 설정(카카오만·둘 다)인데 카카오가 콜 대기 첫 화면이면, 옆의 티맵 목록과 상관없이 카카오로 들어간다.
         // (예전엔 화면 어디든 새로고침이 보이면 목록으로 보고 티맵을 대상으로 잡아, 카카오는 '콜 리스트'를 안 눌렀음)
-        val mode = ConfigStore.get(this).refreshApps
+        val mode = ConfigStore.get(this).activeRefreshApps
         val kakao = if (mode != "tmap" && now != null && words.isNotEmpty())
             now.packages.firstOrNull { pkg ->
                 "kakao" in pkg.lowercase() || (CallApps.kind(pkg, now) == CallApps.Kind.KAKAO &&
@@ -322,7 +322,7 @@ class CallService : AccessibilityService() {
     private fun watchTrip(pkg: String?, assigned: Boolean) {
         // 콜을 잡은 순간부터 운행 완료까지 ⏸ (선우 규칙: 정지 ■는 사용자가 정지를 눌렀을 때만).
         if (!onTrip) setTrip(true)
-        if (pkg == null || !ConfigStore.get(this).autoReturn) return
+        if (pkg == null || !ConfigStore.get(this).activeAutoReturn) return
         watchPkg = pkg
         watchAssigned = assigned
         watchUntil = android.os.SystemClock.uptimeMillis() + WATCH_MS
@@ -338,7 +338,7 @@ class CallService : AccessibilityService() {
      */
     private fun noticeAssigned(pkg: String) {
         if (watchPkg != null || pkg != prefs.callApp) return
-        if (onTrip && !ConfigStore.get(this).autoReturn) return
+        if (onTrip && !ConfigStore.get(this).activeAutoReturn) return
         val now = android.os.SystemClock.uptimeMillis()
         // '운행 완료'를 누른 직후 남은 배정 화면을 보고 다시 ⏸로 돌아가지 않게.
         if (lastDoneAsk != 0L && now - lastDoneAsk < 60_000) return
