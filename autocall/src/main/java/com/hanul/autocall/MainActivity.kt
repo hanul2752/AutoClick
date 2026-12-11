@@ -870,8 +870,10 @@ class MainActivity : Activity() {
             val f = numberField(d.from.toLong(), "6"); val t = numberField(d.to.toLong(), "23"); val p = numberField(d.price.toLong(), "800")
             listOf(f, t, p).forEach {
                 it.background = roundRect(Palette.CARD, dp(14).toFloat())
-                it.setPadding(dp(12), dp(10), dp(12), dp(10))
+                // 좁은 칸에도 숫자가 다 보이게 (선우 실기기: 잘림) 가운데 정렬, 옆 여백 작게
+                it.setPadding(dp(4), dp(10), dp(4), dp(10))
                 it.minHeight = dp(48)
+                it.gravity = Gravity.CENTER
             }
             val trip = Triple(f, t, p)
             discountRows += trip
@@ -885,10 +887,10 @@ class MainActivity : Activity() {
             val row = hbox(6)
             row.gravity = Gravity.CENTER_VERTICAL
             row.addView(f, lp(0, WRAP, 1f))
-            row.addView(label("분 ~", 15f, Palette.TEXT, BOLD))
+            row.addView(label("~", 15f, Palette.TEXT, BOLD))
             row.addView(t, lp(0, WRAP, 1f))
             row.addView(label("분", 15f, Palette.TEXT, BOLD))
-            row.addView(p, lp(0, WRAP, 1.5f))
+            row.addView(p, lp(0, WRAP, 1.7f))
             row.addView(label("원", 15f, Palette.TEXT, BOLD))
             row.addView(label("✕", 15f, Palette.TEXT2, BOLD).apply {
                 gravity = Gravity.CENTER
@@ -898,7 +900,7 @@ class MainActivity : Activity() {
                     discountBox.removeView(row)
                     drawSums()
                 }
-            }, lp(dp(32), dp(44)))
+            }, lp(dp(28), dp(44)))
             discountBox.addView(row, lp(MATCH, WRAP))
             drawSums()
         }
@@ -1000,7 +1002,7 @@ class MainActivity : Activity() {
                     addView(label("초 마다", 15f, Palette.TEXT, BOLD))
                 }, lp(MATCH, WRAP))
                 addView(unitRow(stepPrice, "원"), lp(MATCH, WRAP))
-                addView(excludeRow("할인 구간", stepDownOn, "이 운행 시간은 할인 금액만큼 싸도 수락합니다 (비선호지역 제외)", "적용") { stepDownOn = it }, lp(MATCH, WRAP))
+                addView(excludeRow("할인 구간", stepDownOn, null, "적용") { stepDownOn = it }, lp(MATCH, WRAP))
                 addView(discountBox, lp(MATCH, WRAP))
                 addView(discountPlan, lp(MATCH, WRAP))
                 addView(pickLink("+ 구간 추가") {
@@ -1033,6 +1035,7 @@ class MainActivity : Activity() {
         }
         // 입력 칸 바탕은 모두 흰색 (선우)
         fun whiten(v: View) {
+            if (v === discountBox) return // 할인 구간 칸은 좁아서 따로 여백을 정함
             if (v is EditText) {
                 v.background = roundRect(Palette.CARD, dp(14).toFloat())
                 v.setPadding(dp(14), dp(10), dp(14), dp(10))
