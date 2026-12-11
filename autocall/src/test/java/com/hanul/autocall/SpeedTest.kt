@@ -29,6 +29,15 @@ class SpeedTest {
         assertEquals(setOf("증평군"), CellBook.limited(t, cells))
     }
 
+    @Test fun limitedNotFooledBySameHash() {
+        // 크기·해시가 같은 다른 칸 묶음 (리뷰에서 찾은 예)
+        val a = setOf("420:423", "427:341"); val b = setOf("421:424", "426:340")
+        assertEquals(a.hashCode(), b.hashCode())
+        val t = CellBook.Table(mapOf("가로" to listOf(CellBook.Range(1, 1, CellBook.Hit("청주시흥덕구", "420:423")), CellBook.Range(2, 2, CellBook.Hit("증평군", "421:424")))), emptyList())
+        assertEquals(setOf("청주시"), CellBook.limited(t, a))
+        assertEquals(setOf("증평군"), CellBook.limited(t, b))
+    }
+
     @Test fun cellJudgeIsFast() {
         val roads = File("src/main/assets/cells.tsv").inputStream().use { CellBook.parseRoads(it) }
         val t = CellBook.Table(roads, names)

@@ -30,7 +30,7 @@ object CellBook {
         /** 건물 이름 찾기용 (이름 글자 앞 두 글자로 묶음). 12,000개를 콜마다 다 훑지 않게. */
         val nameIndex: Substrings<Pair<String, Hit>> by lazy { Substrings(names) { it.first } }
         /** 칠한 칸 → 칠한 칸이 있는 시·군 (칠한 칸이 바뀔 때만 다시 셈). */
-        @Volatile var limitedFor: Pair<Int, Set<String>>? = null
+        @Volatile var limitedFor: Pair<Set<String>, Set<String>>? = null
     }
 
     @Volatile private var table: Table? = null
@@ -156,10 +156,10 @@ object CellBook {
     /** 칠한 칸이 있는 시·군 (시군구 글자의 시·군 부분: 청주시흥덕구 → 청주시). */
     fun limited(t: Table, cells: Set<String>): Set<String> {
         // 칠한 칸(2,000여 칸)을 콜마다 다시 훑지 않는다: 칸 묶음이 같으면 지난 결과 (선우 12-11 수락 속도 점검).
-        val key = cells.size * 31 + cells.hashCode()
-        t.limitedFor?.let { (k, v) -> if (k == key) return v }
+        // 칸 묶음이 정말 같은지 끝까지 비교한다 (해시만 같은 다른 묶음 막기).
+        t.limitedFor?.let { (k, v) -> if (k.size == cells.size && k.hashCode() == cells.hashCode() && k == cells) return v }
         val v = cells.flatMap { t.sigunguOf[it].orEmpty() }.map { siGun(it) }.toSet()
-        t.limitedFor = key to v
+        t.limitedFor = HashSet(cells) to v
         return v
     }
 

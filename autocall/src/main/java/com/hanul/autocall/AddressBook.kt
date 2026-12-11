@@ -31,7 +31,8 @@ object AddressBook {
     /** 건물 이름으로 (시군구, 동). 못 찾거나 애매하면 null. */
     fun whereByName(context: Context, dest: String): Pair<String, String>? {
         val d = Text.norm(dest)
-        val hits = loadNames(context).filter { d.contains(it.name) }
+        val list = loadNames(context)
+        val hits = nameIndex?.within(d) ?: list.filter { d.contains(it.name) }
         if (hits.isEmpty()) return null
         val inArea = hits.filter { inArea(d, it.sigungu) }.ifEmpty { hits }
         val longest = inArea.maxOf { it.name.length }
