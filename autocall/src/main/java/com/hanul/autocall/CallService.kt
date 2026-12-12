@@ -174,19 +174,10 @@ class CallService : AccessibilityService() {
         super.onDestroy()
     }
 
-    /** 앱을 완전히 끄면 테스트 모드·티맵테스트모드도 끈다 (다음엔 실전으로 시작). */
-    private fun endTestModes() {
-        val c = ConfigStore.get(this)
-        if (!c.practice && !c.tmapPractice) return
-        c.practice = false
-        c.tmapPractice = false
-        ConfigStore.save(this)
-        CallLog.add(this, "종료", "앱을 꺼서 테스트 모드 꺼짐", "", "시작", "")
-    }
+    // 테스트 모드는 앱을 끄거나 메뉴를 닫아도 저절로 끄지 않는다 (선우 12-12): 메인 화면에서 바꾼 그대로 저장·유지.
 
     private fun shutdown() {
         main.removeCallbacks(screenCheck)
-        endTestModes()
         runCatching { getSystemService(android.hardware.display.DisplayManager::class.java).unregisterDisplayListener(displayListener) }
         engine?.stop()
         engine = null
@@ -230,7 +221,6 @@ class CallService : AccessibilityService() {
     fun closeController() {
         prefs.controllerOn = false
         engine?.stop()
-        endTestModes()
         controller?.dismiss()
         controller = null
         changed()
