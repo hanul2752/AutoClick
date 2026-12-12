@@ -53,14 +53,14 @@ class Controller(private val service: CallService) {
     private lateinit var count: android.widget.TextView
 
     private fun key(): String {
-        val p = Screen.size(service)
+        val p = Screen.now(service)
         return "${p.x}x${p.y}" + if (collapsed) ":min" else ""
     }
 
     fun show() {
         if (shown) return
         build()
-        val screen = Screen.size(service)
+        val screen = Screen.now(service)
         val pos = prefs.controllerPos(key())
         params.x = pos?.x ?: (screen.x - sdp(80))
         params.y = pos?.y ?: (screen.y / 3)
@@ -77,12 +77,18 @@ class Controller(private val service: CallService) {
         prefs.controllerPos(key())?.let { params.x = it.x; params.y = it.y }
         update()
         afterLayout { clamp() }
+        // 화면 크기가 늦게 바뀌는 폰도 있어 조금 뒤 한 번 더 화면 안으로 (아래로 숨지 않게).
+        root.removeCallbacks(reclamp)
+        root.postDelayed(reclamp, 800)
     }
+
+    private val reclamp = Runnable { if (shown) clamp() }
 
     /** 창에 실제로 붙어 있는지 (띄우기 실패·시스템이 뗀 경우 false). */
     val isVisible: Boolean get() = shown && root.parent != null
 
     fun dismiss() {
+        root.removeCallbacks(reclamp)
         if (shown) runCatching { wm.removeViewImmediate(root) }
         shown = false
     }
@@ -252,7 +258,7 @@ class Controller(private val service: CallService) {
             prefs.controllerCollapsed = false
             show(collapsed)
             afterLayout {
-                val screen = Screen.size(service)
+                val screen = Screen.now(service)
                 params.x = if (ax + bw / 2 > screen.x / 2) ax + bw - root.width else ax
                 params.y = if (ay + bh / 2 > screen.y / 2) ay + bh - root.height else ay
                 clamp()
@@ -275,7 +281,7 @@ class Controller(private val service: CallService) {
                 afterLayout { clamp() }
             } else {
                 afterLayout {
-                    val screen = Screen.size(service)
+                    val screen = Screen.now(service)
                     params.x = if (mx + mw / 2 > screen.x / 2) mx + mw - root.width else mx
                     params.y = if (my + mh / 2 > screen.y / 2) my + mh - root.height else my
                     clamp()
@@ -323,7 +329,7 @@ class Controller(private val service: CallService) {
      * 접근성 오버레이는 내비게이션 바보다 위에 그려져서 바에 가리지 않는다.
      */
     private fun clamp() {
-        val screen = Screen.size(service)
+        val screen = Screen.now(service)
         val w = root.width.takeIf { it > 0 } ?: sdp(54)
         val h = root.height.takeIf { it > 0 } ?: sdp(54)
         val top = ctx.dp(24)

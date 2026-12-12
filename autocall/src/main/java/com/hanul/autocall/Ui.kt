@@ -118,6 +118,20 @@ object Screen {
             p
         }
     }
+
+    /**
+     * 지금 화면 크기(px). 떠 있는 메뉴 위치용: 회전·폴드 직후에도 바로 바뀐 값을 준다.
+     * ([size]는 서비스 설정이 늦게 바뀌면 잠깐 예전 크기를 줘서, 메뉴가 화면 아래로 숨을 수 있었다.)
+     */
+    fun now(context: Context): Point {
+        val p = Point()
+        runCatching {
+            val d = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+                .getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            @Suppress("DEPRECATION") d.getRealSize(p)
+        }
+        return if (p.x > 0 && p.y > 0) p else size(context)
+    }
 }
 
 const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT

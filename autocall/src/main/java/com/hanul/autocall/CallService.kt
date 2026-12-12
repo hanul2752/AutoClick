@@ -164,6 +164,13 @@ class CallService : AccessibilityService() {
     }
     override fun onInterrupt() = Unit
 
+    /** 회전·폴드: 화면 크기가 바뀌면 떠 있는 메뉴를 화면 안으로 다시 맞춘다 (아래로 숨지 않게). */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        main.removeCallbacks(screenCheck)
+        main.postDelayed(screenCheck, 300)
+    }
+
     override fun onUnbind(intent: Intent?): Boolean {
         shutdown()
         return super.onUnbind(intent)
