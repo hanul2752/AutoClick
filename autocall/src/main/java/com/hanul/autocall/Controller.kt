@@ -135,7 +135,7 @@ class Controller(private val service: CallService) {
         if (!shown) return
         prefs.controllerPos(key())?.let { params.x = it.x; params.y = it.y }
         update()
-        afterLayout { clamp() }
+        afterLayout { measureOffset(); clamp() }
         // 화면 크기가 늦게 바뀌는 폰도 있어 조금 뒤 한 번 더 화면 안으로 (아래로 숨지 않게).
         root.removeCallbacks(reclamp)
         root.postDelayed(reclamp, 800)
@@ -340,7 +340,7 @@ class Controller(private val service: CallService) {
                 params.x = back.x
                 params.y = back.y
                 update()
-                afterLayout { clamp() }
+                afterLayout { measureOffset(); clamp() }
             } else {
                 afterLayout {
                     val scr = screen()
@@ -379,7 +379,7 @@ class Controller(private val service: CallService) {
         bubble.visibility = if (collapsed) View.VISIBLE else View.GONE
         update()
         // 실제 크기를 잰 뒤에 화면 안으로 (재기 전에 맞추면 크기 0으로 보고 화면 밖에 남음).
-        afterLayout { clamp() }
+        afterLayout { measureOffset(); clamp() }
     }
 
     private fun update() {
@@ -388,7 +388,8 @@ class Controller(private val service: CallService) {
 
     /**
      * 화면 안으로: 위는 상태바만 피하고, 아래는 화면 맨 끝까지 (메뉴가 잘리지 않는 데까지, 선우).
-     * 접근성 오버레이는 내비게이션 바보다 위에 그려져서 바에 가리지 않는다.
+     * 메뉴 창 좌표는 상태바 높이만큼 아래에서 시작하는 폰이 있어, 그 차이(offY)를 빼지 않으면
+     * 펼친 메뉴 맨 아래 ✕가 그만큼 화면 밖으로 나갔다 (접으면 동그라미도 밖으로).
      */
     private fun clamp() {
         val scr = screen()
