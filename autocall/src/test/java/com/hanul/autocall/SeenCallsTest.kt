@@ -47,6 +47,11 @@ class SeenCallsTest {
         // 운행 시간·도착지·출발지가 다르면 다른 콜
         assertFalse(s.seen(Call(0.4, 13, 18400, "봉명동", "충북 청주 흥덕구 지동동", "")))
         assertFalse(s.seen(Call(0.4, 12, 18400, "봉명동", "충북 청주 흥덕구 복대동", "")))
+        // 다른 글자 모양에 더 높은 금액으로 본 적 있으면 그보다 낮은 금액에 다시 안 엶 (Codex 리뷰)
+        val u = SeenCalls(null)
+        u.add(Call(0.4, 12, 18400, "봉명동", "충북 청주 흥덕구 지동동", ""))
+        u.add(Call(0.4, 12, 20000, "", "충북 청주 흥덕구 지동동 고락로 33", ""))
+        assertTrue(u.seen(Call(0.4, 12, 19000, "봉명동", "충북 청주 흥덕구 지동동", "")))
         val t = SeenCalls(null)
         t.add(Call(0.4, 12, 18400, "봉명동", "충북 청주 흥덕구 지동동", ""))
         assertFalse(t.seen(Call(0.4, 12, 18400, "사창동", "충북 청주 흥덕구 지동동", "")))
