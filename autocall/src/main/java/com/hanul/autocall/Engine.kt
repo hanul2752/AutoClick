@@ -313,6 +313,20 @@ class Engine(
             if (CallApps.kind(pkg, s) != CallApps.Kind.KAKAO) continue
             val app = s.only(pkg)
             val texts = app.nodes.filter { !it.desc }.map { Text.norm(it.text) }
+            // 단독배정 창 (선우 12-12 23:02): 카카오 앱을 안 켜 둔 때 다른 앱 위에 뜨고, 접은 폴드에선 도착지가 스크롤 아래로 숨어
+            // 콜카드로 못 알아봄. 목록 화면(새로고침 보임)의 '프로 단독배정 적용중' 글자는 뺀다.
+            // 이때는 화면에 안 보이는(스크롤 아래) 글자까지 남겨, 스크롤 없이 도착지를 읽을 수 있는지 확인한다. 읽기만 하고 누르지 않는다.
+            val solo = texts.any { it.contains("단독배정") } && CallReader.acceptButton(app) == null &&
+                Text.words(ConfigStore.get(ctx).refreshText).none { w -> texts.any { it.contains(Text.norm(w)) } }
+            if (solo) {
+                unreadCardAt = now
+                Shot.take(service, "단독배정창")
+                val hidden = runCatching { Snapshot.dumpAll(service, pkg) }.getOrDefault("")
+                CallLog.addLater(ctx, "콜카드⚠", "단독배정 창을 콜카드로 못 알아봄 → 화면 + 안 보이는 글자까지 기록 (스크롤 없이 도착지 읽을 수 있는지 확인용)", "", appWhere(pkg, app, "단독배정 창")) {
+                    app.dump() + "\n[안 보이는 글자 포함 전부]\n" + hidden to ""
+                }
+                return
+            }
             if ("출발" !in texts || "도착" !in texts) continue
             unreadCardAt = now
             Shot.take(service, "콜카드못알아봄")
@@ -322,7 +336,16 @@ class Engine(
     }
 
     /** 이 앱 창이 바뀌면 알려 달라는 것인지 (콜 앱만). 모르면(시작 직후) 전부. */
-    fun watches(pkg: String): Boolean = callPkgs.isEmpty() || pkg in callPkgs || pkg in popupPkgs
+    fun watches(pkg: String): Boolean {
+        if (callPkgs.isEmpty() || pkg in callPkgs || pkg in popupPkgs) return true
+        // 카카오 콜 앱 창이 새로 떴으면(카카오 앱을 안 켜 둔 때 다른 앱 위에 뜨는 단독배정 창 등) 1초 기다리지 않고
+        // 다음 화면 읽기에서 모든 창을 읽는다. 잠깐 떴다 다른 기사에게 배정되면 사라지는 창이라 바로 봐야 한다 (선우 12-12).
+        if (CallApps.isCallName(pkg) && "kakao" in pkg.lowercase()) {
+            lastFullRead = 0L
+            return true
+        }
+        return false
+    }
 
     private fun loop() {
         if (!running) return
@@ -750,6 +773,9 @@ class Engine(
             holdKey = call.key
             holdFor = openedAt
             holdCall = call
+            // 바로콜이 연 게 아닌 상세(카카오가 스스로 띄운 단독배정 창, 직접 연 상세)는 뜬 순간 화면을 찍는다 (선우 12-12:
+            // 잠깐 떴다 사라져 직접 캡처할 수 없음). 읽기만 하고 누르는 것은 바뀌지 않는다.
+            if (!(opened != null && now - openedAt < OPENED_MS && detailSeenAt != 0L)) Shot.take(service, "스스로뜬상세")
             // 상세를 본 순간 '본 콜'로 남긴다: 닫기 전에 다른 앱으로 가거나 직접 닫아도 5분 동안 다시 안 연다.
             markSeen(call, now)
             holdUntil = now + ms

@@ -94,6 +94,31 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
         fun onScreen(nodes: List<Node>, width: Int): List<Node> =
             if (width <= 0) nodes else nodes.filter { it.bounds.centerX() in 0 until width }
 
+        /**
+         * 기록용: 그 앱 창의 글자 전부를 화면에 안 보이는(스크롤 밖) 것까지 한 줄씩 (안 보이면 '(안 보임)').
+         * 판단·누르기에는 안 쓴다. 접은 폴드의 단독배정 창처럼 도착지가 스크롤 아래로 숨은 화면을 보기 위한 것.
+         */
+        fun dumpAll(service: AccessibilityService, pkg: String): String {
+            val sb = StringBuilder()
+            var lines = 0
+            fun go(n: AccessibilityNodeInfo, depth: Int) {
+                if (depth > 40 || lines >= 600) return
+                val t = Text.space((n.text ?: n.contentDescription)?.toString().orEmpty()).replace('\n', ' ').trim()
+                if (t.isNotEmpty()) {
+                    val r = Rect().also { n.getBoundsInScreen(it) }
+                    sb.append(if (n.isClickable) "[누름] " else "").append(t)
+                        .append(" @${r.left},${r.top},${r.right},${r.bottom}")
+                        .append(if (n.isVisibleToUser) "" else " (안 보임)").append(if (n.isScrollable) " (스크롤)" else "").append('\n')
+                    lines++
+                } else if (n.isScrollable) {
+                    sb.append("⟨스크롤 칸⟩\n")
+                }
+                for (i in 0 until n.childCount) runCatching { n.getChild(i) }.getOrNull()?.let { go(it, depth + 1) }
+            }
+            for (root in ScreenText.roots(service)) if (root.packageName?.toString() == pkg) go(root, 0)
+            return sb.toString()
+        }
+
         private fun walk(pkg: String, node: AccessibilityNodeInfo, out: MutableList<Node>, w: Int): String {
             if (!node.isVisibleToUser) return ""
             val shown = Text.space(node.text?.toString().orEmpty()).trim()
