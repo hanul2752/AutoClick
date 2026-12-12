@@ -612,10 +612,6 @@ class Engine(
             if (firstPress) record(pickJ, pick, s.only(pick.row.pkg), "목록 → 누름" + Ranking.note(pick, cfg), notify = false)
             return
         }
-        if (backToList(s, refreshWords, now)) {
-            later(300)
-            return
-        }
         if (refreshWords.isNotEmpty() && now >= nextRefreshAt) {
             refresh(s, refreshWords, cfg)
             nextRefreshAt = now + refreshDelay()
@@ -697,21 +693,6 @@ class Engine(
         val w = Text.norm(NAV_WORD)
         return app.nodes.filter { Text.norm(it.text).contains(w) }.maxByOrNull { it.bounds.top }
             ?: app.nodes.filter { it.clickable && it.all.length <= 20 && Text.norm(it.all).contains(w) }.maxByOrNull { it.bounds.top }
-    }
-
-    /**
-     * 실행 중 콜 대기 첫 화면에 있으면 (새로고침이 안 보이고 '콜 리스트' 버튼이 보임) 그 버튼을 눌러 목록으로 들어간다.
-     * 시작할 때 첫 화면이었거나, 콜 앱이 목록에서 첫 화면으로 돌아간 경우.
-     */
-    private fun backToList(s: Snapshot, words: List<String>, now: Long): Boolean {
-        if (words.isEmpty() || now - navTapAt < 1500) return false
-        val app = s.only(target)
-        if (findRefresh(app, words) != null) return false
-        val btn = navButton(app) ?: s.packages.filter { CallApps.isCallApp(it, s) }.firstNotNullOfOrNull { navButton(s.only(it)) } ?: return false
-        navTapAt = now
-        CallLog.add(ctx, "이동", "콜 대기 화면 → '$NAV_WORD' 누름", "", "화면", "")
-        click(btn)
-        return true
     }
 
     /** 상세 화면에서 직접 수락을 기다리는 콜과 그 끝 시각. */
