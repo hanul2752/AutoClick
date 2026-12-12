@@ -176,7 +176,7 @@ class Engine(
     /** 마지막으로 누른 상단 알림 콜 (같은 알림을 또 누르지 않게)과 그 때. */
     private var lastNoteKey = ""
     private var lastNoteAt = 0L
-    /** 마지막으로 콜을 누르거나(목록·콜카드·팝업 확인·상단 알림) 상세를 닫은 때. 이 직후엔 새로고침을 누르지 않는다. */
+    /** 마지막으로 콜을 누르거나(목록·콜카드·팝업 확인·상단 알림) 상세를 닫은 때. 둘째 앱 새로고침(0.2초 뒤)을 취소할지 보는 데 쓴다. */
     private var lastCallActAt = 0L
 
     /**
@@ -612,10 +612,11 @@ class Engine(
             if (firstPress) record(pickJ, pick, s.only(pick.row.pkg), "목록 → 누름" + Ranking.note(pick, cfg), notify = false)
             return
         }
-        // 콜을 누르거나 상세를 닫은 직후에는 새로고침을 누르지 않는다 (미루기만, 기다리는 시간 아님).
+        // 콜(목록·콜카드·팝업 확인·상단 알림)을 누르면 그 상세가 뜰 때까지 새로고침을 멈춘다 (선우 12-12).
         // 새로고침은 화면 자리를 손가락처럼 누르는데, 가로 화면에서 카카오 상세의 '수락'이 바로 그 자리에 뜬다.
-        // 12/12 15:09 기록: 테스트 모드인데 상세를 닫고 콜카드를 누른 사이 새로고침 터치가 막 뜬 상세의 '수락'에 맞아 배정됨.
-        if (refreshWords.isNotEmpty() && now >= nextRefreshAt && now - lastCallActAt >= REFRESH_GUARD_MS) {
+        // 12/12 15:09 기록: 콜카드를 누른 뒤 카드는 사라지고 상세는 아직 안 그려진 순간 새로고침을 눌러, 막 뜬 상세의 '수락'에 맞아 배정됨.
+        // 상세가 뜨면 위 1)에서 판정·닫기를 하고, 닫은 뒤 목록이 보이면 다시 새로고침한다. 누른 콜의 상세가 끝내 안 뜨면(눌림 실패) 그때만 풀린다.
+        if (refreshWords.isNotEmpty() && now >= nextRefreshAt && !pressPending(now)) {
             refresh(s, refreshWords, cfg)
             nextRefreshAt = now + refreshDelay()
         }
@@ -929,6 +930,9 @@ class Engine(
         return { t -> t.contains(price) && (dest.isEmpty() || t.contains(dest)) }
     }
 
+    /** 콜을 눌렀는데 그 상세가 아직 안 뜬 중인지: 이동안은 새로고침을 누르지 않는다. 상세가 안 뜬 채 [WAIT_DETAIL_MS]가 지나면 풀린다. */
+    private fun pressPending(now: Long) = opened != null && detailSeenAt == 0L && now - openedAt < WAIT_DETAIL_MS
+
     /** 콜을 연 뒤 아직 상세가 안 보이는지 (다시 누를지). */
     private fun opening(at: Long) = running && detailSeenAt == 0L && waitUntil > 0L && SystemClock.uptimeMillis() - at < WAIT_DETAIL_MS
 
@@ -944,8 +948,6 @@ class Engine(
 
     companion object {
         private const val SCAN_MS = 250L
-        /** 콜을 누르거나 상세를 닫은 뒤 새로고침을 누르지 않는 시간 (상세가 뜨거나 닫히는 중). */
-        private const val REFRESH_GUARD_MS = 1500L
         /** 콜을 누른 뒤 상세 화면을 기다리며 다시 보는 간격. */
         private const val WAIT_POLL_MS = 50L
         /** 닫기를 누른 상세가 닫히는 동안 (그 상세만 무시, 기다리는 시간 아님). */
