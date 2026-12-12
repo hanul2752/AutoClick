@@ -187,7 +187,8 @@ class Engine(
     fun onNotification(pkg: String, n: android.app.Notification?, texts: List<String>) {
         if (!running) return
         val cfg = ConfigStore.get(ctx)
-        val callApp = pkg == target || (cfg.refreshApps != "kakao" && "tmap" in pkg.lowercase())
+        // 카카오 콜 앱 알림은 대상 앱(새로고침으로 고른 앱)이 아니어도 본다.
+        val callApp = pkg == target || (CallApps.isCallName(pkg) && "kakao" in pkg.lowercase()) || (cfg.refreshApps != "kakao" && "tmap" in pkg.lowercase())
         if (!callApp) return
         if (n != null && (n.flags and android.app.Notification.FLAG_ONGOING_EVENT) != 0) return
         val ex = n?.extras
@@ -283,6 +284,25 @@ class Engine(
         return if (keep.size == s.packages.size) s else Snapshot(s.nodes.filter { it.pkg in keep }, keep)
     }
 
+    /** 콜카드 같은 글자('출발'·'도착')가 보이는데 콜카드로 못 알아본 화면을 마지막으로 기록한 때. */
+    private var unreadCardAt = 0L
+
+    /**
+     * 콜카드를 못 알아본 화면을 기록에 남긴다 (원인 확인용, 30초에 한 번). 누르기·판정은 바꾸지 않는다.
+     * 12-12 22:04 기록: 다른 화면에서 콜카드를 못 잡았는데 기록에 아무것도 없어 원인을 볼 수 없었다.
+     */
+    private fun unreadCard(s: Snapshot, pkgs: List<String>, now: Long) {
+        if (now - unreadCardAt < UNREAD_CARD_MS) return
+        for (pkg in pkgs) {
+            val app = s.only(pkg)
+            val texts = app.nodes.filter { !it.desc }.map { Text.norm(it.text) }
+            if ("출발" !in texts || "도착" !in texts) continue
+            unreadCardAt = now
+            CallLog.addLater(ctx, "콜카드⚠", "'출발'·'도착' 글자가 보이는데 콜카드로 못 알아봄 (아래 화면 글자 확인용)", "", appWhere(pkg, app, "콜카드?")) { app.dump() to "" }
+            return
+        }
+    }
+
     /** 이 앱 창이 바뀌면 알려 달라는 것인지 (콜 앱만). 모르면(시작 직후) 전부. */
     fun watches(pkg: String): Boolean = callPkgs.isEmpty() || pkg in callPkgs || pkg in popupPkgs
 
@@ -309,6 +329,8 @@ class Engine(
             lastFullRead = now
             callPkgs.clear()
             target?.let { callPkgs += it }
+            // 카카오 콜 앱은 대상 앱(새로고침으로 고른 앱)이 아니어도 늘 읽는다: 콜카드·목록은 새로고침과 상관없이 본다.
+            callPkgs += raw.packages.filter { CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.KAKAO }
             if (cfg.refreshApps != "kakao") callPkgs += raw.packages.filter { CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }
         }
         rejected.prune()
@@ -327,6 +349,10 @@ class Engine(
         // 티맵: 새로고침 앱에 티맵을 골랐을 때만 티맵 화면도 판단한다. 아니면 티맵 화면은 안 본다.
         val tmapPkgs = raw.packages.filter { it != target && CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }.toSet()
         val judgeTmap = cfg.refreshApps != "kakao"
+        // 콜카드·목록을 볼 앱: 대상 앱과 화면에 있는 카카오 콜 앱(늘), 골랐으면 티맵.
+        // 예전엔 대상 앱만 봐서, ▶를 티맵 화면에서 누르면 대상이 티맵으로 고정돼 카카오 콜카드·목록을 다시 시작할 때까지 안 봤다.
+        val kakaoPkgs = raw.packages.filter { it !in tmapPkgs && CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.KAKAO }
+        val judgePkgs = (listOfNotNull(target) + kakaoPkgs + (if (judgeTmap) tmapPkgs else emptySet())).distinct()
         val whole = raw
         val s = if (judgeTmap || tmapPkgs.isEmpty()) raw else Snapshot(raw.nodes.filter { it.pkg !in tmapPkgs }, raw.packages - tmapPkgs)
         fun isTmap(pkg: String?) = pkg != null && CallApps.kind(pkg, whole) == CallApps.Kind.TMAP
@@ -462,7 +488,7 @@ class Engine(
         if (now < waitUntil) {
             // 단독배정 콜카드 몸통을 누르고 기다리는 중에 '확인'이 보이면 기다리지 않고 바로 '확인'을 누른다.
             val confirmNow = cardOpenedAt == openedAt && cardTapKey.endsWith("|몸통") &&
-                CallReader.card(s.only(target))?.let { !it.waitConfirm && it.call.key + "|몸통" == cardTapKey } == true
+                CallReader.card(s.only(opened?.row?.pkg ?: target))?.let { !it.waitConfirm && it.call.key + "|몸통" == cardTapKey } == true
             if (!confirmNow) {
                 later(WAIT_POLL_MS)
                 return
@@ -519,7 +545,7 @@ class Engine(
         val refreshWords = Text.words(cfg.refreshText)
         // 3-1) 콜카드 (목록 위에 따로 뜨는 콜): 카드를 한 번 눌러 상세 화면을 열고, 상세에서 판정한다
         // (맞으면 수락, 안 맞으면 자동 닫기 시간 뒤 닫기). 상세를 닫은 뒤에도 카드가 남아 있으면 X로 지운다.
-        val cardPkgs = listOfNotNull(target) + (if (judgeTmap) tmapPkgs else emptySet())
+        val cardPkgs = judgePkgs
         var cardBox: Box? = null
         for (pkg in cardPkgs.ifEmpty { listOf<String?>(null) }) {
             val app = s.only(pkg)
@@ -570,10 +596,13 @@ class Engine(
             return
         }
         val cb = cardBox
-        if (cb == null) cardKey = ""
+        if (cb == null) {
+            cardKey = ""
+            unreadCard(s, judgePkgs, now)
+        }
         val cands = mutableListOf<Pair<Call, Judgement>>()
         // 카카오(시작한 앱)와, 골랐으면 티맵 목록도 본다.
-        val listPkgs = listOfNotNull(target) + (if (judgeTmap) tmapPkgs else emptySet())
+        val listPkgs = judgePkgs
         for (pkg in listPkgs.ifEmpty { listOf<String?>(null) }) {
             val app = s.only(pkg)
             val where = "목록"
@@ -946,6 +975,8 @@ class Engine(
         private const val SCAN_MS = 250L
         /** 콜을 누르거나 상세를 닫은 뒤 새로고침을 누르지 않는 시간 (상세가 뜨거나 닫히는 중). */
         private const val REFRESH_GUARD_MS = 1500L
+        /** 콜카드를 못 알아본 화면 기록 간격. */
+        private const val UNREAD_CARD_MS = 30_000L
         /** 콜을 누른 뒤 상세 화면을 기다리며 다시 보는 간격. */
         private const val WAIT_POLL_MS = 50L
         /** 닫기를 누른 상세가 닫히는 동안 (그 상세만 무시, 기다리는 시간 아님). */
