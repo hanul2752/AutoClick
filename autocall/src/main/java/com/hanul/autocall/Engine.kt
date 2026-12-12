@@ -343,7 +343,7 @@ class Engine(
         }
 
         // 1) 상세 화면: 최종 결정 (카카오: 수락·닫기, 티맵: 콜수락·거절, 귀가지원콜: 자동 수락·거절)
-        val accept = s.button("수락") ?: homeBtn ?: CallReader.tmapAccept(s)
+        val accept = s.button(*CallReader.ACCEPT) ?: homeBtn ?: CallReader.tmapAccept(s)
         val tmap = isTmap(accept?.pkg)
         val home = homeBtn != null && accept === homeBtn
         // 티맵 상세는 '닫기'·'콜 수락하기' (예전 모양은 '거절'·'콜수락').
@@ -658,7 +658,7 @@ class Engine(
     /** 귀가지원콜 화면의 '자동 수락' 버튼 ('거절'도 같이 보이고 '수락'만 있는 버튼은 없을 때). */
     private fun homeCallAccept(s: Snapshot): Node? {
         val b = s.button("자동 수락") ?: return null
-        if (s.button("수락") != null) return null
+        if (s.button(*CallReader.ACCEPT) != null) return null
         return b.takeIf { s.only(b.pkg).button("거절") != null }
     }
 

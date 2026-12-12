@@ -150,6 +150,12 @@ class Call(
 
 /** 콜 화면 읽기. 목록·상세·팝업 화면 모양에 맞춰 읽는다. */
 object CallReader {
+    /**
+     * 카카오 상세의 수락 버튼 글자. 프로 단독배정 상세(세로 화면 아래쪽 창)는 '단독배정 수락' (선우 12-12 18:41 기록).
+     * 이 글자를 몰라 상세가 떠 있는데도 상세로 못 알아보고 콜카드만 계속 눌렀다.
+     */
+    val ACCEPT = arrayOf("수락", "단독배정 수락", "콜 수락")
+
     /** 거리: '1.2km' 또는 '850m'·'1,200m' (m는 km로 바꿔 쓴다). */
     private val KM = Regex("""(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(km|m)(?![a-z])""", RegexOption.IGNORE_CASE)
     private val PRICE = Regex("""(?<![\d.])(\d{1,3}(?:,\d{3})+)(?![\d,])""")
@@ -208,7 +214,7 @@ object CallReader {
      */
     fun detail(whole: Snapshot): Call {
         // 상세가 대화상자(따로 창)로 뜨면 그 창 글자만 본다.
-        val s = whole.sameWindow(whole.button("수락") ?: tmapAccept(whole))
+        val s = whole.sameWindow(whole.button(*ACCEPT) ?: tmapAccept(whole))
         val texts = s.nodes.filter { it.text.isNotEmpty() }
         val startLabel = texts.filter { it.text == "출발" }.maxByOrNull { it.bounds.top }
         val destLabel = texts.filter { it.text == "도착" }.maxByOrNull { it.bounds.top }
@@ -228,7 +234,7 @@ object CallReader {
         val order = compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left }
         val all = texts.sortedWith(order).map { it.text }
         // 수락 버튼 위까지만 본다 ('수락', 티맵 '콜 수락하기' 모두).
-        val acceptTop = (s.button("수락") ?: tmapAccept(s))?.bounds?.top ?: Int.MAX_VALUE
+        val acceptTop = (s.button(*ACCEPT) ?: tmapAccept(s))?.bounds?.top ?: Int.MAX_VALUE
         val sectionTop = (startLabel ?: destLabel)?.bounds?.top
         val section = if (sectionTop == null) all
         else texts.filter { it.bounds.top >= sectionTop - 4 && it.bounds.top < acceptTop }.sortedWith(order).map { it.text }
@@ -792,7 +798,7 @@ enum class TripButton {
     START, DONE, ACCEPT;
 
     companion object {
-        private val ACCEPT_WORDS = setOf("수락", "콜수락", "콜수락하기", "수락하기")
+        private val ACCEPT_WORDS = setOf("수락", "콜수락", "콜수락하기", "수락하기", "단독배정수락")
 
         fun of(words: List<String>): TripButton? {
             // 짧은 글자(버튼 이름)만: 긴 안내문 속 '운행 시작'은 버튼이 아님.

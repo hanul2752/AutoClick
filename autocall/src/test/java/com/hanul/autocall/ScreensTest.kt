@@ -135,6 +135,25 @@ class ScreensTest {
         assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 상당구" }, false).verdict)
     }
 
+    /** 프로 단독배정 상세 (세로 1080x2520, 아래쪽 창, 버튼 '단독배정 수락') — 선우 12-12 18:41 기록 그대로. */
+    @Test fun proSoloDetail_acceptButtonRecognized() {
+        val sheet = listOf(
+            t("프로 단독배정", 364, 1428, 716, 1515),
+            t("출발", 96, 1599, 188, 1671), t("가경동 효자집생고기", 212, 1599, 639, 1671),
+            t("도착", 96, 1695, 188, 1767), t("충북 청주 흥덕구 복대동 핑크프로이드", 212, 1695, 984, 1839),
+            t("약 10분 운행", 212, 1839, 482, 1911),
+            t("실제 수익", 96, 1935, 188, 2079), t("카드 | 확정 | 12,800", 212, 1935, 690, 2007),
+            Node(pkg, null, "", "닫기", Box(48, 2127, 343, 2328), true), t("닫기", 140, 2184, 252, 2271),
+            Node(pkg, null, "", "단독배정 수락", Box(343, 2127, 1032, 2328), true), t("단독배정 수락", 512, 2184, 864, 2271),
+        )
+        val s = snap(sheet)
+        assertEquals("단독배정 수락", s.button(*CallReader.ACCEPT)?.all)
+        val c = CallReader.detail(s)
+        assertEquals(10, c.minutes)
+        assertEquals(12800, c.price)
+        assertEquals("충북 청주 흥덕구 복대동 핑크프로이드", c.dest)
+    }
+
     @Test fun detail_readsInfoSection_notBackgroundList() {
         val s = snap(detail())
         val c = CallReader.detail(s)
