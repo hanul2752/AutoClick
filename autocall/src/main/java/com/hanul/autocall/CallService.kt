@@ -164,6 +164,13 @@ class CallService : AccessibilityService() {
     }
     override fun onInterrupt() = Unit
 
+    /** 회전·폴드: 화면 크기가 바뀌면 떠 있는 메뉴를 화면 안으로 다시 맞춘다 (아래로 숨지 않게). */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        main.removeCallbacks(screenCheck)
+        main.postDelayed(screenCheck, 300)
+    }
+
     override fun onUnbind(intent: Intent?): Boolean {
         shutdown()
         return super.onUnbind(intent)
@@ -216,6 +223,12 @@ class CallService : AccessibilityService() {
         val c = controller ?: return
         c.dismiss()
         controller = Controller(this).also { it.show(); it.setTrip(onTrip); if (running) it.setRunning(true) }
+    }
+
+    /** 플로팅 메뉴 위치 초기화: 저장한 위치를 모두 지우고, 떠 있으면 처음 자리로 다시 띄운다. */
+    fun resetControllerPos() {
+        prefs.clearControllerPos()
+        reloadController()
     }
 
     fun closeController() {

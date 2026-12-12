@@ -55,6 +55,13 @@ class Prefs private constructor(private val p: SharedPreferences) {
         p.edit().putString("ctrl_pos_$screenKey", "$x,$y").apply()
     }
 
+    /** 저장해 둔 메뉴 위치를 화면별로 모두 지운다 (플로팅 메뉴 위치 초기화). */
+    fun clearControllerPos() {
+        val e = p.edit()
+        p.all.keys.filter { it.startsWith("ctrl_pos_") }.forEach { e.remove(it) }
+        e.apply()
+    }
+
     /** 메뉴를 띄워 둔 상태인지 (✕·메뉴 닫기로만 꺼짐). 바로콜이 다시 켜지면(업데이트·오류·휴대폰 정리) 이걸 보고 메뉴를 되살린다. */
     var controllerOn: Boolean
         get() = p.getBoolean("ctrl_on", false)
@@ -117,6 +124,20 @@ object Screen {
             @Suppress("DEPRECATION") wm.defaultDisplay.getRealSize(p)
             p
         }
+    }
+
+    /**
+     * 지금 화면 크기(px). 떠 있는 메뉴 위치용: 회전·폴드 직후에도 바로 바뀐 값을 준다.
+     * ([size]는 서비스 설정이 늦게 바뀌면 잠깐 예전 크기를 줘서, 메뉴가 화면 아래로 숨을 수 있었다.)
+     */
+    fun now(context: Context): Point {
+        val p = Point()
+        runCatching {
+            val d = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+                .getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            @Suppress("DEPRECATION") d.getRealSize(p)
+        }
+        return if (p.x > 0 && p.y > 0) p else size(context)
     }
 }
 
