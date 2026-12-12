@@ -157,12 +157,17 @@ class Config(
     var cellsSaved: Boolean = false
     /** 비선호지역: 이 지역으로 가는 콜은 설정 금액 이상만 잡는다. */
     val dislikes: MutableList<FixedArea> = mutableListOf()
+    /**
+     * 시내로 보기 (선우 12-12): 면·리지만 시내 바로 옆이라 바로 돌아올 수 있는 곳 (예: 남이면 가마리 아파트).
+     * 이 지역명이 든 도착지(출발지)가 칠한 칸에 정확히 맞으면 시내 동처럼 판단 — 비선호·군·읍·면 대기·시외 할증 안 붙고 구간 할인 들어감.
+     */
+    var city: String = ""
 
     fun toJson(): JSONObject = JSONObject()
         .put("v", 14)
         .put("maxStartKm", maxStartKm).put("never", never)
         .put("refreshText", refreshText)
-        .put("practice", practice).put("preferred", preferred).put("order", order)
+        .put("practice", practice).put("preferred", preferred).put("order", order).put("city", city)
         .put("basePrice", basePrice).put("baseMinutes", baseMinutes).put("stepMinutes", stepMinutes).put("stepPrice", stepPrice)
         .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
         .put("noGo", JSONArray().apply { noGo.forEach { put(it) } })
@@ -268,6 +273,7 @@ class Config(
             c.homeCall = o.optBoolean("homeCall", false)
             c.closeSec = o.optInt("closeSec", 3).coerceIn(1, 30)
             c.ruralFareOn = o.optBoolean("ruralFareOn", false)
+            c.city = o.optString("city", "")
             c.upOn = o.optBoolean("upOn", false)
             c.escapeOn = o.optBoolean("escapeOn", false)
             c.escapeSaved = o.optString("escapeSaved", "")

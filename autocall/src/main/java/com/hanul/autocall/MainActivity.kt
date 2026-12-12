@@ -358,9 +358,10 @@ class MainActivity : Activity() {
                 "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 정한 금액(기본 150원)씩 추가합니다. 켜면 구간 할인이 꺼지고, 끄면 구간 할인이 다시 켜집니다. 귀환모드에는 더하지 않습니다.",
                 null to "(시외 할증과 업단가를 둘 다 켜면 두 금액을 더합니다. 예: 150원 + 150원 = 1분당 300원)",
                 "비선호지역" to "칸마다 지역명(쉼표로 여러 개)과 금액을 넣습니다. 정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액보다 적으면 잡지 않습니다. 계산 금액이 더 크면 계산 금액을 쓰고, 여러 칸에 들면 가장 큰 금액을 씁니다.",
+                "시내로 보기" to "면·리지만 시내 바로 옆인 곳(예: 가마리)을 넣습니다. 도착지(출발지)가 그 지역의 칠한 칸에 맞으면 시내 동처럼 판단합니다. 비선호지역·군·읍·면 대기·시외 할증을 보지 않고 구간 할인을 합니다. 번지 없이 '가마리'만 나오면 평소대로 판단합니다.",
             ),
             "상세 설정" to listOf(
-                "전체 스위치" to "끄면 상세 설정 안의 것만 꺼집니다. 귀환모드·콜 종류 제외·콜 제외 단어·귀가지원콜 수락·선호도착지·비선호지역을 쓰지 않습니다(탁송·예약은 늘 제외). 1. 콜 고르기·2. 요금·5. 앱 동작은 그대로입니다. 안에 넣어 둔 값은 기억해 두었다가 다시 켜면 그대로 씁니다.",
+                "전체 스위치" to "끄면 상세 설정 안의 것만 꺼집니다. 귀환모드·콜 종류 제외·콜 제외 단어·귀가지원콜 수락·선호도착지·비선호지역·시내로 보기를 쓰지 않습니다(탁송·예약은 늘 제외). 1. 콜 고르기·2. 요금·5. 앱 동작은 그대로입니다. 안에 넣어 둔 값은 기억해 두었다가 다시 켜면 그대로 씁니다.",
             ),
             "앱 동작" to listOf(
                 "시작" to "콜 리스트에 직접 들어간 뒤 ▶를 누릅니다. 바로콜은 콜 앱을 열거나 '콜 리스트'를 대신 누르지 않습니다.",
@@ -422,6 +423,7 @@ class MainActivity : Activity() {
             "콜 우선순위" to Ranking.label(c),
             "운행 제외 지역" to "${c.noGo.size}곳",
             "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
+            "시내로 보기" to Text.words(c.city).joinToString(", ").ifEmpty { "없음" },
             "귀환모드" to "${c.fixedAreas.count { it.enabled }}개 사용",
         )
         rows.forEachIndexed { i, (k, v) ->
@@ -733,6 +735,7 @@ class MainActivity : Activity() {
                 })
             }, lp(MATCH, WRAP))
             addView(pf, lp(MATCH, WRAP))
+            addView(pickLink("비선호지역 고르기 ›") { pick("비선호지역", pf) })
             addView(fieldLabel("금액"))
             addView(unitRow(mf, "원 이상만 잡음"), lp(MATCH, WRAP))
             tag = pf to mf
@@ -1102,10 +1105,11 @@ class MainActivity : Activity() {
             addView(detailBody, lp(MATCH, WRAP))
             paint()
         }
-        // 선호도착지·비선호지역도 상세 설정 안 (선우 12-11: 지역 설정 탭에서 옮김). 이름·칸 그대로, 저장은 아래 '저장'으로.
+        // 선호도착지·비선호지역·시내로 보기: 상세 설정 안에 나란히, 같은 모양 (선우 12-12). 저장은 아래 '저장'으로.
+        val areaColor = 0xFFF2E6E1.toInt()
         val prefField = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
         val prefKm = decimalField(c.preferKm)
-        detailBody.addView(group("선호도착지", 0xFFFFF1D6.toInt()) {
+        detailBody.addView(group("선호도착지", areaColor) {
             addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
             addView(prefField, lp(MATCH, WRAP))
             addView(pickLink("선호도착지 고르기 ›") { pick("선호도착지", prefField) })
@@ -1114,8 +1118,14 @@ class MainActivity : Activity() {
         val dislikeBox = vbox(8)
         c.dislikes.forEach { addDislikeRow(dislikeBox, Text.words(it.places).joinToString(", "), it.price) }
         if (c.dislikes.isEmpty()) addDislikeRow(dislikeBox, "", 0)
-        detailBody.addView(group("비선호지역", 0xFFF2E6E1.toInt(), "+ 칸 추가", { addDislikeRow(dislikeBox, "", 0) }) {
+        detailBody.addView(group("비선호지역", areaColor, "+ 칸 추가", { addDislikeRow(dislikeBox, "", 0) }) {
             addView(dislikeBox, lp(MATCH, WRAP))
+        }, lp(MATCH, WRAP))
+        val cityField = textField(c.city, "예: 가마리", multi = true)
+        detailBody.addView(group("시내로 보기", areaColor) {
+            addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
+            addView(cityField, lp(MATCH, WRAP))
+            addView(pickLink("시내로 보기 고르기 ›") { pick("시내로 보기", cityField) })
         }, lp(MATCH, WRAP))
         // 5. 앱 동작은 상세 설정 밖, 늘 적용 (선우)
         box.addView(detail, lp(MATCH, WRAP).apply { topMargin = dp(6) })
@@ -1144,6 +1154,7 @@ class MainActivity : Activity() {
                 c.detailOn = detailOn
                 c.preferKm = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
                 c.preferred = prefField.text.toString().trim()
+                c.city = Text.words(cityField.text.toString()).joinToString(", ")
                 c.dislikes.clear()
                 (0 until dislikeBox.childCount).forEach { i ->
                     val (places, price) = dislikeBox.getChildAt(i).tag as Pair<*, *>

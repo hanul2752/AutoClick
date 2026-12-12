@@ -490,18 +490,32 @@ object Judge {
      * 양방향(선우): 둘 다 군·읍·면이어도 한 번만 더한다.
      */
     /** 시외 콜이면 그 군·읍·면 이름: 출발·도착 중 하나라도 군·읍·면·리 (시외 할증과 같은 조건). */
-    fun farPlace(context: android.content.Context?, c: Call): String? =
-        (if (c.dest.isBlank()) null else rural(context, c.dest)) ?: (if (c.start.isBlank()) null else rural(context, c.start))
+    fun farPlace(context: android.content.Context?, c: Call, cfg: Config? = null): String? =
+        (if (c.dest.isBlank() || (cfg != null && city(context, c.dest, cfg))) null else rural(context, c.dest))
+            ?: (if (c.start.isBlank() || (cfg != null && city(context, c.start, cfg))) null else rural(context, c.start))
+
+    /**
+     * 시내로 보기 (선우 12-12): 넣은 지역명이 든 곳이 칠한 칸에 정확히 맞으면(번지·건물 이름) 시내 동처럼 본다.
+     * '남이면 가마리'처럼 동·리 이름만 나오면 아님. 상세 설정이 꺼지면 안 씀.
+     */
+    fun city(context: android.content.Context?, at: String, cfg: Config): Boolean {
+        if (!cfg.detailOn || cfg.city.isBlank() || at.isBlank()) return false
+        val w = Text.words(cfg.city)
+        if (w.isEmpty()) return false
+        val hit = place(at, w) != null || withDong(context, at).let { it != at && place(it, w) != null }
+        return hit && CellBook.exact(context, at, cfg.cells)
+    }
 
     fun ruralFare(context: android.content.Context?, c: Call, cfg: Config): Pair<String, Int>? {
         if (!cfg.ruralFareOn || c.minutes == null) return null
-        val r = farPlace(context, c) ?: return null
+        val r = farPlace(context, c, cfg) ?: return null
         return r to c.minutes * cfg.ruralFare
     }
 
     /** 군·읍·면 대기에 걸리면 그 지역 이름 (켜져 있고, 금액이 설정 금액 미만). */
     fun ruralWait(context: android.content.Context?, c: Call, cfg: Config): String? {
         if (!cfg.ruralOn || cfg.ruralPrice <= 0 || c.price == null || c.price >= cfg.ruralPrice) return null
+        if (city(context, c.dest, cfg)) return null
         return rural(context, c.dest)
     }
 
@@ -511,8 +525,8 @@ object Judge {
 
     /** 도착지가 든 비선호지역과 그 설정 금액 (여럿이면 가장 큰 금액). */
     fun dislike(context: android.content.Context?, dest: String, cfg: Config): FixedArea? =
-        // 상세 설정 꺼지면 비선호지역 안 씀 (선우)
-        if (!cfg.detailOn) null else cfg.dislikes.filter { it.enabled && it.price > 0 }.filter { d ->
+        // 상세 설정 꺼지면 비선호지역 안 씀 (선우). 시내로 보기에 맞은 곳도 안 씀.
+        if (!cfg.detailOn || city(context, dest, cfg)) null else cfg.dislikes.filter { it.enabled && it.price > 0 }.filter { d ->
             val w = Text.words(d.places)
             // 써서 넣은 지역명(예: 오창읍, 청원구)은 글자로, 예전 체크 목록 이름은 지역 표로 맞춘다.
             place(dest, w) != null || Korea.match(context, dest, w) != null ||
@@ -571,7 +585,7 @@ object Judge {
         val calc = base + extra
         val dis = dislike(context, c.dest, cfg)
         // 비선호지역은 따로 판단 (선우): 할인하지 않는다. 시외 할증이 붙는 콜(출발·도착 중 하나라도 군·읍·면·리)도 할인하지 않는다 (선우 12-11, 할증 스위치와 상관없이).
-        val down = if (dis != null || farPlace(context, c) != null) 0 else cfg.stepDown(c.minutes)
+        val down = if (dis != null || farPlace(context, c, cfg) != null) 0 else cfg.stepDown(c.minutes)
         val need = maxOf(calc - down, dis?.price ?: 0)
         val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") +
             (far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: "")
@@ -661,7 +675,8 @@ object Judge {
         val far = ruralFare(context, c, cfg)
         if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${cfg.ruralFare}원 = ${won(far.second)} 더함"
         val calc = cfg.needPrice(c.minutes)?.plus(up + (far?.second ?: 0))
-        val farDest = farPlace(context, c)
+        if (c.dest.isNotBlank() && city(context, c.dest, cfg)) out += "✓ 시내로 보기: 칠한 칸이라 시내처럼 (비선호·군·읍·면 대기·시외 할증 없음)"
+        val farDest = farPlace(context, c, cfg)
         val down = if (dis != null || farDest != null) 0 else if (calc == null) 0 else cfg.stepDown(c.minutes)
         if (calc != null && farDest != null && cfg.stepDown(c.minutes) > 0) out += "· 구간 할인: 시외 '$farDest' 콜이라 할인 안 함"
         if (calc != null && down > 0) out += "· 구간 할인 운행 ${c.minutes}분 ${won(down)} 할인: 계산 ${won(calc)} → ${won(calc - down)} 이상"
@@ -674,7 +689,7 @@ object Judge {
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
         }
         lowPrice(c, cfg)?.let { out += "· $it → 조건이 맞아도 ${cfg.closeSec}초 열어 두고 수락은 직접" }
-        if (cfg.ruralOn && c.dest.isNotBlank()) rural(context, c.dest)?.let { r ->
+        if (cfg.ruralOn && c.dest.isNotBlank() && !city(context, c.dest, cfg)) rural(context, c.dest)?.let { r ->
             out += if (c.price != null && c.price < cfg.ruralPrice) "· 군·읍·면 '$r': ${won(cfg.ruralPrice)} 미만 → 조건이 맞아도 ${cfg.closeSec}초 열어 두고 수락은 직접"
             else "✓ 군·읍·면 '$r': ${won(cfg.ruralPrice)} 이상이라 보통대로"
         }

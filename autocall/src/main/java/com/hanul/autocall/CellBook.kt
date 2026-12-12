@@ -178,6 +178,14 @@ object CellBook {
      * 칸 판단. null = 칸과 상관없음(칠한 칸이 없거나, 칠한 칸이 없는 시·군), "" = 칠한 칸 안,
      * "?" = 칠한 칸이 있는 시·군인데 칸을 모름, [TOWN] = 읍·면까지만 나옴, 그 밖 = 칠하지 않은 칸 (칸 이름).
      */
+    /** 도착지가 번지·건물 이름으로 칠한 칸에 정확히 맞는지 (동·리 이름만으로 맞은 것은 아님). 시내로 보기용. */
+    fun exact(context: Context?, dest: String, cells: Set<String>): Boolean {
+        if (cells.isEmpty() || dest.isBlank()) return false
+        val t = table(context)
+        if (t.empty) return false
+        return find(t, dest)?.cell?.let { it in cells } == true
+    }
+
     fun judge(context: Context?, dest: String, cells: Set<String>): String? {
         if (cells.isEmpty() || dest.isBlank()) return null
         val t = table(context)
