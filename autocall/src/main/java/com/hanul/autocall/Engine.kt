@@ -293,11 +293,14 @@ class Engine(
      */
     private fun unreadCard(s: Snapshot, pkgs: List<String>, now: Long) {
         if (now - unreadCardAt < UNREAD_CARD_MS) return
+        // 카카오만 (티맵 목록은 줄마다 '출발'·'도착'이 있을 수 있어 뺀다).
         for (pkg in pkgs) {
+            if (CallApps.kind(pkg, s) != CallApps.Kind.KAKAO) continue
             val app = s.only(pkg)
             val texts = app.nodes.filter { !it.desc }.map { Text.norm(it.text) }
             if ("출발" !in texts || "도착" !in texts) continue
             unreadCardAt = now
+            Shot.take(service, "콜카드못알아봄")
             CallLog.addLater(ctx, "콜카드⚠", "'출발'·'도착' 글자가 보이는데 콜카드로 못 알아봄 (아래 화면 글자 확인용)", "", appWhere(pkg, app, "콜카드?")) { app.dump() to "" }
             return
         }
@@ -515,6 +518,7 @@ class Engine(
                 cardTapKey = ""
                 if (n == 1) {
                     val dump = missDump(whole)
+                    Shot.take(service, "콜카드_상세안뜸")
                     CallLog.addLater(ctx, "콜카드⚠", "콜카드를 눌렀지만 상세가 안 뜸 → 바로 다시 누름", o.describe(), appWhere(o.row?.pkg, whole, "콜카드")) { dump() to "" }
                 } else if (n % 20 == 0) {
                     CallLog.add(ctx, "콜카드⚠", "콜카드 상세가 아직 안 뜸 (${n}번 안 뜸) → 계속 누름", o.describe(), appWhere(o.row?.pkg, whole, "콜카드"), "")
@@ -526,6 +530,7 @@ class Engine(
                 cardMiss[o.key] = n
                 if (n == 1) {
                     val dump = missDump(whole)
+                    Shot.take(service, "목록_상세안뜸")
                     CallLog.addLater(ctx, "목록⚠", "목록 콜을 눌렀지만 상세가 안 뜸 → 바로 다시 누름", o.describe(), appWhere(o.row.pkg, whole, "목록")) { dump() to "" }
                 } else if (n % 20 == 0) {
                     CallLog.add(ctx, "목록⚠", "목록 콜 상세가 아직 안 뜸 (${n}번 안 뜸) → 계속 누름", o.describe(), appWhere(o.row.pkg, whole, "목록"), "")
@@ -537,6 +542,7 @@ class Engine(
                 if (openedFromPopup.isNotEmpty()) stuck += openedFromPopup
                 val pkg = o.row?.pkg
                 val dump = missDump(whole)
+                Shot.take(service, "상세못알아봄")
                 CallLog.addLater(ctx, "확인", "눌렀지만 상세 화면을 못 알아봄 → 이 콜은 다시 안 누름 (아래 화면 글자 확인용)", o.describe(), appWhere(pkg, whole, "상세?")) {
                     dump() to ""
                 }

@@ -16,8 +16,11 @@ class LogProvider : ContentProvider() {
     companion object {
         const val FILE = "barocall-log.txt"
         const val SETTINGS_FILE = "barocall-settings.txt"
+        /** 기록 + 놓친 순간 화면 사진 묶음. */
+        const val ZIP_FILE = "barocall-log.zip"
         private const val AUTHORITY = "com.hanul.autocall.log"
         fun uri(context: Context): Uri = Uri.parse("content://$AUTHORITY/$FILE")
+        fun zipUri(context: Context): Uri = Uri.parse("content://$AUTHORITY/$ZIP_FILE")
         fun settingsUri(context: Context): Uri = Uri.parse("content://$AUTHORITY/$SETTINGS_FILE")
     }
 
@@ -27,15 +30,19 @@ class LogProvider : ContentProvider() {
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         val name = uri.lastPathSegment
-        if (name != FILE && name != SETTINGS_FILE) throw FileNotFoundException()
+        if (name != FILE && name != SETTINGS_FILE && name != ZIP_FILE) throw FileNotFoundException()
         return ParcelFileDescriptor.open(file(name), ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
-    override fun getType(uri: Uri) = if (uri.lastPathSegment == SETTINGS_FILE) "application/octet-stream" else "text/plain"
+    override fun getType(uri: Uri) = when (uri.lastPathSegment) {
+        SETTINGS_FILE -> "application/octet-stream"
+        ZIP_FILE -> "application/zip"
+        else -> "text/plain"
+    }
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
         val c = MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE))
-        val name = if (uri.lastPathSegment == SETTINGS_FILE) SETTINGS_FILE else FILE
+        val name = when (uri.lastPathSegment) { SETTINGS_FILE -> SETTINGS_FILE; ZIP_FILE -> ZIP_FILE; else -> FILE }
         c.addRow(arrayOf<Any>(name, file(name).length()))
         return c
     }
