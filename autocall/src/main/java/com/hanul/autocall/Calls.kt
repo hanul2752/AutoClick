@@ -80,7 +80,9 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
                 pkgs += pkg
                 walk(pkg, root, out, w)
             }
-            val width = runCatching { Screen.size(service).x }.getOrDefault(0)
+            // 화면 폭은 지금 실제 폭으로 ([Screen.size]는 회전·폴드 펼침 직후 잠깐 예전 폭을 줄 수 있어, 그 사이
+            // 넓어진 화면 오른쪽 글자(가로 화면의 콜카드·수락 버튼)를 '화면 밖'으로 버릴 수 있었다).
+            val width = runCatching { Screen.now(service).x }.getOrDefault(0)
             return Snapshot(onScreen(out, width), pkgs)
         }
 
@@ -94,8 +96,8 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
 
         private fun walk(pkg: String, node: AccessibilityNodeInfo, out: MutableList<Node>, w: Int): String {
             if (!node.isVisibleToUser) return ""
-            val shown = node.text?.toString()?.trim().orEmpty()
-            val own = shown.ifEmpty { node.contentDescription?.toString()?.trim().orEmpty() }
+            val shown = Text.space(node.text?.toString().orEmpty()).trim()
+            val own = Text.space(shown.ifEmpty { node.contentDescription?.toString().orEmpty() })
                 .replace('\n', ' ').replace(ICON_CHARS, "").trim()
             val sb = StringBuilder(own)
             for (i in 0 until node.childCount) {
@@ -276,11 +278,20 @@ object CallReader {
     fun popup(whole: Snapshot): Call {
         val s = whole.sameWindow(whole.button("확인"))
         val ok = s.button("확인")
-        val bottom = ok?.bounds?.bottom ?: Int.MAX_VALUE
-        var texts = s.nodes.filter { it.text.isNotEmpty() && it.bounds.top < bottom }
-            .sortedWith(compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left })
-        val walk = texts.lastOrNull { it.text.contains("도보") && KM.containsMatchIn(it.text) }
-        if (walk != null) texts = texts.filter { it.bounds.top >= walk.bounds.top }
+        val all0 = s.nodes.filter { it.text.isNotEmpty() }.sortedWith(compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left })
+        val walk0 = all0.lastOrNull { it.text.contains("도보") && KM.containsMatchIn(it.text) }
+        var texts = if (ok != null && walk0 != null && ok.bounds.bottom <= walk0.bounds.top) {
+            // 버튼(넘기기·확인)이 위에 있는 팝업 (12-12 22:04 기록): 버튼 아래가 콜 내용.
+            // 예전엔 '확인' 위쪽만 봐서 아무것도 못 읽었고, 그러면 같은 팝업인지도 몰라 상세에서 안 잡은 뒤 10초 동안 모든 팝업을 넘겼다.
+            all0.filter { it.bounds.top >= ok.bounds.bottom }
+        } else {
+            val bottom = ok?.bounds?.bottom ?: Int.MAX_VALUE
+            all0.filter { it.bounds.top < bottom }.let { t ->
+                val walk = t.lastOrNull { it.text.contains("도보") && KM.containsMatchIn(it.text) }
+                if (walk != null) t.filter { it.bounds.top >= walk.bounds.top } else t
+            }
+        }
+        texts = texts.filter { it.text != "넘기기" && it.text != "확인" }
         val all = texts.map { it.text }
         val addr = texts.filter { isAddress(it.text) }
         val destNode = addr.lastOrNull()
@@ -288,11 +299,29 @@ object CallReader {
         val dest = destNode?.let { d ->
             // 주소 다음 줄(건물 이름)까지 붙인다.
             val i = texts.indexOf(d)
-            val next = texts.getOrNull(i + 1)?.text?.takeIf { !isInfo(it) && it != "넘기기" && it != "확인" }
+            val next = texts.getOrNull(i + 1)?.text?.takeIf { !isInfo(it) && it != "넘기기" && it != "확인" && Text.norm(it) !in BADGES }
             listOfNotNull(d.text, next).joinToString(" ")
         }.orEmpty()
         return Call(walkKm(all) ?: all.firstNotNullOfOrNull { km(it) }, minutes(all), price(all), start, dest, all.joinToString(" "))
     }
+
+    /** 주소 다음 줄이어도 건물 이름이 아닌 표시 글자. */
+    private val BADGES = setOf("추천가", "추천", "실제수익", "제휴", "경유")
+
+    /**
+     * 상세에 없는 값(금액·운행 시간·출발지 거리·출발지)을 콜을 연 화면(목록·팝업·콜카드)에서 읽은 값으로 채운다.
+     * 카카오 '도착지를 확인해주세요!' 상세에는 금액이 없어 늘 '금액을 못 읽음 → 직접 판단'이 되어 자동 수락을 못 했다 (12-12 22:04 기록).
+     * 도착지가 같을 때만 (Engine이 확인). 상세에 있는 값은 그대로 둔다.
+     */
+    fun fill(detail: Call, from: Call): Call = Call(
+        detail.startKm ?: from.startKm,
+        detail.minutes ?: from.minutes,
+        detail.price ?: from.price,
+        detail.start.ifEmpty { from.start },
+        detail.dest,
+        detail.full,
+        detail.row,
+    )
 
     /** 팝업의 콜 제외 단어: 팝업에서 읽은 글자([popup]의 full, 뒤에 깔린 목록 제외)에서만 찾는다. */
     fun popupNever(c: Call, cfg: Config): String? = Text.containsAny(c.full, Text.words(cfg.activeNever))
@@ -326,7 +355,8 @@ object CallReader {
             val startRow = row(a, b.bounds.top - 4)
             val destRow = row(b, c.bounds.top - 4)
             val priceRow = row(c, bottom)
-            val start = startRow.firstOrNull { !isInfo(it) }.orEmpty()
+            // 출발지와 거리가 한 칸에 붙어 있으면('오창읍 560m') 거리를 떼고 출발지로 쓴다.
+            val start = startRow.firstOrNull { !isInfo(it) } ?: startRow.firstOrNull()?.let { KM.replace(it, "").trim() }.orEmpty()
             val dest = destRow.firstOrNull { !isInfo(it) && !it.contains("전화") }.orEmpty()
             val all = inCard.sortedWith(compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left }).map { it.text }
             val km = startRow.firstNotNullOfOrNull { km(it) }

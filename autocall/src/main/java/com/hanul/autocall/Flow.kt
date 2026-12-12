@@ -1,0 +1,77 @@
+package com.hanul.autocall
+
+/**
+ * 화면 한 장을 보고 바로콜이 무엇을 할지 (어떤 화면인지, 무엇을 누를지).
+ * [Engine.loop]와 같은 순서·같은 함수로 본다: 배정 → 귀가지원콜 → 상세 → 팝업 → 콜카드 → 목록.
+ *
+ * 실제 화면 기록을 다시 돌려 보는 검사(ReplayTest)가 이것을 쓴다. 예전에 콜을 놓친 화면을
+ * 검사로 쌓아 두면, 다음에 고칠 때 그 화면을 다시 못 알아보게 되는 일을 배포 전에 CI가 잡는다.
+ * 그래서 Engine이 화면을 알아보는 방법을 바꿀 때는 여기도 같이 바꾼다 (Engine도 여기 함수를 쓴다).
+ */
+object Flow {
+    enum class Kind(val label: String) {
+        ASSIGNED("배정"), HOME("귀가지원콜"), DETAIL("상세"), POPUP("팝업"), CARD("콜카드"), LIST("목록"), NONE("없음")
+    }
+
+    /**
+     * [press]: 누를 것 (상세면 수락, 팝업이면 확인, 콜카드면 확인·카드, 목록이면 맨 위 콜 줄).
+     * [close]: 상세의 닫기·거절, 팝업의 넘기기. [calls]: 목록에서 읽은 콜 (예약콜 뺌).
+     */
+    class Step(val kind: Kind, val press: Node? = null, val close: Node? = null, val call: Call? = null, val calls: List<Call> = emptyList())
+
+    /** 배정 완료 화면: '밀어서 고객에게 도착알림'. */
+    fun assigned(s: Snapshot) = s.nodes.any { Text.norm(it.text).contains("도착알림") }
+
+    /** 귀가지원콜 화면의 '자동 수락' 버튼 ('거절'도 같이 보이고 '수락'만 있는 버튼은 없을 때). */
+    fun homeCallAccept(s: Snapshot): Node? {
+        val b = s.button("자동 수락") ?: return null
+        if (CallReader.acceptButton(s) != null) return null
+        return b.takeIf { s.only(b.pkg).button("거절") != null }
+    }
+
+    /** 상세의 수락 버튼 (카카오 '수락'·'단독배정 수락', 귀가지원콜 '자동 수락', 티맵 '콜 수락하기'). */
+    fun accept(s: Snapshot, home: Node?): Node? = CallReader.acceptButton(s) ?: home ?: CallReader.tmapAccept(s)
+
+    /** 상세의 닫기 버튼: 티맵·귀가지원콜은 그 앱의 '거절'·'닫기', 카카오는 '닫기'. */
+    fun close(s: Snapshot, accept: Node?, tmapOrHome: Boolean): Node? =
+        if (tmapOrHome) s.only(accept?.pkg).let { it.button("거절") ?: it.button("닫기") } else s.button("닫기")
+
+    /** 팝업(넘기기·확인)의 두 버튼. 둘 다 보여야 팝업. */
+    fun popupButtons(s: Snapshot): Pair<Node, Node>? {
+        val ok = s.button("확인") ?: return null
+        val pass = s.button("넘기기") ?: return null
+        return ok to pass
+    }
+
+    /**
+     * 화면 한 장에서 할 일. [target]은 대상 앱(배정 화면을 보는 앱), [pkgs]는 콜카드·목록을 볼 앱들
+     * (비우면 화면 전체를 한 앱으로 본다). 티맵 판단 여부·본 콜 기억처럼 화면 밖 상태는 보지 않는다.
+     */
+    fun step(s: Snapshot, target: String?, pkgs: List<String>, refreshWords: List<String>): Step {
+        if (assigned(s.only(target))) return Step(Kind.ASSIGNED)
+        val home = homeCallAccept(s)
+        val accept = accept(s, home)
+        if (accept != null) {
+            val tmap = CallApps.kind(accept.pkg, s) == CallApps.Kind.TMAP
+            val isHome = home != null && accept === home
+            val call = CallReader.detail(if (tmap) s.only(accept.pkg) else s)
+            return Step(if (isHome) Kind.HOME else Kind.DETAIL, accept, close(s, accept, tmap || isHome), call)
+        }
+        popupButtons(s)?.let { (ok, pass) -> return Step(Kind.POPUP, ok, pass, CallReader.popup(s)) }
+        val apps = pkgs.ifEmpty { listOf<String?>(null) }
+        var cardBox: Box? = null
+        for (pkg in apps) {
+            val card = CallReader.card(s.only(pkg)) ?: continue
+            cardBox = card.box
+            return Step(Kind.CARD, card.call.row, card.close, card.call)
+        }
+        val calls = apps.flatMap { pkg ->
+            val app = s.only(pkg)
+            val top = CallReader.reservedTop(app)
+            CallReader.list(app, refreshWords)
+                .filter { c -> cardBox == null || c.row?.bounds?.let { cardBox.overlapsRows(it) } != true }
+                .filter { !CallReader.reserved(it, top) }
+        }
+        return if (calls.isEmpty()) Step(Kind.NONE) else Step(Kind.LIST, calls.first().row, null, calls.first(), calls)
+    }
+}

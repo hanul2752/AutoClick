@@ -93,7 +93,18 @@ class Engine(
     private val callPkgs = HashSet<String>()
     private val popupPkgs = HashSet<String>()
 
-    private val tick = Runnable { loop() }
+    /**
+     * 화면 읽기 한 번. 안에서 오류가 나면(콜 앱 화면이 읽는 도중 바뀌는 등) 예전엔 앱 전체가 꺼져
+     * 다시 켤 때까지 콜을 하나도 못 잡았다. 오류는 기록하고 다음 화면 읽기를 그대로 이어 간다.
+     */
+    private val tick: Runnable = Runnable {
+        try {
+            loop()
+        } catch (t: Throwable) {
+            CallLog.crash(ctx, "화면 읽기", t)
+            if (running) later(SCAN_MS)
+        }
+    }
 
     fun start() {
         if (running) return
@@ -117,7 +128,7 @@ class Engine(
         lastFullRead = 0L
         callPkgs.clear()
         popupPkgs.clear()
-        loop()
+        tick.run()
     }
 
     fun stop() {
@@ -135,7 +146,7 @@ class Engine(
         return d.coerceAtLeast(500)
     }
 
-    private fun later(ms: Long) = handler.postDelayed(tick, ms)
+    private fun later(ms: Long): Boolean = handler.postDelayed(tick, ms)
 
 
     /** 콜 앱 화면이 바뀌었을 때: 기다리지 않고 바로 다시 본다 (너무 잦으면 거름). */
@@ -196,7 +207,7 @@ class Engine(
             ex?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString(),
             ex?.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString(),
             ex?.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT)?.toString(),
-        )).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        )).map { Text.space(it).trim() }.filter { it.isNotEmpty() }.distinct()
         val all = words.joinToString(" ")
         if (all.isEmpty()) return
         val now = SystemClock.uptimeMillis()
@@ -372,11 +383,11 @@ class Engine(
         }
 
         // 1) 상세 화면: 최종 결정 (카카오: 수락·닫기, 티맵: 콜수락·거절, 귀가지원콜: 자동 수락·거절)
-        val accept = CallReader.acceptButton(s) ?: homeBtn ?: CallReader.tmapAccept(s)
+        val accept = Flow.accept(s, homeBtn)
         val tmap = isTmap(accept?.pkg)
         val home = homeBtn != null && accept === homeBtn
         // 티맵 상세는 '닫기'·'콜 수락하기' (예전 모양은 '거절'·'콜수락').
-        val close = if (tmap || home) s.only(accept?.pkg).let { it.button("거절") ?: it.button("닫기") } else s.button("닫기")
+        val close = Flow.close(s, accept, tmap || home)
         val dw = if (home) "귀가지원콜" else "상세"
         if (accept != null) {
             var call = CallReader.detail(if (tmap) s.only(accept.pkg) else s)
@@ -404,6 +415,8 @@ class Engine(
             // 상단 알림에서 연 콜은 알림에 도착지가 없을 수 있어 도착지가 같은지 안 본다 (거리만 가져온다).
             val src = opened?.takeIf { now - openedAt < OPENED_MS && (openedFromNote || CallReader.sameDest(it.dest, call.dest)) }
             if (call.startKm == null && src?.startKm != null) call = call.withStartKm(src.startKm)
+            // 상세에 금액·운행 시간이 없으면(카카오 '도착지를 확인해주세요!' 창) 연 화면(목록·팝업·콜카드)에서 읽은 값을 쓴다. 알림 글자는 안 씀.
+            if (src != null && !openedFromNote && (call.price == null || call.minutes == null)) call = CallReader.fill(call, src)
             // 목록에서 이미 '잡기'로 본 콜을 방금 눌러 연 것이면, 도착지가 같은지와 목록에 없던 글자만 보고 바로 수락한다.
             val listJ = openedJ
             if (src != null && listJ?.verdict == Verdict.GRAB && src.row != null && src.startKm != null && now - openedAt < FAST_MS) {
@@ -450,9 +463,9 @@ class Engine(
         }
 
         // 2) 팝업: '확인'을 누를지 1차 판정
-        val ok = s.button("확인")
-        val pass = s.button("넘기기")
-        if (ok != null && pass != null) {
+        val buttons = Flow.popupButtons(s)
+        if (buttons != null) {
+            val (ok, pass) = buttons
             // 팝업은 무조건 '확인'을 눌러 상세 화면에서 판정한다.
             // 다만 상세에서 안 잡고 닫은 바로 그 팝업이 다시 뜨면 '넘기기' (확인·닫기 반복 막기).
             val call = CallReader.popup(s)
@@ -696,11 +709,7 @@ class Engine(
     private var homeSeenAt = 0L
 
     /** 귀가지원콜 화면의 '자동 수락' 버튼 ('거절'도 같이 보이고 '수락'만 있는 버튼은 없을 때). */
-    private fun homeCallAccept(s: Snapshot): Node? {
-        val b = s.button("자동 수락") ?: return null
-        if (CallReader.acceptButton(s) != null) return null
-        return b.takeIf { s.only(b.pkg).button("거절") != null }
-    }
+    private fun homeCallAccept(s: Snapshot): Node? = Flow.homeCallAccept(s)
 
     /** 상세 화면에서 직접 수락을 기다리는 콜과 그 끝 시각. */
     private var holdKey = ""
@@ -942,20 +951,23 @@ class Engine(
     private fun watch(n: Node, viaNode: Boolean, tries: Int, ok: () -> Boolean, same: ((String) -> Boolean)? = null) {
         val token = Press.check.start(n.pkg)
         val wait = if (viaNode) CONFIRM_MS else GESTURE_MS + CONFIRM_MS
-        handler.postDelayed({
-            if (!Press.check.missed(token)) return@postDelayed
-            Press.check.clear()
-            if (tries >= RETRY_TIMES || !ok()) return@postDelayed
-            val box = stillThere(n, same) ?: return@postDelayed
-            val next = if (viaNode) {
-                !gesture(n, box, jitter = false)
-            } else {
-                nodeClick(n) || !gesture(n, box, jitter = false)
-            }
-            presses++
-            CallLog.add(ctx, "다시", "'${n.all.take(20)}' 누른 뒤 반응 없음 → 바로 다시 누름 (${if (next) "버튼 직접" else "손가락 터치"}, ${tries + 2}번째)", "", "화면", "")
-            watch(n, next, tries + 1, ok, same)
-        }, wait)
+        handler.postDelayed({ try { retry(n, viaNode, tries, ok, same, token) } catch (t: Throwable) { CallLog.crash(ctx, "다시 누르기", t) } }, wait)
+    }
+
+    /** [watch]가 잡은 시간 뒤: 눌림 답이 없으면 그 버튼이 그대로 있을 때 다른 방법으로 바로 다시 누른다 (예전과 같음). */
+    private fun retry(n: Node, viaNode: Boolean, tries: Int, ok: () -> Boolean, same: ((String) -> Boolean)?, token: Int) {
+        if (!Press.check.missed(token)) return
+        Press.check.clear()
+        if (tries >= RETRY_TIMES || !ok()) return
+        val box = stillThere(n, same) ?: return
+        val next = if (viaNode) {
+            !gesture(n, box, jitter = false)
+        } else {
+            nodeClick(n) || !gesture(n, box, jitter = false)
+        }
+        presses++
+        CallLog.add(ctx, "다시", "'${n.all.take(20)}' 누른 뒤 반응 없음 → 바로 다시 누름 (${if (next) "버튼 직접" else "손가락 터치"}, ${tries + 2}번째)", "", "화면", "")
+        watch(n, next, tries + 1, ok, same)
     }
 
     /**
@@ -1016,7 +1028,7 @@ class Engine(
         /** 같은 콜카드를 다시 누르지 않는 시간 (상세가 안 떴을 때). */
 
         /** 배정 완료 화면: '밀어서 고객에게 도착알림'. */
-        fun assigned(s: Snapshot) = s.nodes.any { Text.norm(it.text).contains("도착알림") }
+        fun assigned(s: Snapshot) = Flow.assigned(s)
 
         /** 콜 대기 첫 화면: '콜 리스트' 버튼이 보이고 배정 화면은 아님 (운행이 끝나면 이 화면으로 돌아온다). */
         fun waitScreen(s: Snapshot) = !assigned(s) && s.nodes.any { Text.norm(it.text).contains(Text.norm(NAV_WORD)) }
