@@ -189,6 +189,8 @@ class Engine(
     private var lastNoteAt = 0L
     /** 마지막으로 콜을 누르거나(목록·콜카드·팝업 확인·상단 알림) 상세를 닫은 때. 이 직후엔 새로고침을 누르지 않는다. */
     private var lastCallActAt = 0L
+    /** 콜 줄·콜카드를 마지막으로 누른 때 (다시 누르기 간격 [OPEN_GAP_MS]). */
+    private var openPressAt = 0L
 
     /**
      * 상단에 뜬 콜 알림: 콜 앱이 올린 알림이고 콜처럼 보이면(금액·거리·'콜') 눌러서 상세 화면을 연다.
@@ -578,6 +580,12 @@ class Engine(
         }
         // 눌렀는데 상세 화면을 못 알아봤으면: 그때 화면 글자를 기록하고, 그 콜은 멈출 때까지 다시 누르지 않는다 (계속 열기 막기).
         val o = opened
+        // 콜 줄·콜카드를 누른 뒤 [OPEN_GAP_MS] 안에는 같은 콜을 또 누르지 않는다 (선우 12-12 '0.3초'): 상세가 뜨는 데 0.1~0.5초 걸리는데
+        // 그 사이 0.07초마다 또 눌러 앞 터치가 끊기거나 무시됐다 (12-13 01:02 기록: 7번 눌러 0.5초). 화면은 계속 읽는다(상세가 뜨면 바로 판정).
+        if (o != null && detailSeenAt == 0L && now - openedAt < OPENED_MS && now - openPressAt < OPEN_GAP_MS) {
+            later(WAIT_POLL_MS)
+            return
+        }
         if (o != null && detailSeenAt == 0L && now - openedAt < OPENED_MS && missAt != openedAt) {
             // 누른 뒤 콜 앱 창이 바뀌었으면(상세가 뜨는 중) 그 화면을 한 번 더 읽고 판단한다: 상세가 열리는 중에 또 눌러
             // 상세가 겹쳐 뜨거나 막 뜬 상세 화면을 누르지 않게. 일부러 기다리는 시간은 없다 (다음 화면 읽기 0.05초).
@@ -1019,14 +1027,14 @@ class Engine(
      * (버튼 직접: [CONFIRM_MS], 손가락 터치: 손 떼는 시간 [GESTURE_MS] + [CONFIRM_MS]) 안에 안 오면 그 버튼이 아직 그대로 있을 때
      * 다른 방법(버튼 직접 ↔ 손가락 터치)으로 바로 다시 누른다. 최대 [RETRY_TIMES]번. 버튼이 없어졌거나 [ok]가 false면(이미 상세가 보임 등) 그만.
      */
-    private fun watch(n: Node, viaNode: Boolean, tries: Int, ok: () -> Boolean, same: ((String) -> Boolean)? = null) {
+    private fun watch(n: Node, viaNode: Boolean, tries: Int, ok: () -> Boolean, same: ((String) -> Boolean)? = null, minWait: Long = 0L) {
         val token = Press.check.start(n.pkg)
-        val wait = if (viaNode) CONFIRM_MS else GESTURE_MS + CONFIRM_MS
-        handler.postDelayed({ try { retry(n, viaNode, tries, ok, same, token) } catch (t: Throwable) { CallLog.crash(ctx, "다시 누르기", t) } }, wait)
+        val wait = maxOf(minWait, if (viaNode) CONFIRM_MS else GESTURE_MS + CONFIRM_MS)
+        handler.postDelayed({ try { retry(n, viaNode, tries, ok, same, token, minWait) } catch (t: Throwable) { CallLog.crash(ctx, "다시 누르기", t) } }, wait)
     }
 
     /** [watch]가 잡은 시간 뒤: 눌림 답이 없으면 그 버튼이 그대로 있을 때 다른 방법으로 바로 다시 누른다 (예전과 같음). */
-    private fun retry(n: Node, viaNode: Boolean, tries: Int, ok: () -> Boolean, same: ((String) -> Boolean)?, token: Int) {
+    private fun retry(n: Node, viaNode: Boolean, tries: Int, ok: () -> Boolean, same: ((String) -> Boolean)?, token: Int, minWait: Long = 0L) {
         if (!Press.check.missed(token)) return
         Press.check.clear()
         if (tries >= RETRY_TIMES || !ok()) return
@@ -1037,8 +1045,9 @@ class Engine(
             nodeClick(n) || !gesture(n, box, jitter = false)
         }
         presses++
+        if (minWait > 0) openPressAt = SystemClock.uptimeMillis()
         CallLog.add(ctx, "다시", "'${n.all.take(20)}' 누른 뒤 반응 없음 → 바로 다시 누름 (${if (next) "버튼 직접" else "손가락 터치"}, ${tries + 2}번째)", "", "화면", "")
-        watch(n, next, tries + 1, ok, same)
+        watch(n, next, tries + 1, ok, same, minWait)
     }
 
     /**
@@ -1064,7 +1073,8 @@ class Engine(
         // 손가락 터치 먼저 (선우 12-12): 기록 10번 중 7번은 버튼 직접 누르기를 카카오·티맵이 무시해 2번째(손가락 터치)에 상세가 떴다.
         // 터치를 못 보내거나 메뉴가 그 자리를 덮으면 gesture가 버튼 직접으로 누른다. 안 눌리면 바로 다른 방법으로 다시 누르는 것은 그대로.
         val viaNode = !gesture(n, n.bounds, jitter = false)
-        watch(n, viaNode, 0, { opening(at) }, sameCall(n, call))
+        openPressAt = at
+        watch(n, viaNode, 0, { opening(at) }, sameCall(n, call), OPEN_GAP_MS)
     }
 
     companion object {
@@ -1092,6 +1102,8 @@ class Engine(
         private const val POPUP_AGAIN_MS = 10_000L
         /** 누른 뒤 '눌림'·화면 바뀜 알림을 기다리는 시간: 접근성 알림은 0.05초씩 묶여 오므로(notificationTimeout 50) 그 두 배. */
         private const val CONFIRM_MS = 100L
+        /** 콜 줄·콜카드 다시 누르기 간격 (선우 12-12). 첫 누름은 바로. */
+        private const val OPEN_GAP_MS = 300L
         /** 손가락 터치를 누르고 있는 가장 긴 시간 (이게 끝나야 앱이 눌림을 받는다). */
         private const val GESTURE_MS = 120L
         /** 안 눌렸을 때 다시 누르는 최대 횟수. */
