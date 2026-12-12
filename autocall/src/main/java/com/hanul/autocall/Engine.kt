@@ -28,8 +28,6 @@ class Engine(
     private val onWatch: (pkg: String?, assigned: Boolean) -> Unit = { _, _ -> },
     /** 새로고침을 누를 때마다 (버튼을 찾았는지). 메뉴에 횟수 표시용. */
     private val onRefresh: (found: Boolean) -> Unit = {},
-    /** 콜 앱을 열어 '콜 리스트'를 눌러 목록 화면까지 들어가야 하는지. */
-    private val navigate: Boolean = false,
     /** 콜 앱을 찾았을 때 (다음에 열 수 있게 기억). */
     private val onCallApp: (String) -> Unit = {},
     /** 바로콜 메뉴가 그 자리를 덮고 있는지. */
@@ -111,9 +109,7 @@ class Engine(
         cardTapKey = ""
         cardMiss.clear()
         confirmWaitKey = ""
-        locked = navigate
-        navUntil = if (navigate) SystemClock.uptimeMillis() + NAV_MS else 0L
-        navTapAt = 0L
+        locked = false
         lastPopupKey = ""
         seen.clear()
         openedJ = null
@@ -295,7 +291,7 @@ class Engine(
         val cfg = ConfigStore.get(ctx)
         // 팝업은 다른 창으로 뜰 수 있어 가끔(1초마다)은 모든 앱 창을 읽고, 그 사이에는 콜 앱 창만 읽는다.
         // 목록·새로고침은 시작한 앱에서만 누른다.
-        val full = !locked || navUntil > 0 || callPkgs.isEmpty() || now - lastFullRead >= FULL_READ_MS
+        val full = !locked || callPkgs.isEmpty() || now - lastFullRead >= FULL_READ_MS
         val read = runCatching { if (full) Snapshot.read(service) else Snapshot.read(service, callPkgs + popupPkgs) }
             .getOrElse { Snapshot(emptyList(), emptySet()) }
         // 대리 콜 앱 화면만 본다 (선우): 같이 띄운 채팅·브라우저 등의 글자는 읽지도 누르지도 않는다.
@@ -312,7 +308,6 @@ class Engine(
             target?.let { callPkgs += it }
             if (cfg.refreshApps != "kakao") callPkgs += raw.packages.filter { CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }
         }
-        if (navUntil > 0 && !navigateStep(raw, Text.words(cfg.refreshText), now)) return
         rejected.prune()
         // 배정 완료 화면('밀어서 고객에게 도착알림')이면 수락된 것: 멈춘다 (직접 수락한 경우도).
         if (assigned(raw.only(target))) {
@@ -429,7 +424,9 @@ class Engine(
             val call = CallReader.popup(s)
             // (팝업은 카카오 모양: 확인·넘기기)
             val pk = popupKey(call)
-            val never = Text.containsAny(s.nodes.joinToString(" ") { it.text }, Text.words(cfg.activeNever))
+            // 콜 제외 단어는 팝업 글자에서만 본다. 예전엔 화면 전체(뒤에 깔린 목록 포함)를 봐서, 목록에 '예약콜 리스트' 제목이나
+            // '탁송' 줄이 보이면 모든 팝업을 '넘기기' 했다 (12-12 점검). 팝업 위쪽 글자는 상세에서 다시 본다 (상세 판정도 콜 제외 단어 확인).
+            val never = CallReader.popupNever(call, cfg)
             val again = never != null || (pk.isNotEmpty() && (pk in rejected || pk in stuck)) || (call.dest.isNotEmpty() && rejected.seen(call)) || (pk.isEmpty() && now - lastPopupRejectAt < POPUP_AGAIN_MS)
             if (again) {
                 val why = if (never != null) "콜 제외 단어 '$never' → 넘기기" else "상세에서 안 잡은 콜 → 넘기기"
@@ -610,10 +607,6 @@ class Engine(
             if (firstPress) record(pickJ, pick, s.only(pick.row.pkg), "목록 → 누름" + Ranking.note(pick, cfg), notify = false)
             return
         }
-        if (backToList(s, refreshWords, now)) {
-            later(300)
-            return
-        }
         if (refreshWords.isNotEmpty() && now >= nextRefreshAt) {
             refresh(s, refreshWords, cfg)
             nextRefreshAt = now + refreshDelay()
@@ -649,37 +642,6 @@ class Engine(
         onCallApp(pkg)
     }
 
-    /** 콜 앱을 연 뒤 목록 화면까지 들어가는 중이면 그 끝 시각 (0이면 아님). */
-    private var navUntil = 0L
-    private var navTapAt = 0L
-
-    /** 목록 화면(새로고침이 보임)이면 true. 아니면 '콜 리스트'를 눌러 들어가고 false. 시간 안에 못 가면 멈춘다. */
-    private fun navigateStep(s: Snapshot, words: List<String>, now: Long): Boolean {
-        val app = s.only(target)
-        // 목록·상세·팝업 화면이면 들어간 것.
-        // 대상 앱(카카오) 화면만 본다: 옆에 띄운 티맵 목록의 새로고침·버튼을 보고 들어갔다고 착각하지 않게.
-        if (words.isEmpty() || findRefresh(app, words) != null || app.button("수락") != null || app.button("확인") != null) {
-            navUntil = 0L
-            return true
-        }
-        if (now > navUntil) {
-            navUntil = 0L
-            CallLog.add(ctx, "이동", "콜 리스트 화면을 못 찾아 멈춤 (대상 $target, 보인 앱 ${s.packages.joinToString()})", "", "화면", s.dump())
-            onEvent(Verdict.SKIP, "콜 리스트 화면을 못 찾았습니다. 콜 리스트를 열고 다시 시작하십시오")
-            stop()
-            return false
-        }
-        val btn = navButton(app)
-        if (btn != null && now - navTapAt > 1500) {
-            navTapAt = now
-            CallLog.add(ctx, "이동", "콜 앱 열고 '$NAV_WORD' 누름", "", "화면", "")
-            click(btn)
-        }
-        // 목록이 뜨면 바로 판정하게 화면을 자주 읽는다 (화면이 바뀌면 그때도 바로 읽음).
-        later(WAIT_POLL_MS)
-        return false
-    }
-
     /** 귀가지원콜을 마지막으로 본 때 (기다림 기록을 한 번만 남기게). */
     private var homeSeenAt = 0L
 
@@ -688,28 +650,6 @@ class Engine(
         val b = s.button("자동 수락") ?: return null
         if (s.button("수락") != null) return null
         return b.takeIf { s.only(b.pkg).button("거절") != null }
-    }
-
-    /** 콜 대기 첫 화면의 '콜 리스트' 버튼: 글자 노드, 없으면 그 글자를 품은 버튼 (N 표시 등이 붙어 있어도). */
-    private fun navButton(app: Snapshot): Node? {
-        val w = Text.norm(NAV_WORD)
-        return app.nodes.filter { Text.norm(it.text).contains(w) }.maxByOrNull { it.bounds.top }
-            ?: app.nodes.filter { it.clickable && it.all.length <= 20 && Text.norm(it.all).contains(w) }.maxByOrNull { it.bounds.top }
-    }
-
-    /**
-     * 실행 중 콜 대기 첫 화면에 있으면 (새로고침이 안 보이고 '콜 리스트' 버튼이 보임) 그 버튼을 눌러 목록으로 들어간다.
-     * 시작할 때 첫 화면이었거나, 콜 앱이 목록에서 첫 화면으로 돌아간 경우.
-     */
-    private fun backToList(s: Snapshot, words: List<String>, now: Long): Boolean {
-        if (words.isEmpty() || now - navTapAt < 1500 || !ConfigStore.get(ctx).autoReturn) return false
-        val app = s.only(target)
-        if (findRefresh(app, words) != null) return false
-        val btn = navButton(app) ?: s.packages.filter { CallApps.isCallApp(it, s) }.firstNotNullOfOrNull { navButton(s.only(it)) } ?: return false
-        navTapAt = now
-        CallLog.add(ctx, "이동", "콜 대기 화면 → '$NAV_WORD' 누름", "", "화면", "")
-        click(btn)
-        return true
     }
 
     /** 상세 화면에서 직접 수락을 기다리는 콜과 그 끝 시각. */
@@ -988,8 +928,6 @@ class Engine(
         private const val FAST_MS = 5000L
         private const val WAIT_DETAIL_MS = 3000L
         private const val PROBE_MS = 500L
-        /** 콜 앱을 열고 목록 화면까지 기다리는 시간. */
-        private const val NAV_MS = 15_000L
         private const val NAV_WORD = "콜 리스트"
         private const val OPENED_MS = 20_000L
         private const val POPUP_AGAIN_MS = 10_000L

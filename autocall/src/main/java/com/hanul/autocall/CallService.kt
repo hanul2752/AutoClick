@@ -95,7 +95,7 @@ class CallService : AccessibilityService() {
     /**
      * 콜 앱에서 누른 버튼을 본다.
      * '운행 시작': 찾는 중이면 멈추고(새로고침 그만) 메뉴에 '운행 중'.
-     * '운행 완료': 바로콜을 다시 시작할지, 대기 모드로 둘지 묻는다.
+     * '운행 완료': 찾기를 멈춘 대기 상태로 둔다. 다시 시작할지 묻는 창은 띄우지 않는다 (선우 12-12: 창 삭제).
      */
     private var lastAcceptSeen = 0L
 
@@ -122,9 +122,8 @@ class CallService : AccessibilityService() {
                 if (running) engine?.stop()
                 stopWatch()
                 setTrip(false)
-                CallLog.add(this, "운행", "'운행 완료' 누름 → 다시 시작할지 물음", "", "화면", "")
-                OverlayAsk.show(this, "운행 완료", "바로콜을 다시 시작하시겠습니까, 대기 모드로 두시겠습니까?\n다시 시작을 누르면 콜 리스트로 가서 찾습니다.",
-                    "다시 시작", "대기 모드", onYes = { restartAfterTrip(pkg) })
+                controller?.setRunning(false)
+                CallLog.add(this, "운행", "'운행 완료' 누름 → 대기 (다시 시작 창 없음)", "", "화면", "")
             }
             TripButton.ACCEPT -> {
                 // 카카오든 티맵이든 한쪽에서 콜을 잡으면 바로 멈추고 ⏸ — 다른 앱 콜을 또 잡지 않게 (선우).
@@ -208,7 +207,7 @@ class CallService : AccessibilityService() {
 
     /**
      * 메뉴가 꼭 화면에 떠 있게 한다. 메뉴를 닫았거나(✕·메뉴 닫기) 띄우기에 실패해 안 보이는 채로
-     * 찾기가 돌면 멈출 길이 없어서, 시작할 때마다 이걸 부른다 (운행 완료 뒤 '다시 시작' 등, 선우).
+     * 찾기가 돌면 멈출 길이 없어서, 시작할 때마다 이걸 부른다 (선우).
      */
     private fun ensureController() {
         val c = controller
@@ -246,67 +245,12 @@ class CallService : AccessibilityService() {
         stoppedOnAssigned = false
         stopWatch()
         if (onTrip) setTrip(false)
-        // 운행이 끝나 다시 시작할 때: 지켜보던 콜 앱을 기억해 둔다 (첫 화면에서도 열고 들어갈 수 있게).
-        if (target != null && prefs.callApp == null) prefs.callApp = target
-        // 콜 목록 화면이 아니면 기억한 콜 앱을 열고, 엔진이 '콜 리스트'를 눌러 들어간다.
+        // 콜 앱을 열거나 '콜 리스트'를 대신 누르지 않는다: 콜 리스트는 사용자가 직접 들어간다 (선우 12-12).
+        // 지금 화면에서 그대로 찾기 시작하고, 목록(새로고침)이 보이면 그 앱을 대상으로 잡는다.
         val words = Text.words(ConfigStore.get(this).refreshText)
-        val app = prefs.callApp
         val now = runCatching { Snapshot.read(this) }.getOrNull()
-        fun showsRefresh(snap: Snapshot) = snap.nodes.any { n -> !n.desc && words.any { w -> Text.norm(n.text).contains(Text.norm(w)) } }
-        // 카카오를 새로고침하는 설정(카카오만·둘 다)인데 카카오가 콜 대기 첫 화면이면, 옆의 티맵 목록과 상관없이 카카오로 들어간다.
-        // (예전엔 화면 어디든 새로고침이 보이면 목록으로 보고 티맵을 대상으로 잡아, 카카오는 '콜 리스트'를 안 눌렀음)
-        val mode = ConfigStore.get(this).refreshApps
-        val kakao = if (mode != "tmap" && now != null && words.isNotEmpty())
-            now.packages.firstOrNull { pkg ->
-                "kakao" in pkg.lowercase() || (CallApps.kind(pkg, now) == CallApps.Kind.KAKAO &&
-                    now.only(pkg).nodes.any { Text.norm(it.text).contains(Text.norm("콜 리스트")) })
-            } else null
-        val kakaoWaiting = kakao != null && !showsRefresh(now!!.only(kakao))
-        // 목록 화면(새로고침 글자가 보임)이면 그대로 시작.
-        val onList = !kakaoWaiting && (words.isEmpty() || now == null || showsRefresh(now))
-        // 목록 화면이면 그 앱을 콜 앱으로 기억해 둔다 (다음에 다른 화면에서 시작할 때 열 수 있게).
-        if (onList && now != null) {
-            CallApps.mainPackage(now, words)?.let { if (prefs.callApp != it) prefs.callApp = it }
-        }
-        // 콜 앱이 이미 앞에 있으면(콜 대기 첫 화면 등) 열지 않고 '콜 리스트'만 눌러 들어간다.
-        val appInFront = !onList && app != null && now != null && app in now.packages
-        var nav = false
-        var startTarget = target
-        if (kakaoWaiting) {
-            nav = true
-            startTarget = kakao
-            if (prefs.callApp != kakao) prefs.callApp = kakao
-            CallLog.add(this, "이동", "카카오가 콜 대기 화면 → '콜 리스트' 눌러 들어감", "", "시작", "")
-        } else if (appInFront) {
-            nav = true
-            startTarget = app
-        } else if (!onList) {
-            val launch = app?.let { packageManager.getLaunchIntentForPackage(it) }
-            when {
-                app == null -> {
-                    CallLog.add(this, "이동", "콜 앱을 아직 몰라 열지 못함", "", "시작", "")
-                    Toast.makeText(this, "콜 리스트 화면에서 한 번 시작해 주십시오 (그다음부터는 자동으로 콜 앱을 엽니다)", Toast.LENGTH_LONG).show()
-                }
-                launch == null -> {
-                    CallLog.add(this, "이동", "콜 앱($app)을 여는 방법을 못 찾음", "", "시작", "")
-                    Toast.makeText(this, "콜 앱을 열지 못했습니다", Toast.LENGTH_LONG).show()
-                }
-                else -> {
-                    launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    runCatching { startActivity(launch) }
-                        .onSuccess {
-                            nav = true
-                            startTarget = app
-                            CallLog.add(this, "이동", "콜 앱($app) 여는 중", "", "시작", "")
-                            Toast.makeText(this, "콜 앱을 여는 중…", Toast.LENGTH_SHORT).show()
-                        }
-                        .onFailure {
-                            CallLog.add(this, "이동", "콜 앱을 열지 못함: ${it.message}", "", "시작", "")
-                            Toast.makeText(this, "콜 앱을 열지 못했습니다", Toast.LENGTH_LONG).show()
-                        }
-                }
-            }
-        }
+        if (now != null) CallApps.mainPackage(now, words)?.let { if (prefs.callApp != it) prefs.callApp = it }
+        val startTarget = target
         val e = Engine(
             this,
             onEvent = { verdict, msg ->
@@ -320,7 +264,6 @@ class CallService : AccessibilityService() {
             },
             onTap = { x, y -> tapMark.show(x, y) },
             startTarget = startTarget,
-            navigate = nav,
             onCallApp = { pkg -> if (prefs.callApp != pkg) prefs.callApp = pkg },
             onWatch = { pkg, assigned -> watchTrip(pkg, assigned) },
             onRefresh = { found -> if (found) refreshCount++; controller?.onRefresh(refreshCount, found) },
@@ -349,7 +292,7 @@ class CallService : AccessibilityService() {
     private fun watchTrip(pkg: String?, assigned: Boolean) {
         // 콜을 잡은 순간부터 운행 완료까지 ⏸ (선우 규칙: 정지 ■는 사용자가 정지를 눌렀을 때만).
         if (!onTrip) setTrip(true)
-        if (pkg == null || !ConfigStore.get(this).autoReturn) return
+        if (pkg == null) return
         watchPkg = pkg
         watchAssigned = assigned
         watchUntil = android.os.SystemClock.uptimeMillis() + WATCH_MS
@@ -363,11 +306,10 @@ class CallService : AccessibilityService() {
 
     /**
      * 바로콜이 멈춰 있을 때 콜 앱에 배정 완료 화면이 뜨면 (직접 수락했거나 다른 길로 수락) 운행을 지켜본다.
-     * 그래야 운행이 끝났을 때 다시 시작할지 물을 수 있다.
+     * 그래야 운행이 끝났을 때 대기 상태로 돌려놓을 수 있다.
      */
     private fun noticeAssigned(pkg: String) {
         if (watchPkg != null || pkg != prefs.callApp) return
-        if (onTrip && !ConfigStore.get(this).autoReturn) return
         val now = android.os.SystemClock.uptimeMillis()
         // '운행 완료'를 누른 직후 남은 배정 화면을 보고 다시 ⏸로 돌아가지 않게.
         if (lastDoneAsk != 0L && now - lastDoneAsk < 60_000) return
@@ -400,13 +342,12 @@ class CallService : AccessibilityService() {
                 watchAssigned = true
             } else if (Engine.listScreen(s, Text.words(ConfigStore.get(this).refreshText)) || Engine.waitScreen(s)) {
                 // 운행이 끝나면 콜 대기 첫 화면(콜 리스트 버튼)이나 콜 목록으로 돌아온다.
+                // 운행이 끝났거나 수락이 안 된 채 목록으로 돌아옴: 다시 시작할지 묻지 않고 대기 상태로 (선우 12-12: 창 삭제).
                 val done = watchAssigned
                 stopWatch()
                 if (onTrip) setTrip(false)
-                OverlayAsk.show(this,
-                    if (done) "운행이 끝난 것 같습니다" else "콜 목록으로 돌아왔습니다",
-                    if (done) "콜 대기 화면으로 돌아왔습니다. 바로콜을 다시 시작하시겠습니까?\n시작을 누르면 콜 리스트로 들어가서 찾습니다." else "배정 완료 화면이 안 보였습니다 (수락이 안 됐을 수 있습니다). 바로콜을 다시 시작하시겠습니까?",
-                    "시작", "아니요", onYes = { restartAfterTrip(pkg) })
+                controller?.setRunning(false)
+                CallLog.add(this, "운행", if (done) "콜 대기 화면으로 돌아옴 → 대기 (다시 시작 창 없음)" else "배정 화면 없이 콜 목록으로 돌아옴 → 대기 (다시 시작 창 없음)", "", "화면", "")
                 return
             }
         }
@@ -418,22 +359,6 @@ class CallService : AccessibilityService() {
         main.postDelayed(watchTick, 3000)
     }
     // endregion
-
-    /**
-     * 운행이 끝나 '다시 시작'(시작)을 눌렀을 때: ⏸에서 바로 이어 가지 않고,
-     * 사용자가 정지(■)를 누른 것과 같게 멈춘 뒤, ▶(시작)을 누른 것과 같게 새로 시작한다 (선우).
-     */
-    private fun restartAfterTrip(pkg: String) {
-        CallLog.add(this, "운행", "다시 시작 → 정지 후 시작", "", "화면", "")
-        // 1) 정지: ■ 누른 것과 같은 길 + 운행 중 표시 끄기, 메뉴가 떠 있게.
-        stopRun()
-        stopWatch()
-        if (onTrip) setTrip(false)
-        ensureController()
-        controller?.setRunning(false)
-        // 2) 시작: 메뉴가 정지 상태로 그려진 뒤 ▶ 누른 것과 같은 길로.
-        main.postDelayed({ if (!running) startRun(target = pkg) }, 400)
-    }
 
     fun stopRun() {
         engine?.stop()

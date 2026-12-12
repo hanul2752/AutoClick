@@ -178,6 +178,16 @@ class ScreensTest {
         assertEquals(Verdict.SKIP, judge(c, false))
     }
 
+    @Test fun popup_neverWord_ignoresListBehind() {
+        // 뒤에 깔린 목록에 '예약콜 리스트' 제목과 '탁송' 줄이 있어도 팝업은 넘기지 않는다 (상세에서 판정).
+        val behind = listOf(t("예약콜 리스트", 0, 600, 400, 650), t("탁송 | 5분", 230, 660, 535, 700))
+        val c = CallReader.popup(snap(behind + popup))
+        assertEquals(null, CallReader.popupNever(c, cfg))
+        // 팝업 안에 '탁송'이 있으면 넘긴다.
+        val own = popup.map { if (it.text == "카드 | 확정") t("탁송 | 카드 | 확정", 60, 1290, 300, 1330) else it }
+        assertEquals("탁송", CallReader.popupNever(CallReader.popup(snap(own)), cfg))
+    }
+
     // region 판정만
 
     private fun call(dest: String, km: Double? = 2.0, min: Int? = 20, price: Int? = 20000, extra: String = "") =
