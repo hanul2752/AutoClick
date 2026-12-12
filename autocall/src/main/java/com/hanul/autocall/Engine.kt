@@ -659,6 +659,8 @@ class Engine(
     private var holdSeen = 0L
     /** 열어 두기를 시작할 때의 [openedAt] (다른 콜을 열었는지 알아보기용). */
     private var holdFor = 0L
+    /** 열어 두기를 시작한 상세의 콜 (다른 콜로 바뀌었는지 금액·도착지로 보기용). */
+    private var holdCall: Call? = null
     /** 방금 닫은 상세 (닫히는 동안 아직 보여도 다시 열어 두기·기록하지 않게). 닫은 뒤 기다리지 않고 바로 화면을 다시 읽는다. */
     private var closedKey = ""
     private var closedAt = 0L
@@ -670,11 +672,14 @@ class Engine(
     private fun hold(j: Judgement, call: Call, s: Snapshot, close: Node?, now: Long, pkg: String?, ms: Long) {
         // 상세 화면을 계속 보고 있는 동안은 한 번만 센다 (글자를 다시 읽다 조금 달라져도).
         // 그 사이 다른 콜을 새로 열었으면(직접 닫고 바로 다음 콜) 새로 센다: 예전 콜 시간으로 바로 닫지 않게.
-        val fresh = holdKey.isEmpty() || now - holdSeen > HOLD_GONE_MS || holdFor != openedAt
+        // 사용자가 직접 닫고 1.5초 안에 다른 콜을 직접 열어도(바로콜이 연 것이 아니라 openedAt이 그대로) 다른 콜이면 새로 센다:
+        // 예전엔 앞 콜의 남은 시간을 이어받아 3초가 안 돼 닫혔다 (12-12 점검, 선우: 누가 열었든 같게).
+        val fresh = holdKey.isEmpty() || now - holdSeen > HOLD_GONE_MS || holdFor != openedAt || otherCall(holdCall, call)
         holdSeen = now
         if (fresh) {
             holdKey = call.key
             holdFor = openedAt
+            holdCall = call
             // 상세를 본 순간 '본 콜'로 남긴다: 닫기 전에 다른 앱으로 가거나 직접 닫아도 5분 동안 다시 안 연다.
             markSeen(call, now)
             holdUntil = now + ms
@@ -689,6 +694,16 @@ class Engine(
         holdKey = ""
         if (j.verdict != Verdict.SKIP) CallLog.add(ctx, "닫음", "${ms / 1000}초 동안 수락 안 함 → 닫고 콜 대기", call.describe(), appWhere(pkg, s, "상세"), "")
         closeDetail(call, close, now)
+    }
+
+    /** 열어 두던 상세와 다른 콜인지: 금액이 다르거나 도착지가 다르면 (글자를 조금 다르게 읽은 것은 같은 콜로 본다). */
+    private fun otherCall(a: Call?, b: Call): Boolean {
+        if (a == null) return false
+        if (a.price != null && b.price != null && a.price != b.price) return true
+        val da = Text.norm(a.dest)
+        val db = Text.norm(b.dest)
+        if (da.length < 4 || db.length < 4) return false
+        return !CallReader.sameDest(a.dest, b.dest) && !CallReader.sameDest(b.dest, a.dest)
     }
 
     /** 상세 화면을 닫고 목록으로. 방금 연 콜은 한동안 다시 열지 않는다. */
