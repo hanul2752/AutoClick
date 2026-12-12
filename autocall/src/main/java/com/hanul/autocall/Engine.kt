@@ -424,7 +424,16 @@ class Engine(
         // 콜카드로 잘못 보고 카드를 계속 누르지 않게 콜카드·목록보다 먼저 본다.
         val homeBtn = homeCallAccept(s)
         if (homeBtn != null) {
-            if (now - homeSeenAt > 3000) CallLog.add(ctx, "대기", "귀가지원콜 → 아무것도 안 누르고 기다림", "", appWhere(homeBtn.pkg, s, "귀가지원콜"), "")
+            // 알아봤는지 기록으로 알 수 있게 (선우 12-12): 새 귀가지원콜마다 한 번 콜 내용·화면 글자·판정(참고)·캡처를 남긴다.
+            val call = CallReader.detail(s.only(homeBtn.pkg))
+            if (call.key != homeKey || now - homeSeenAt > 3000) {
+                homeKey = call.key
+                val cfg0 = ConfigStore.get(ctx)
+                CallLog.addLater(ctx, "귀가지원콜", "귀가지원콜 인식 → 아무것도 안 누름 (수락·거절은 직접)", call.describe(), appWhere(homeBtn.pkg, s, "귀가지원콜")) {
+                    s.dump() to runCatching { (listOf("[참고] 일반 콜이었다면 판정:") + Judge.details(ctx, call, cfg0)).joinToString("\n") }.getOrDefault("")
+                }
+                Shot.take(service, "귀가지원콜")
+            }
             homeSeenAt = now
             later(300)
             return
@@ -761,6 +770,8 @@ class Engine(
 
     /** 귀가지원콜을 마지막으로 본 때 (기다림 기록을 한 번만 남기게). */
     private var homeSeenAt = 0L
+    /** 마지막으로 기록한 귀가지원콜 (같은 콜은 한 번만 기록·캡처). */
+    private var homeKey = ""
 
     /** 귀가지원콜 화면의 '자동 수락' 버튼 ('거절'도 같이 보이고 '수락'만 있는 버튼은 없을 때). */
     private fun homeCallAccept(s: Snapshot): Node? = Flow.homeCallAccept(s)
