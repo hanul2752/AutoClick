@@ -399,6 +399,15 @@ object Text {
     fun km(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else v.toString()
 
     /**
+     * 화면 글자의 특수 빈칸(붙는 빈칸 U+00A0 등)을 보통 빈칸으로. 카카오 목록·팝업은 '제휴 | 30분', '현금 | 확정',
+     * 주소 사이에 붙는 빈칸을 쓴다 (12-12 기록에서 확인). 정규식의 빈칸(\s)은 이것을 빈칸으로 안 봐서
+     * '제휴 | 30분'에서 운행 시간을 못 읽었다. 화면을 읽을 때 한 번 바꿔 두면 모든 읽기가 같아진다.
+     */
+    fun space(s: String): String = if (s.none { it in ODD_SPACES }) s else buildString(s.length) { for (c in s) append(if (c in ODD_SPACES) ' ' else c) }
+
+    private const val ODD_SPACES = "\u00A0\u2007\u202F\u3000\u2009\u200A"
+
+    /**
      * 비교용으로 고친다: 공백·점 제거, '충북/충청북도' 제거, '청주시흥덕구'와 '청주 흥덕구'를 같게(시·군 글자 제거).
      * 규칙 글자와 화면 글자 모두 이렇게 바꿔서 비교한다.
      */
@@ -411,7 +420,7 @@ object Text {
     }
 
     // 정규식은 한 번만 만든다 (norm은 콜마다 수십 번 불린다).
-    private val SPACE_DOT = Regex("""[\s·.]""")
+    private val SPACE_DOT = Regex("""[\s\u00A0\u2007\u202F\u3000\u2009\u200A·.]""")
     private val SI_GUN_IN = Regex("""([가-힣]{2})(시|군)(?=[가-힣]{1,4}(구|읍|면|동))""")
 
     /** '진천군', '청주시'처럼 시·군 이름만 있으면 비교할 때 '시·군' 글자를 뗀다 (화면 글자도 norm에서 떼므로). */

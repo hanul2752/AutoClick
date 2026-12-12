@@ -55,6 +55,11 @@ class CallService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // 알림 처리 중 오류가 나도 서비스가 꺼지지 않게 (꺼지면 접근성을 다시 켤 때까지 콜을 못 잡음).
+        try { handleEvent(event) } catch (t: Throwable) { CallLog.crash(this, "화면 알림 처리", t) }
+    }
+
+    private fun handleEvent(event: AccessibilityEvent?) {
         // 바로콜이 누른 게 눌렸는지: 그 앱의 눌림·화면 바뀜 알림이면 눌린 것 (안 오면 Engine이 바로 다시 누름).
         if (event?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED || event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             event.packageName?.toString()?.takeIf { it != packageName }?.let { Press.seen(it, event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) }

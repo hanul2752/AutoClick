@@ -10,17 +10,18 @@ class DumpTest {
         private val LINE = Regex("""^(\[누름] )?(⟨묶음⟩ )?(.*) @(-?\d+),(-?\d+),(-?\d+),(-?\d+)(?: #(\d+))?$""")
 
         /** 보내 준 기록의 [화면 글자] 부분을 Snapshot으로 되돌린다. */
-        fun parse(dump: String): Snapshot {
+        fun parse(dump: String, pkg: String = "app"): Snapshot {
             val nodes = dump.lines().mapNotNull { l ->
                 val m = LINE.find(l) ?: return@mapNotNull null
                 val g = m.groupValues
-                val click = g[1]; val group = g[2]; val text = g[3]
+                // 화면을 읽을 때처럼 특수 빈칸은 보통 빈칸으로 (예전 기록에는 그대로 남아 있다).
+                val click = g[1]; val group = g[2]; val text = Text.space(g[3])
                 val box = Box(g[4].toInt(), g[5].toInt(), g[6].toInt(), g[7].toInt())
                 val w = g[8].toIntOrNull() ?: 0
-                if (group.isNotEmpty()) Node("app", null, "", text, box, click.isNotEmpty(), w)
-                else Node("app", null, text, text, box, click.isNotEmpty(), w)
+                if (group.isNotEmpty()) Node(pkg, null, "", text, box, click.isNotEmpty(), w)
+                else Node(pkg, null, text, text, box, click.isNotEmpty(), w)
             }
-            return Snapshot(nodes, setOf("app"))
+            return Snapshot(nodes, setOf(pkg))
         }
     }
 

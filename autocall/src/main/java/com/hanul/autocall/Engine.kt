@@ -93,7 +93,18 @@ class Engine(
     private val callPkgs = HashSet<String>()
     private val popupPkgs = HashSet<String>()
 
-    private val tick = Runnable { loop() }
+    /**
+     * 화면 읽기 한 번. 안에서 오류가 나면(콜 앱 화면이 읽는 도중 바뀌는 등) 예전엔 앱 전체가 꺼져
+     * 다시 켤 때까지 콜을 하나도 못 잡았다. 오류는 기록하고 다음 화면 읽기를 그대로 이어 간다.
+     */
+    private val tick: Runnable = Runnable {
+        try {
+            loop()
+        } catch (t: Throwable) {
+            CallLog.crash(ctx, "화면 읽기", t)
+            if (running) later(SCAN_MS)
+        }
+    }
 
     fun start() {
         if (running) return
@@ -117,7 +128,7 @@ class Engine(
         lastFullRead = 0L
         callPkgs.clear()
         popupPkgs.clear()
-        loop()
+        tick.run()
     }
 
     fun stop() {
@@ -135,7 +146,7 @@ class Engine(
         return d.coerceAtLeast(500)
     }
 
-    private fun later(ms: Long) = handler.postDelayed(tick, ms)
+    private fun later(ms: Long): Boolean = handler.postDelayed(tick, ms)
 
 
     /** 콜 앱 화면이 바뀌었을 때: 기다리지 않고 바로 다시 본다 (너무 잦으면 거름). */
@@ -196,7 +207,7 @@ class Engine(
             ex?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString(),
             ex?.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString(),
             ex?.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT)?.toString(),
-        )).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        )).map { Text.space(it).trim() }.filter { it.isNotEmpty() }.distinct()
         val all = words.joinToString(" ")
         if (all.isEmpty()) return
         val now = SystemClock.uptimeMillis()
@@ -244,6 +255,10 @@ class Engine(
         handler.removeCallbacks(tick)
         later(WAIT_POLL_MS)
     }
+
+    /** 마지막으로 읽은 목록 콜과 그때 (스스로 뜬 상세에 없는 금액·거리 채우기용). */
+    private var lastList: List<Call> = emptyList()
+    private var lastListAt = 0L
 
     /** 상단 알림 창(시스템 화면)에서 그 알림 글자가 든 누를 수 있는 칸. */
     private fun headsUp(words: List<String>): Node? {
@@ -306,8 +321,50 @@ class Engine(
         }
     }
 
+    /** 마지막으로 찍은 단독배정 창 글자 (바뀔 때마다 찍기). */
+    private var soloSig = ""
+    private var soloLogAt = 0L
+
+    /**
+     * 카카오 단독배정 창(첫 창·스크롤 중·확인 뒤 수락 창)이 보이는 동안 글자가 바뀔 때마다 화면을 찍는다 (선우 12-12:
+     * 잠깐 떴다 사라져 직접 캡처할 수 없고, 접은 화면에선 도착지가 스크롤 아래라 어떤 모양인지 봐야 함).
+     * 기록에는 화면에 안 보이는(스크롤 밖) 글자까지 남긴다 (1초에 한 번까지). 읽고 찍기만 하고 누르지 않는다.
+     * 목록 화면(새로고침 보임)의 '프로 단독배정 적용중' 글자는 뺀다. 사진은 누르기·판정이 끝난 뒤 찍힌다.
+     */
+    private fun soloShots(s: Snapshot, now: Long, refreshWords: List<String>) {
+        for (pkg in s.packages) {
+            if (!CallApps.isCallName(pkg) || "kakao" !in pkg.lowercase()) continue
+            val app = s.only(pkg)
+            val texts = app.nodes.filter { !it.desc && it.text.isNotEmpty() }.map { Text.norm(it.text) }
+            if (texts.none { it.contains("단독배정") }) continue
+            val detail = CallReader.acceptButton(app) != null
+            if (!detail && refreshWords.any { w -> texts.any { it.contains(Text.norm(w)) } }) continue
+            val sig = texts.joinToString("|")
+            if (sig == soloSig) return
+            soloSig = sig
+            Shot.take(service, Shot.SOLO + if (detail) "수락창" else "창")
+            if (now - soloLogAt >= 1000L) {
+                soloLogAt = now
+                val hidden = runCatching { Snapshot.dumpAll(service, pkg) }.getOrDefault("")
+                CallLog.addLater(ctx, "단독배정창", if (detail) "단독배정 수락 창 (사진·안 보이는 글자 기록)" else "단독배정 창 (사진·안 보이는 글자 기록, 스크롤 중이면 여러 번)", "", appWhere(pkg, app, "단독배정 창")) {
+                    app.dump() + "\n[안 보이는 글자 포함 전부]\n" + hidden to ""
+                }
+            }
+            return
+        }
+    }
+
     /** 이 앱 창이 바뀌면 알려 달라는 것인지 (콜 앱만). 모르면(시작 직후) 전부. */
-    fun watches(pkg: String): Boolean = callPkgs.isEmpty() || pkg in callPkgs || pkg in popupPkgs
+    fun watches(pkg: String): Boolean {
+        if (callPkgs.isEmpty() || pkg in callPkgs || pkg in popupPkgs) return true
+        // 카카오 콜 앱 창이 새로 떴으면(카카오 앱을 안 켜 둔 때 다른 앱 위에 뜨는 단독배정 창 등) 1초 기다리지 않고
+        // 다음 화면 읽기에서 모든 창을 읽는다. 잠깐 떴다 다른 기사에게 배정되면 사라지는 창이라 바로 봐야 한다 (선우 12-12).
+        if (CallApps.isCallName(pkg) && "kakao" in pkg.lowercase()) {
+            lastFullRead = 0L
+            return true
+        }
+        return false
+    }
 
     private fun loop() {
         if (!running) return
@@ -337,6 +394,7 @@ class Engine(
             if (cfg.refreshApps != "kakao") callPkgs += raw.packages.filter { CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }
         }
         rejected.prune()
+        soloShots(raw, now, Text.words(cfg.refreshText))
         // 배정 완료 화면('밀어서 고객에게 도착알림')이면 수락된 것: 멈춘다 (직접 수락한 경우도).
         if (assigned(raw.only(target))) {
             // 콜을 누르고 상세 화면을 못 본 채 배정 화면이 뜨면 (직접 더 빨리 눌렀거나 상세를 못 읽음) 시간도 남긴다.
@@ -372,11 +430,11 @@ class Engine(
         }
 
         // 1) 상세 화면: 최종 결정 (카카오: 수락·닫기, 티맵: 콜수락·거절, 귀가지원콜: 자동 수락·거절)
-        val accept = CallReader.acceptButton(s) ?: homeBtn ?: CallReader.tmapAccept(s)
+        val accept = Flow.accept(s, homeBtn)
         val tmap = isTmap(accept?.pkg)
         val home = homeBtn != null && accept === homeBtn
         // 티맵 상세는 '닫기'·'콜 수락하기' (예전 모양은 '거절'·'콜수락').
-        val close = if (tmap || home) s.only(accept?.pkg).let { it.button("거절") ?: it.button("닫기") } else s.button("닫기")
+        val close = Flow.close(s, accept, tmap || home)
         val dw = if (home) "귀가지원콜" else "상세"
         if (accept != null) {
             var call = CallReader.detail(if (tmap) s.only(accept.pkg) else s)
@@ -404,6 +462,12 @@ class Engine(
             // 상단 알림에서 연 콜은 알림에 도착지가 없을 수 있어 도착지가 같은지 안 본다 (거리만 가져온다).
             val src = opened?.takeIf { now - openedAt < OPENED_MS && (openedFromNote || CallReader.sameDest(it.dest, call.dest)) }
             if (call.startKm == null && src?.startKm != null) call = call.withStartKm(src.startKm)
+            // 상세에 금액·운행 시간이 없으면(카카오 '도착지를 확인해주세요!' 창) 연 화면(목록·팝업·콜카드)에서 읽은 값을 쓴다. 알림 글자는 안 씀.
+            if (src != null && !openedFromNote && (call.price == null || call.minutes == null)) call = CallReader.fill(call, src)
+            // 바로콜이 연 콜이 아닌데(카카오가 스스로 띄운 단독배정 창) 금액·거리가 없으면, 방금 읽은 목록의 같은 콜 값으로 채운다.
+            if (src == null && (call.price == null || call.startKm == null) && now - lastListAt < LIST_MEMORY_MS) {
+                CallReader.match(call, lastList)?.let { call = CallReader.fill(call, it) }
+            }
             // 목록에서 이미 '잡기'로 본 콜을 방금 눌러 연 것이면, 도착지가 같은지와 목록에 없던 글자만 보고 바로 수락한다.
             val listJ = openedJ
             if (src != null && listJ?.verdict == Verdict.GRAB && src.row != null && src.startKm != null && now - openedAt < FAST_MS) {
@@ -450,9 +514,9 @@ class Engine(
         }
 
         // 2) 팝업: '확인'을 누를지 1차 판정
-        val ok = s.button("확인")
-        val pass = s.button("넘기기")
-        if (ok != null && pass != null) {
+        val buttons = Flow.popupButtons(s)
+        if (buttons != null) {
+            val (ok, pass) = buttons
             // 팝업은 무조건 '확인'을 눌러 상세 화면에서 판정한다.
             // 다만 상세에서 안 잡고 닫은 바로 그 팝업이 다시 뜨면 '넘기기' (확인·닫기 반복 막기).
             val call = CallReader.popup(s)
@@ -612,6 +676,7 @@ class Engine(
             unreadCard(s, judgePkgs, now)
         }
         val cands = mutableListOf<Pair<Call, Judgement>>()
+        val readList = mutableListOf<Call>()
         // 카카오(시작한 앱)와, 골랐으면 티맵 목록도 본다.
         val listPkgs = judgePkgs
         for (pkg in listPkgs.ifEmpty { listOf<String?>(null) }) {
@@ -620,6 +685,7 @@ class Engine(
             // 콜카드 안 글자는 목록 줄로 보지 않는다.
             val calls = CallReader.list(app, refreshWords).filter { c -> cb == null || c.row?.bounds?.let { cb.overlapsRows(it) } != true }
             val reservedTop = CallReader.reservedTop(app)
+            readList += calls
             for (c in calls) {
                 // 예약콜은 검토하지 않는다 (기록에만 한 번).
                 if (CallReader.reserved(c, reservedTop)) {
@@ -632,6 +698,7 @@ class Engine(
                 if (c.row != null && !rejected.seen(c) && c.key !in stuck && j.verdict != Verdict.SKIP) cands += c to j
             }
         }
+        if (readList.isNotEmpty()) { lastList = readList; lastListAt = now }
         // 자동 수락 콜 먼저, 그 안에서 콜 우선순위(금액·거리)대로. 맨 앞이 비선호지역이면 선호도착지 콜 먼저.
         val best = Ranking.best(cands, cfg, ctx)
         if (best != null) {
@@ -696,11 +763,7 @@ class Engine(
     private var homeSeenAt = 0L
 
     /** 귀가지원콜 화면의 '자동 수락' 버튼 ('거절'도 같이 보이고 '수락'만 있는 버튼은 없을 때). */
-    private fun homeCallAccept(s: Snapshot): Node? {
-        val b = s.button("자동 수락") ?: return null
-        if (CallReader.acceptButton(s) != null) return null
-        return b.takeIf { s.only(b.pkg).button("거절") != null }
-    }
+    private fun homeCallAccept(s: Snapshot): Node? = Flow.homeCallAccept(s)
 
     /** 상세 화면에서 직접 수락을 기다리는 콜과 그 끝 시각. */
     private var holdKey = ""
@@ -730,6 +793,9 @@ class Engine(
             holdKey = call.key
             holdFor = openedAt
             holdCall = call
+            // 바로콜이 연 게 아닌 상세(카카오가 스스로 띄운 단독배정 창, 직접 연 상세)는 뜬 순간 화면을 찍는다 (선우 12-12:
+            // 잠깐 떴다 사라져 직접 캡처할 수 없음). 읽기만 하고 누르는 것은 바뀌지 않는다.
+            if (!(opened != null && now - openedAt < OPENED_MS && detailSeenAt != 0L)) Shot.take(service, "스스로뜬상세")
             // 상세를 본 순간 '본 콜'로 남긴다: 닫기 전에 다른 앱으로 가거나 직접 닫아도 5분 동안 다시 안 연다.
             markSeen(call, now)
             holdUntil = now + ms
@@ -942,20 +1008,23 @@ class Engine(
     private fun watch(n: Node, viaNode: Boolean, tries: Int, ok: () -> Boolean, same: ((String) -> Boolean)? = null) {
         val token = Press.check.start(n.pkg)
         val wait = if (viaNode) CONFIRM_MS else GESTURE_MS + CONFIRM_MS
-        handler.postDelayed({
-            if (!Press.check.missed(token)) return@postDelayed
-            Press.check.clear()
-            if (tries >= RETRY_TIMES || !ok()) return@postDelayed
-            val box = stillThere(n, same) ?: return@postDelayed
-            val next = if (viaNode) {
-                !gesture(n, box, jitter = false)
-            } else {
-                nodeClick(n) || !gesture(n, box, jitter = false)
-            }
-            presses++
-            CallLog.add(ctx, "다시", "'${n.all.take(20)}' 누른 뒤 반응 없음 → 바로 다시 누름 (${if (next) "버튼 직접" else "손가락 터치"}, ${tries + 2}번째)", "", "화면", "")
-            watch(n, next, tries + 1, ok, same)
-        }, wait)
+        handler.postDelayed({ try { retry(n, viaNode, tries, ok, same, token) } catch (t: Throwable) { CallLog.crash(ctx, "다시 누르기", t) } }, wait)
+    }
+
+    /** [watch]가 잡은 시간 뒤: 눌림 답이 없으면 그 버튼이 그대로 있을 때 다른 방법으로 바로 다시 누른다 (예전과 같음). */
+    private fun retry(n: Node, viaNode: Boolean, tries: Int, ok: () -> Boolean, same: ((String) -> Boolean)?, token: Int) {
+        if (!Press.check.missed(token)) return
+        Press.check.clear()
+        if (tries >= RETRY_TIMES || !ok()) return
+        val box = stillThere(n, same) ?: return
+        val next = if (viaNode) {
+            !gesture(n, box, jitter = false)
+        } else {
+            nodeClick(n) || !gesture(n, box, jitter = false)
+        }
+        presses++
+        CallLog.add(ctx, "다시", "'${n.all.take(20)}' 누른 뒤 반응 없음 → 바로 다시 누름 (${if (next) "버튼 직접" else "손가락 터치"}, ${tries + 2}번째)", "", "화면", "")
+        watch(n, next, tries + 1, ok, same)
     }
 
     /**
@@ -978,7 +1047,9 @@ class Engine(
         lastCallActAt = at
         onTap(n.bounds.centerX().toFloat(), n.bounds.centerY().toFloat())
         presses++
-        val viaNode = nodeClick(n) || !gesture(n, n.bounds, jitter = false)
+        // 손가락 터치 먼저 (선우 12-12): 기록 10번 중 7번은 버튼 직접 누르기를 카카오·티맵이 무시해 2번째(손가락 터치)에 상세가 떴다.
+        // 터치를 못 보내거나 메뉴가 그 자리를 덮으면 gesture가 버튼 직접으로 누른다. 안 눌리면 바로 다른 방법으로 다시 누르는 것은 그대로.
+        val viaNode = !gesture(n, n.bounds, jitter = false)
         watch(n, viaNode, 0, { opening(at) }, sameCall(n, call))
     }
 
@@ -1002,6 +1073,8 @@ class Engine(
         private const val PROBE_MS = 500L
         private const val NAV_WORD = "콜 리스트"
         private const val OPENED_MS = 20_000L
+        /** 목록 기억: 이보다 오래된 목록 값으로는 상세를 채우지 않는다. */
+        private const val LIST_MEMORY_MS = 10_000L
         private const val POPUP_AGAIN_MS = 10_000L
         /** 누른 뒤 '눌림'·화면 바뀜 알림을 기다리는 시간: 접근성 알림은 0.05초씩 묶여 오므로(notificationTimeout 50) 그 두 배. */
         private const val CONFIRM_MS = 100L
@@ -1016,7 +1089,7 @@ class Engine(
         /** 같은 콜카드를 다시 누르지 않는 시간 (상세가 안 떴을 때). */
 
         /** 배정 완료 화면: '밀어서 고객에게 도착알림'. */
-        fun assigned(s: Snapshot) = s.nodes.any { Text.norm(it.text).contains("도착알림") }
+        fun assigned(s: Snapshot) = Flow.assigned(s)
 
         /** 콜 대기 첫 화면: '콜 리스트' 버튼이 보이고 배정 화면은 아님 (운행이 끝나면 이 화면으로 돌아온다). */
         fun waitScreen(s: Snapshot) = !assigned(s) && s.nodes.any { Text.norm(it.text).contains(Text.norm(NAV_WORD)) }

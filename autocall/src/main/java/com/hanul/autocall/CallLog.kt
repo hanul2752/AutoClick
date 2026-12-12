@@ -54,6 +54,21 @@ object CallLog {
     /** 기록 전체 (복사본, 새것부터). */
     fun all(context: Context): List<Entry> = synchronized(lock) { list(context).toList() }
 
+    @Volatile private var lastCrashAt = 0L
+
+    /**
+     * 바로콜 안에서 난 오류를 기록한다 (30초에 한 번, 어디서 났는지와 오류 내용). 오류가 나도 앱이 꺼지지 않고
+     * 계속 콜을 찾게 하려고 잡은 것이라, 기록을 보고 원인을 고친다. 기록 쓰기에서 또 오류가 나도 무시한다.
+     */
+    fun crash(context: Context, where: String, t: Throwable) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (lastCrashAt != 0L && now - lastCrashAt < 30_000L) return
+        lastCrashAt = now
+        runCatching {
+            add(context, "오류⚠", "$where 중 오류 → 꺼지지 않고 계속 찾음 (${t.javaClass.simpleName}: ${t.message.orEmpty().take(200)})", "", "앱", "", t.stackTraceToString().take(3000))
+        }
+    }
+
     fun add(context: Context, verdict: String, reason: String, call: String, where: String = "", screen: String = "", details: String = "") =
         addLater(context, verdict, reason, call, where) { screen to details }
 
