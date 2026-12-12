@@ -19,9 +19,10 @@ class QuickTest {
         assertEquals(Verdict.SKIP, Judge.quick(null, call(""), call("대리운전금지"), c)!!.verdict)
     }
 
-    @Test fun excludedSkips() {
-        val c = cfg().apply { excludeOpen = true }
-        assertEquals(Verdict.SKIP, Judge.quick(null, call(""), call("오픈콜"), c)!!.verdict)
+    @Test fun manualOpenWaits() {
+        // 오픈콜 수동 수락: 목록엔 없던 '오픈콜'이 상세에 보이면 수락하지 않고 열어 둠
+        val c = cfg().apply { manualOpen = true }
+        assertEquals(Verdict.OPEN, Judge.quick(null, call(""), call("오픈콜"), c)!!.verdict)
     }
 
     @Test fun newViaOnAffiliateOpens() {

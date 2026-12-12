@@ -565,8 +565,15 @@ object Judge {
     }
 
     fun judge(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
+        val j = judgeAll(context, c, cfg, final)
+        // 오픈콜·제휴콜 수동 수락 (선우 12-12): 판정은 똑같이 하고, 잡을 콜이어도 수락은 누르지 않고 열어 둔다(자동 닫기 시간 뒤 닫음).
+        // 귀환모드·탈출모드로 잡는 콜도 같다. 수락을 누르는 길은 GRAB 하나뿐이라 여기서 바꾸면 모든 길에 적용된다.
+        val m = manual(c, cfg) ?: return j
+        return if (j.verdict == Verdict.GRAB) Judgement(Verdict.OPEN, "${j.reason} · $m 수동 수락 → ${cfg.closeSec}초 열어 두고 수락은 직접") else j
+    }
+
+    private fun judgeAll(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
         if (context != null) { Regions.roots(context); Korea.roots(context) }
-        excluded(c, cfg)?.let { return Judgement(Verdict.SKIP, "$it 제외") }
         // 콜 제외 단어('탁송' 등)는 귀환모드·탈출모드보다 먼저 (선우: 어떤 콜이든 무조건 제외).
         Text.containsAny(c.full, Text.words(cfg.activeNever))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
         // 선호도착지는 '선호도착지 거리'까지 (선우).
@@ -645,7 +652,7 @@ object Judge {
         fun won(v: Int) = "%,d원".format(v)
         out += "읽음: 출발 ${c.startKm?.let { Text.km(it) + "km" } ?: "?"} · 운행 ${c.minutes?.let { "${it}분" } ?: "?"} · 금액 ${c.price?.let { won(it) } ?: "?"}"
         out += "도착지 글자: ${c.dest.ifBlank { "(못 읽음)" }}"
-        excluded(c, cfg)?.let { out += "✗ 콜 앱 설정: $it 제외" }
+        manual(c, cfg)?.let { out += "· $it 수동 수락 → 조건이 맞아도 ${cfg.closeSec}초 열어 두고 수락은 직접" }
         val never = Text.containsAny(c.full, Text.words(cfg.activeNever))
         out += if (never != null) "✗ 콜 제외 단어 '$never' 있음" else "✓ 콜 제외 단어 없음"
         out += when {
@@ -728,28 +735,29 @@ object Judge {
 
     /**
      * 목록에서 '잡기'로 본 콜을 상세에서 빨리 확인한다 (같은 판정을 다시 하지 않게).
-     * 목록에 없던 글자만 본다: 콜 앱 제외, 콜 제외 단어, 제휴·경유.
+     * 목록에 없던 글자만 본다: 콜 제외 단어, 제휴·경유, 오픈콜·제휴콜 수동 수락.
      * 제휴·경유가 목록과 다르면 처음부터 다시 판정한다. null이면 그대로 수락.
      */
     fun quick(context: android.content.Context?, list: Call, detail: Call, cfg: Config): Judgement? {
-        excluded(detail, cfg)?.let { return Judgement(Verdict.SKIP, "$it 제외") }
         Text.containsAny(detail.full, Text.words(cfg.activeNever))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
         if (affiliate(detail) != affiliate(list) || via(detail) != via(list)) {
             val withKm = if (detail.startKm == null && list.startKm != null) detail.withStartKm(list.startKm) else detail
             return judge(context, withKm, cfg, final = true).takeIf { it.verdict != Verdict.GRAB }
         }
+        // 목록엔 없던 '오픈콜'·'제휴'가 상세에서 보이면 수동 수락 (목록 판정은 잡기였음).
+        manual(detail, cfg)?.let { return Judgement(Verdict.OPEN, "$it 수동 수락 → ${cfg.closeSec}초 열어 두고 수락은 직접") }
         if (fixed(list, cfg, context)?.second == true) return null
         openWord(detail)?.let { return Judgement(Verdict.OPEN, "'$it' → 수락은 직접") }
         return null
     }
 
-    /** 콜 앱 설정에서 제외한 콜 종류 (오픈콜·제휴콜). 아니면 null. */
-    fun excluded(c: Call, cfg: Config): String? {
+    /** 수동 수락으로 고른 콜 종류 (오픈콜·제휴콜): 열어서 판정만 하고 수락은 직접. 아니면 null. */
+    fun manual(c: Call, cfg: Config): String? {
         if (!cfg.detailOn) return null // 상세 설정 꺼짐
         val t = Text.norm(c.full)
         return when {
-            cfg.excludeOpen && t.contains("오픈콜") -> "오픈콜"
-            cfg.excludeAffiliate && affiliate(c) -> "제휴콜"
+            cfg.manualOpen && t.contains("오픈콜") -> "오픈콜"
+            cfg.manualAffiliate && affiliate(c) -> "제휴콜"
             else -> null
         }
     }

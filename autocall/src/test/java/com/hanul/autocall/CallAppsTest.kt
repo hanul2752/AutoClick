@@ -39,16 +39,23 @@ class CallAppsTest {
 
     private fun call(extra: String) = Call(1.0, 20, 50000, "출발", "청주시흥덕구 복대동", "청주시흥덕구 복대동 $extra")
 
-    @Test fun exclude() {
+    @Test fun manual() {
         val c = Config.defaults()
-        assertEquals(null, Judge.excluded(call("제휴"), c))
-        c.excludeAffiliate = true
-        assertEquals("제휴콜", Judge.excluded(call("제휴 | 20분"), c))
-        assertEquals(Verdict.SKIP, Judge.judge(null, call("제휴"), c, true).verdict)
-        c.excludeOpen = true
-        assertEquals(null, Judge.excluded(call("티맵 콜"), c)) // 티맵콜 제외 버튼 없앰 (선우)
-        assertEquals("오픈콜", Judge.excluded(call("오픈콜"), c))
-        assertEquals(null, Judge.excluded(call(""), c))
+        assertEquals(null, Judge.manual(call("제휴"), c))
+        assertEquals(Verdict.GRAB, Judge.judge(null, call("제휴"), c, true).verdict)
+        c.manualAffiliate = true
+        assertEquals("제휴콜", Judge.manual(call("제휴 | 20분"), c))
+        // 수동 수락: 잡을 콜이어도 열어 두기만 (수락은 직접, 자동 닫기 시간 뒤 닫음)
+        assertEquals(Verdict.OPEN, Judge.judge(null, call("제휴"), c, true).verdict)
+        assertEquals(Verdict.OPEN, Judge.judge(null, call("제휴"), c, false).verdict)
+        // 조건이 안 맞는 콜은 그대로 안 잡음
+        assertEquals(Verdict.SKIP, Judge.judge(null, Call(1.0, 20, 5000, "출발", "청주시흥덕구 복대동", "청주시흥덕구 복대동 제휴"), c, true).verdict)
+        c.manualOpen = true
+        assertEquals(null, Judge.manual(call("티맵 콜"), c)) // 티맵콜 제외 버튼 없앰 (선우)
+        assertEquals("오픈콜", Judge.manual(call("오픈콜"), c))
+        assertEquals(Verdict.OPEN, Judge.judge(null, call("오픈콜"), c, true).verdict)
+        assertEquals(null, Judge.manual(call(""), c))
+        assertEquals(Verdict.GRAB, Judge.judge(null, call(""), c, true).verdict)
     }
 
     @Test fun tmapAccept_onlyOne() {
