@@ -704,7 +704,7 @@ class Engine(
      * 시작할 때 첫 화면이었거나, 콜 앱이 목록에서 첫 화면으로 돌아간 경우.
      */
     private fun backToList(s: Snapshot, words: List<String>, now: Long): Boolean {
-        if (words.isEmpty() || now - navTapAt < 1500 || !ConfigStore.get(ctx).autoReturn) return false
+        if (words.isEmpty() || now - navTapAt < 1500) return false
         val app = s.only(target)
         if (findRefresh(app, words) != null) return false
         val btn = navButton(app) ?: s.packages.filter { CallApps.isCallApp(it, s) }.firstNotNullOfOrNull { navButton(s.only(it)) } ?: return false

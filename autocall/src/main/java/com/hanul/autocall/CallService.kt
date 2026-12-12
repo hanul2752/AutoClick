@@ -348,7 +348,7 @@ class CallService : AccessibilityService() {
     private fun watchTrip(pkg: String?, assigned: Boolean) {
         // 콜을 잡은 순간부터 운행 완료까지 ⏸ (선우 규칙: 정지 ■는 사용자가 정지를 눌렀을 때만).
         if (!onTrip) setTrip(true)
-        if (pkg == null || !ConfigStore.get(this).autoReturn) return
+        if (pkg == null) return
         watchPkg = pkg
         watchAssigned = assigned
         watchUntil = android.os.SystemClock.uptimeMillis() + WATCH_MS
@@ -366,7 +366,6 @@ class CallService : AccessibilityService() {
      */
     private fun noticeAssigned(pkg: String) {
         if (watchPkg != null || pkg != prefs.callApp) return
-        if (onTrip && !ConfigStore.get(this).autoReturn) return
         val now = android.os.SystemClock.uptimeMillis()
         // '운행 완료'를 누른 직후 남은 배정 화면을 보고 다시 ⏸로 돌아가지 않게.
         if (lastDoneAsk != 0L && now - lastDoneAsk < 60_000) return

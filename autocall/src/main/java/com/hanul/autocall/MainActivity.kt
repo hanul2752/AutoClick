@@ -363,7 +363,6 @@ class MainActivity : Activity() {
                 "전체 스위치" to "끄면 상세 설정 안의 것만 꺼집니다. 귀환모드·콜 종류 제외·콜 제외 단어·귀가지원콜 수락·선호도착지·비선호지역을 쓰지 않습니다. 1. 콜 고르기·2. 요금·5. 앱 동작은 그대로입니다. 안에 넣어 둔 값은 기억해 두었다가 다시 켜면 그대로 씁니다.",
             ),
             "앱 동작" to listOf(
-                "자동 복귀" to "콜 대기 화면이면 콜 리스트로 들어갑니다.",
                 "설정 공유" to "콜수락지도·지역·요금 등 설정 전체를 파일 하나로 주고받습니다. PC에서 칠한 칸 파일도 가져올 수 있습니다.",
             ),
             "창만 띄워 두는 콜 (수락은 직접)" to listOf(
@@ -411,7 +410,6 @@ class MainActivity : Activity() {
             "추가 요금" to "${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
             "구간 할인" to (if (c.stepDownOn && c.discounts.isNotEmpty()) Config.discountPlan(c.discounts).joinToString("\n") { it.text() + " 할인" }.ifEmpty { "안 함" } else "안 함"),
             "상세 설정" to if (c.detailOn) "켜짐" else "꺼짐",
-            "자동 복귀" to if (c.autoReturn) "켜짐" else "꺼짐",
             "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
             "새로고침" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
             "콜 제외" to listOfNotNull("오픈콜".takeIf { c.excludeOpen }, "제휴콜".takeIf { c.excludeAffiliate }).joinToString(", ").ifEmpty { "없음" },
@@ -920,7 +918,6 @@ class MainActivity : Activity() {
         var refreshApps = c.refreshApps
         var exOpen = c.excludeOpen
         var exAff = c.excludeAffiliate
-        var autoReturn = c.autoReturn
         val closeSec = numberField(c.closeSec.toLong())
         var homeCall = c.homeCall
         // 새로고침 앱: 카카오·티맵 체크박스 (둘 다 체크 = 0.2초 차이로 하나씩). 둘 다 끄면 마지막 것을 다시 켬
@@ -1055,7 +1052,6 @@ class MainActivity : Activity() {
             }, lp(MATCH, WRAP))
             addView(group("5. 앱 동작", 0xFFECEAE6.toInt()) {
                 addView(inlineRow("자동 닫기", closeSec, "초", 72), lp(MATCH, WRAP))
-                addView(excludeRow("자동 복귀", autoReturn, null, "") { autoReturn = it }, lp(MATCH, WRAP))
                 addView(fieldLabel("새로고침"))
                 addView(appGroup, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
@@ -1133,7 +1129,6 @@ class MainActivity : Activity() {
                 c.refreshApps = refreshApps
                 c.excludeOpen = exOpen
                 c.excludeAffiliate = exAff
-                c.autoReturn = autoReturn
                 c.closeSec = closeSec.longValue(3, 1, 30).toInt()
                 c.homeCall = homeCall
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
