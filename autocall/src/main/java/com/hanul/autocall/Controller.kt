@@ -52,8 +52,59 @@ class Controller(private val service: CallService) {
     /** 펼친 메뉴의 ▶ 아래: 새로고침 횟수. */
     private lateinit var count: android.widget.TextView
 
+    /**
+     * 화면 끝 재기: 오른쪽 아래 구석에 1px 투명 창을 띄워 둔다. 시스템이 실제로 그 창을 놓은 자리가
+     * 곧 지금 화면의 오른쪽 아래 끝이다. 폰 설정·화면 크기 값(폴드 접은 화면에서 틀리게 나옴)에 기대지 않는다.
+     * 터치는 통과하고(NOT_TOUCHABLE) 완전히 투명(alpha 0)이라 다른 앱 누르기에 영향 없음.
+     */
+    private val probe = View(ctx)
+    private val probeParams = WindowManager.LayoutParams(
+        1, 1,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.BOTTOM or Gravity.END
+        alpha = 0f
+        if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+    }
+    private var probeShown = false
+
+    /** 지금 실제 화면 크기 (메뉴 좌표 기준). 재기 전이면 디스플레이 값으로. */
+    private fun screen(): android.graphics.Point {
+        if (probeShown && probe.isAttachedToWindow) {
+            val l = IntArray(2)
+            probe.getLocationOnScreen(l)
+            if (l[0] > 0 && l[1] > 0) return android.graphics.Point(l[0] + 1, l[1] + 1)
+        }
+        return Screen.now(service)
+    }
+
+    /** 마지막으로 맞춘 화면 크기. 달라지면 그 화면에 맞게 다시 놓는다. */
+    private var lastScreen: android.graphics.Point? = null
+
+    /** 2초마다 화면 크기를 보고, 바뀌었으면(폴드·회전·어떤 이유든) 메뉴를 화면 안으로 다시 넣는다. */
+    private val watch = object : Runnable {
+        override fun run() {
+            if (!shown) return
+            val now = screen()
+            if (now != lastScreen) onScreenChanged() else if (offScreen()) { measureOffset(); clamp() }
+            root.postDelayed(this, 2000)
+        }
+    }
+
+    /** 메뉴가 화면 밖으로 조금이라도 나갔는지 (실제 놓인 자리로 확인). */
+    private fun offScreen(): Boolean {
+        if (root.width == 0 || !root.isAttachedToWindow) return false
+        val s = screen()
+        val l = IntArray(2)
+        root.getLocationOnScreen(l)
+        return l[0] < 0 || l[1] < 0 || l[0] + root.width > s.x || l[1] + root.height > s.y
+    }
+
     private fun key(): String {
-        val p = Screen.now(service)
+        val p = screen()
         return "${p.x}x${p.y}" + if (collapsed) ":min" else ""
     }
 
@@ -65,7 +116,15 @@ class Controller(private val service: CallService) {
         params.x = pos?.x ?: (screen.x - sdp(80))
         params.y = pos?.y ?: (screen.y / 3)
         root.alpha = Prefs.alphaFor(prefs.controllerTransparency)
+        runCatching { wm.addView(probe, probeParams) }.onSuccess { probeShown = true }
         runCatching { wm.addView(root, params) }.onSuccess { shown = true }
+        // 화면 끝 창이 실제 자리에 놓이면(처음·폴드·회전) 메뉴를 그 화면 안으로.
+        probe.viewTreeObserver.addOnGlobalLayoutListener {
+            root.removeCallbacks(reclamp)
+            root.postDelayed(reclamp, 100)
+        }
+        root.removeCallbacks(watch)
+        root.postDelayed(watch, 2000)
         apply()
         // 처음부터 상태 모양을 맞춰 둔다 (기본 모양이 그대로 보이지 않게).
         showState()
@@ -82,13 +141,16 @@ class Controller(private val service: CallService) {
         root.postDelayed(reclamp, 800)
     }
 
-    private val reclamp = Runnable { if (shown) clamp() }
+    private val reclamp = Runnable { if (shown) { measureOffset(); clamp(); lastScreen = screen() } }
 
     /** 창에 실제로 붙어 있는지 (띄우기 실패·시스템이 뗀 경우 false). */
     val isVisible: Boolean get() = shown && root.parent != null
 
     fun dismiss() {
         root.removeCallbacks(reclamp)
+        root.removeCallbacks(watch)
+        if (probeShown) runCatching { wm.removeViewImmediate(probe) }
+        probeShown = false
         if (shown) runCatching { wm.removeViewImmediate(root) }
         shown = false
     }
@@ -258,9 +320,9 @@ class Controller(private val service: CallService) {
             prefs.controllerCollapsed = false
             show(collapsed)
             afterLayout {
-                val screen = Screen.now(service)
-                params.x = if (ax + bw / 2 > screen.x / 2) ax + bw - root.width else ax
-                params.y = if (ay + bh / 2 > screen.y / 2) ay + bh - root.height else ay
+                val scr = screen()
+                params.x = if (ax + bw / 2 > scr.x / 2) ax + bw - root.width else ax
+                params.y = if (ay + bh / 2 > scr.y / 2) ay + bh - root.height else ay
                 clamp()
             }
         } else {
@@ -281,9 +343,9 @@ class Controller(private val service: CallService) {
                 afterLayout { clamp() }
             } else {
                 afterLayout {
-                    val screen = Screen.now(service)
-                    params.x = if (mx + mw / 2 > screen.x / 2) mx + mw - root.width else mx
-                    params.y = if (my + mh / 2 > screen.y / 2) my + mh - root.height else my
+                    val scr = screen()
+                    params.x = if (mx + mw / 2 > scr.x / 2) mx + mw - root.width else mx
+                    params.y = if (my + mh / 2 > scr.y / 2) my + mh - root.height else my
                     clamp()
                     savePos()
                 }
@@ -329,13 +391,30 @@ class Controller(private val service: CallService) {
      * 접근성 오버레이는 내비게이션 바보다 위에 그려져서 바에 가리지 않는다.
      */
     private fun clamp() {
-        val screen = Screen.now(service)
+        val scr = screen()
         val w = root.width.takeIf { it > 0 } ?: sdp(54)
         val h = root.height.takeIf { it > 0 } ?: sdp(54)
         val top = ctx.dp(24)
-        params.x = params.x.coerceIn(0, (screen.x - w).coerceAtLeast(0))
-        params.y = params.y.coerceIn(top, (screen.y - h).coerceAtLeast(top))
+        // 화면 끝은 실제 화면 좌표, 메뉴 자리(params)는 창 좌표라 둘의 차이(상태바·노치)를 뺀다.
+        val maxX = scr.x - offX - w
+        val maxY = scr.y - offY - h
+        params.x = params.x.coerceIn(0, maxX.coerceAtLeast(0))
+        params.y = params.y.coerceIn(top, maxY.coerceAtLeast(top))
         update()
+    }
+
+    /** 메뉴 창 좌표(params)와 실제 화면 좌표의 차이. 메뉴가 멈춰 있을 때만 잰다. */
+    private var offX = 0
+    private var offY = 0
+    private fun measureOffset() {
+        if (!root.isAttachedToWindow || root.width == 0) return
+        val l = IntArray(2)
+        root.getLocationOnScreen(l)
+        val dx = l[0] - params.x
+        val dy = l[1] - params.y
+        // 끝에 붙어 시스템이 밀어낸 경우 등 이상한 값은 버린다.
+        if (kotlin.math.abs(dx) <= ctx.dp(80)) offX = dx
+        if (kotlin.math.abs(dy) <= ctx.dp(80)) offY = dy
     }
 
     private fun savePos() = prefs.setControllerPos(key(), params.x, params.y)
