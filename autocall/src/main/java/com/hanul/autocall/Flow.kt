@@ -22,12 +22,23 @@ object Flow {
     /** 배정 완료 화면: '밀어서 고객에게 도착알림'. */
     fun assigned(s: Snapshot) = s.nodes.any { Text.norm(it.text).contains("도착알림") }
 
-    /** 귀가지원콜 화면의 '자동 수락' 버튼 ('거절'도 같이 보이고 '수락'만 있는 버튼은 없을 때). */
+    /**
+     * 귀가지원콜 화면의 자동 수락 버튼 ('거절'도 같이 보이고 '수락'만 있는 버튼은 없을 때).
+     * 카카오 버튼 글자는 '자동 수락' 또는 숫자가 줄어드는 '5 초 뒤 자동수락' (12-12 23:56 기록: 이 글자를 못 알아봐
+     * 콜카드로 보고 카드 몸통을 60번 넘게 누름 → 5초 뒤 카카오가 스스로 수락).
+     */
     fun homeCallAccept(s: Snapshot): Node? {
-        val b = s.button("자동 수락") ?: return null
+        val b = s.button("자동 수락") ?: homeButton(s) ?: return null
         if (CallReader.acceptButton(s) != null) return null
         return b.takeIf { s.only(b.pkg).button("거절") != null }
     }
+
+    private val HOME_AUTO = Regex("""^(\d+초뒤)?자동수락$""")
+
+    /** '5 초 뒤 자동수락'처럼 남은 초가 붙은 버튼 (누를 수 있는 묶음 먼저, 없으면 글자). */
+    private fun homeButton(s: Snapshot): Node? =
+        s.nodes.filter { it.clickable && HOME_AUTO.matches(Text.norm(it.all)) }.maxByOrNull { it.bounds.top }
+            ?: s.nodes.filter { !it.clickable && HOME_AUTO.matches(Text.norm(it.text)) }.maxByOrNull { it.bounds.top }
 
     /** 상세의 수락 버튼 (카카오 '수락'·'단독배정 수락', 귀가지원콜 '자동 수락', 티맵 '콜 수락하기'). */
     fun accept(s: Snapshot, home: Node?): Node? = CallReader.acceptButton(s) ?: home ?: CallReader.tmapAccept(s)
