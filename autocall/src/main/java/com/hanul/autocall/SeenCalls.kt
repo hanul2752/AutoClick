@@ -21,10 +21,31 @@ class SeenCalls(context: Context?, name: String = "seen_calls") {
 
     /** 이미 본 콜인지: 출발지·도착지·운행 시간이 같고, 금액이 그때보다 오르지 않았으면 true. */
     fun seen(c: Call): Boolean {
-        val (t, p) = map[CALL + c.baseKey] ?: return false
+        val (t, p) = map[CALL + c.baseKey] ?: like(c) ?: return false
         if (!fresh(t)) return false
         val now = c.price?.toLong() ?: return true
         return p < 0 || now <= p
+    }
+
+    /**
+     * 글자 모양만 다른 같은 콜. 카카오는 한 콜을 화면마다 다르게 쓴다 (12-13 01:01 기록: 팝업 '봉명동 일품대패 → 고락로 33',
+     * 상세 '출발 없음 → 지동동 … 고락로 33', 목록 '봉명동 → 지동동'). 그래서 팝업으로 보고 닫은 콜을 20초 뒤 목록에서 다시 열었다.
+     * 운행 시간이 같고, 도착지 한쪽이 다른 쪽을 품고, 출발지도 (둘 다 있으면) 한쪽이 다른 쪽을 품으면 같은 콜.
+     */
+    private fun like(c: Call): Pair<Long, Long>? {
+        val min = c.minutes ?: return null
+        val dest = Text.norm(c.dest).removeSuffix("…")
+        if (dest.length < 4) return null
+        val start = Text.norm(c.start).removeSuffix("…").takeIf { it.length >= 2 && it != "?" }
+        return map.entries.filter { (k, v) ->
+            if (!k.startsWith(CALL) || !fresh(v.first)) return@filter false
+            val f = k.removePrefix(CALL).split('|')
+            if (f.size != 3 || f[2] != min.toString()) return@filter false
+            val d = f[1].removeSuffix("…")
+            if (d.length < 4 || !(d.contains(dest) || dest.contains(d))) return@filter false
+            val s = f[0].removeSuffix("…").takeIf { it.length >= 2 && it != "?" }
+            start == null || s == null || s.contains(start) || start.contains(s)
+        }.maxByOrNull { it.value.first }?.value
     }
 
     fun add(c: Call) {

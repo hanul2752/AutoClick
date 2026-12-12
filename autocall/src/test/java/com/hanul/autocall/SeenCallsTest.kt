@@ -35,6 +35,22 @@ class SeenCallsTest {
         assertEquals(m, SeenCalls.decode(SeenCalls.encode(m)))
         assertEquals(emptyMap<String, Pair<Long, Long>>(), SeenCalls.decode(""))
     }
+
+    /** 12-13 01:01 기록: 팝업→'도착지를 확인해주세요!' 상세에서 닫은 지동동 콜을 20초 뒤 목록에서 다시 열었다. */
+    @Test fun sameCallWrittenDifferently() {
+        val s = SeenCalls(null)
+        s.add(Call(0.285, 12, 18400, "", "충북 청주 흥덕구 지동동 충북 청주시 흥덕구 고락로 33", ""))
+        s.add(Call(0.285, 12, 18400, "청주시흥덕구 봉명동 일품대패", "충북 청주시 흥덕구 고락로 33", ""))
+        assertTrue(s.seen(Call(0.4, 12, 18400, "봉명동", "충북 청주 흥덕구 지동동", "")))
+        // 금액이 오르면 다시 연다
+        assertFalse(s.seen(Call(0.4, 12, 19400, "봉명동", "충북 청주 흥덕구 지동동", "")))
+        // 운행 시간·도착지·출발지가 다르면 다른 콜
+        assertFalse(s.seen(Call(0.4, 13, 18400, "봉명동", "충북 청주 흥덕구 지동동", "")))
+        assertFalse(s.seen(Call(0.4, 12, 18400, "봉명동", "충북 청주 흥덕구 복대동", "")))
+        val t = SeenCalls(null)
+        t.add(Call(0.4, 12, 18400, "봉명동", "충북 청주 흥덕구 지동동", ""))
+        assertFalse(t.seen(Call(0.4, 12, 18400, "사창동", "충북 청주 흥덕구 지동동", "")))
+    }
 }
 
 /** 탁송·예약은 늘 제외 (선우 12-12): 설정에서 지우거나 상세 설정을 꺼도. */
@@ -46,4 +62,5 @@ class AlwaysNeverTest {
         assertTrue(words.contains("예약"))
         assertEquals(Verdict.SKIP, Judge.judge(null, Call(0.5, 20, 30000, "오창읍", "청주시 흥덕구 복대동", "0.5km 오창읍 예약 30,000"), cfg, false).verdict)
     }
+
 }
