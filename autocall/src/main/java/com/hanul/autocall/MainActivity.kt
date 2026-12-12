@@ -370,12 +370,13 @@ class MainActivity : Activity() {
                 "시내로 보기" to "면·리지만 시내 바로 옆인 곳(예: 가마리)을 넣습니다. 도착지(출발지)가 그 지역의 칠한 칸에 맞으면 시내 동처럼 판단합니다. 비선호지역·군·읍·면 대기·시외 할증을 보지 않고 구간 할인을 합니다. 번지 없이 '가마리'만 나오면 평소대로 판단합니다.",
             ),
             "상세 설정" to listOf(
-                "전체 스위치" to "끄면 상세 설정 안의 것만 꺼집니다. 귀환모드·오픈콜·제휴콜 수동 수락·콜 제외 단어·귀가지원콜 수락·선호도착지·비선호지역·시내로 보기를 쓰지 않습니다(탁송·예약은 늘 제외). 1. 콜 고르기·2. 요금·5. 앱 동작은 그대로입니다. 안에 넣어 둔 값은 기억해 두었다가 다시 켜면 그대로 씁니다.",
+                "전체 스위치" to "끄면 상세 설정 안의 것만 꺼집니다. 귀환모드·오픈콜·제휴콜 수동 수락·콜 제외 단어·선호도착지·비선호지역·시내로 보기를 쓰지 않습니다(탁송·예약은 늘 제외). 1. 콜 고르기·2. 요금·5. 앱 동작은 그대로입니다. 안에 넣어 둔 값은 기억해 두었다가 다시 켜면 그대로 씁니다.",
             ),
             "앱 동작" to listOf(
                 "시작" to "콜 리스트에 직접 들어간 뒤 ▶를 누릅니다. 바로콜은 콜 앱을 열거나 '콜 리스트'를 대신 누르지 않습니다.",
                 "찾는 순서" to "새로고침 → 팝업은 확인을 눌러 상세에서 판정 → 콜카드는 무조건 눌러 상세에서 판정 → 목록에서 맞을 만한 콜을 눌러 상세에서 판정합니다.",
                 "자동 닫기" to "안 맞는 콜과 창만 띄워 두는 콜은 정한 시간(기본 3초) 보여 준 뒤 닫습니다. 직접 다른 콜로 바꿔 열면 시간을 처음부터 다시 셉니다.",
+                "귀가지원콜" to "귀가지원콜 창은 알아보기만 하고 아무것도 누르지 않습니다. 수락·거절은 직접 누릅니다.",
                 "본 콜" to "상세에서 본 콜은 5분 동안 다시 열지 않습니다. 금액이 오르면 다시 엽니다.",
                 "수락 뒤" to "수락하면 찾기를 멈춥니다(⏸). 운행이 끝나면 대기 상태가 되고, 다시 시작은 ▶를 직접 누릅니다.",
                 "플로팅 메뉴 위치 초기화" to "메뉴가 화면 밖으로 숨었을 때 누르면 처음 자리(오른쪽 위쪽)로 돌아옵니다. 저장을 누르지 않아도 바로 적용됩니다.",
@@ -427,7 +428,6 @@ class MainActivity : Activity() {
             "추가 요금" to "${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
             "구간 할인" to (if (c.stepDownOn && c.discounts.isNotEmpty()) Config.discountPlan(c.discounts).joinToString("\n") { it.text() + " 할인" }.ifEmpty { "안 함" } else "안 함"),
             "상세 설정" to if (c.detailOn) "켜짐" else "꺼짐",
-            "귀가지원콜" to if (c.homeCall) "판단해서 자동 수락" else "안 누르고 기다림",
             "새로고침" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
             "수동 수락" to listOfNotNull("오픈콜".takeIf { c.manualOpen }, "제휴콜".takeIf { c.manualAffiliate }).joinToString(", ").ifEmpty { "없음" },
             "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
@@ -957,7 +957,6 @@ class MainActivity : Activity() {
         var exOpen = c.manualOpen
         var exAff = c.manualAffiliate
         val closeSec = numberField(c.closeSec.toLong())
-        var homeCall = c.homeCall
         // 새로고침 앱: 카카오·티맵 체크박스 (둘 다 체크 = 0.2초 차이로 하나씩). 둘 다 끄면 마지막 것을 다시 켬
         val appBoxes = mutableListOf<CheckBox>()
         fun syncApps(changed: CheckBox) {
@@ -1084,7 +1083,6 @@ class MainActivity : Activity() {
             addView(group("4. 콜 종류", 0xFFF3EAF7.toInt()) {
                 addView(excludeRow("오픈콜 수동 수락", exOpen, null, "적용") { exOpen = it }, lp(MATCH, WRAP))
                 addView(excludeRow("제휴콜 수동 수락", exAff, null, "적용") { exAff = it }, lp(MATCH, WRAP))
-                addView(excludeRow("귀가지원콜 수락", homeCall, null, "") { homeCall = it }, lp(MATCH, WRAP))
                 addView(fieldLabel("콜 제외 단어"))
                 addView(never, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
@@ -1179,7 +1177,6 @@ class MainActivity : Activity() {
                 c.manualOpen = exOpen
                 c.manualAffiliate = exAff
                 c.closeSec = closeSec.longValue(3, 1, 30).toInt()
-                c.homeCall = homeCall
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
                 c.baseMinutes = baseMinField.longValue(0, 0, 10_000).toDouble()
                 c.stepMinutes = stepMinField.longValue(0, 0, 10_000) + stepSecField.longValue(0, 0, 59) / 60.0

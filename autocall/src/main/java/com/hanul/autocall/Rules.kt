@@ -102,8 +102,6 @@ class Config(
     /** 군·읍·면 대기 (항상, 고정 값 — 선우 선택): 도착지가 군·읍·면(리 포함)이고 [ruralPrice]원 미만이면 조건이 맞아도 수락하지 않고 자동 닫기 시간만큼 열어 둔다. */
     val ruralOn: Boolean get() = true
     val ruralPrice: Int get() = 20_000
-    /** 귀가지원콜 수락: 켜면 일반 콜처럼 판단해 '자동 수락'을 누르고, 끄면 아무것도 누르지 않고 기다린다. */
-    var homeCall: Boolean = false
 
     /** 업단가 (비·눈 올 때 카카오가 올려 주는 단가, 선우): 켜면 운행 1분당 [UP_FARE]원을 필요한 금액에 더한다. 운행 시간을 모르면 0. */
     var upOn: Boolean = false
@@ -132,12 +130,11 @@ class Config(
 
     /**
      * 상세 설정 전체 스위치 (선우, 12-11). 끄면 귀환모드·콜 종류 제외·
-     * 콜 제외 단어·귀가지원콜 수락·선호도착지·비선호지역을 쓰지 않는다. 기본 설정(1·2번)·5. 앱 동작은 그대로. 각 값은 기억해 둔다.
+     * 콜 제외 단어·선호도착지·비선호지역을 쓰지 않는다. 기본 설정(1·2번)·5. 앱 동작은 그대로. 각 값은 기억해 둔다.
      */
     var detailOn: Boolean = true
     /** 콜 제외 단어 (상세 설정이 켜졌을 때). '탁송'은 설정과 상관없이 늘 제외 (선우: 어떤 콜이든 탁송이면 무조건 제외). */
     val activeNever: String get() = ALWAYS_NEVER.fold(if (detailOn) never else "") { l, w -> addWord(l, w) }
-    val activeHomeCall: Boolean get() = detailOn && homeCall
 
     /** 선호도착지 열기 (선우, 늘 켜짐): 선호도착지로 가는 콜은 금액이 모자라도 상세를 열어 두고(자동 닫기 시간) 수락은 직접. */
     val preferOpen: Boolean get() = true
@@ -177,7 +174,7 @@ class Config(
         .put("cells", JSONArray().apply { cells.forEach { put(it) } })
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeOpen", manualOpen).put("excludeAffiliate", manualAffiliate)
-        .put("tmapPractice", tmapPractice).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
+        .put("tmapPractice", tmapPractice).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
         .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
         .put("stepDownOn", stepDownOn).put("ruralFare", ruralFare).put("upFare", upFare)
         .put("preferKm", preferKm).put("detailOn", detailOn)
@@ -273,7 +270,6 @@ class Config(
             c.manualOpen = o.optBoolean("excludeOpen", false)
             c.manualAffiliate = o.optBoolean("excludeAffiliate", false)
             c.tmapPractice = o.optBoolean("tmapPractice", true)
-            c.homeCall = o.optBoolean("homeCall", false)
             c.closeSec = o.optInt("closeSec", 3).coerceIn(1, 30)
             c.ruralFareOn = o.optBoolean("ruralFareOn", false)
             c.city = o.optString("city", "")
