@@ -87,9 +87,12 @@ class Config(
 
     /** 새로고침을 누를 앱: kakao(카카오만), tmap(티맵만), both(둘 다, 0.2초 차이로). */
     var refreshApps: String = "kakao"
-    /** 오픈콜(티맵), 제휴콜(카카오) 제외: 켜면 그 글자가 있는 콜은 무조건 안 잡음. */
-    var excludeOpen: Boolean = false
-    var excludeAffiliate: Boolean = false
+    /**
+     * 오픈콜(티맵)·제휴콜(카카오) 수동 수락 (선우 12-12): 켜면 그 콜도 상세 창은 열어 조건을 보지만 수락은 누르지 않고,
+     * 자동 닫기 시간 뒤 닫는다. 저장 이름은 예전 '제외'(excludeOpen·excludeAffiliate) 그대로라 넣어 둔 체크가 이어진다.
+     */
+    var manualOpen: Boolean = false
+    var manualAffiliate: Boolean = false
     /** 티맵테스트모드: 티맵 콜은 잡을 콜이어도 콜수락을 누르지 않는다 (티맵 화면 읽기를 맞출 때까지). */
     var tmapPractice: Boolean = true
     /** 안 맞는 콜 자동 닫기: 상세를 이만큼(초) 보여 준 뒤 닫는다 (1~30초). */
@@ -173,7 +176,7 @@ class Config(
         .put("noGo", JSONArray().apply { noGo.forEach { put(it) } })
         .put("cells", JSONArray().apply { cells.forEach { put(it) } })
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
-        .put("refreshApps", refreshApps).put("excludeOpen", excludeOpen).put("excludeAffiliate", excludeAffiliate)
+        .put("refreshApps", refreshApps).put("excludeOpen", manualOpen).put("excludeAffiliate", manualAffiliate)
         .put("tmapPractice", tmapPractice).put("homeCall", homeCall).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
         .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
         .put("stepDownOn", stepDownOn).put("ruralFare", ruralFare).put("upFare", upFare)
@@ -267,8 +270,8 @@ class Config(
             // v14: 업데이트 때 한 번만 선우가 정한 청주 비선호지역 칸을 더한다 (이미 넣은 칸은 그대로).
             if (o.optInt("v", 0) < 14) addDefaultDislike(c)
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
-            c.excludeOpen = o.optBoolean("excludeOpen", false)
-            c.excludeAffiliate = o.optBoolean("excludeAffiliate", false)
+            c.manualOpen = o.optBoolean("excludeOpen", false)
+            c.manualAffiliate = o.optBoolean("excludeAffiliate", false)
             c.tmapPractice = o.optBoolean("tmapPractice", true)
             c.homeCall = o.optBoolean("homeCall", false)
             c.closeSec = o.optInt("closeSec", 3).coerceIn(1, 30)
