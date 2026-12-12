@@ -55,6 +55,13 @@ class Prefs private constructor(private val p: SharedPreferences) {
         p.edit().putString("ctrl_pos_$screenKey", "$x,$y").apply()
     }
 
+    /** 저장해 둔 메뉴 위치를 화면별로 모두 지운다 (플로팅 메뉴 위치 초기화). */
+    fun clearControllerPos() {
+        val e = p.edit()
+        p.all.keys.filter { it.startsWith("ctrl_pos_") }.forEach { e.remove(it) }
+        e.apply()
+    }
+
     /** 메뉴를 띄워 둔 상태인지 (✕·메뉴 닫기로만 꺼짐). 바로콜이 다시 켜지면(업데이트·오류·휴대폰 정리) 이걸 보고 메뉴를 되살린다. */
     var controllerOn: Boolean
         get() = p.getBoolean("ctrl_on", false)

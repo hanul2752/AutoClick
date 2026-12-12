@@ -378,6 +378,7 @@ class MainActivity : Activity() {
                 "자동 닫기" to "안 맞는 콜과 창만 띄워 두는 콜은 정한 시간(기본 3초) 보여 준 뒤 닫습니다. 직접 다른 콜로 바꿔 열면 시간을 처음부터 다시 셉니다.",
                 "본 콜" to "상세에서 본 콜은 5분 동안 다시 열지 않습니다. 금액이 오르면 다시 엽니다.",
                 "수락 뒤" to "수락하면 찾기를 멈춥니다(⏸). 운행이 끝나면 대기 상태가 되고, 다시 시작은 ▶를 직접 누릅니다.",
+                "플로팅 메뉴 위치 초기화" to "메뉴가 화면 밖으로 숨었을 때 누르면 처음 자리(오른쪽 위쪽)로 돌아옵니다. 저장을 누르지 않아도 바로 적용됩니다.",
                 "설정 공유" to "콜수락지도·지역·요금 등 설정 전체를 파일 하나로 주고받습니다. PC에서 칠한 칸 파일도 가져올 수 있습니다.",
             ),
             "창만 띄워 두는 콜 (수락은 직접)" to listOf(
@@ -660,6 +661,12 @@ class MainActivity : Activity() {
         }
         runCatching { startActivity(Intent.createChooser(send, "기록 보내기")) }
             .onFailure { Toast.makeText(this, "보낼 앱이 없습니다", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun resetMenuPos() {
+        val svc = CallService.instance
+        if (svc != null) svc.resetControllerPos() else Prefs.of(this).clearControllerPos()
+        android.widget.Toast.makeText(this, "플로팅 메뉴 위치를 초기화했습니다", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     /** 지역 설정 탭: 운행 제외 지역, 비선호지역. */
@@ -1071,6 +1078,10 @@ class MainActivity : Activity() {
                 addView(inlineRow("자동 닫기", closeSec, "초", 72), lp(MATCH, WRAP))
                 addView(fieldLabel("새로고침"))
                 addView(appGroup, lp(MATCH, WRAP))
+                // 누르면 바로 적용 (저장 안 눌러도 됨, 선우 12-12)
+                addView(pillButton("플로팅 메뉴 위치 초기화", Palette.CARD, Palette.ACCENT, heightDp = 48) { resetMenuPos() }.apply {
+                    background = pressable(roundRect(Palette.CARD, dp(24).toFloat(), dp(2), Palette.ACCENT))
+                }, lp(MATCH, dp(48)).apply { topMargin = dp(12) })
             }, lp(MATCH, WRAP))
         }
         // 입력 칸 바탕은 모두 흰색 (선우)

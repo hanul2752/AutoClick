@@ -225,6 +225,12 @@ class CallService : AccessibilityService() {
         controller = Controller(this).also { it.show(); it.setTrip(onTrip); if (running) it.setRunning(true) }
     }
 
+    /** 플로팅 메뉴 위치 초기화: 저장한 위치를 모두 지우고, 떠 있으면 처음 자리로 다시 띄운다. */
+    fun resetControllerPos() {
+        prefs.clearControllerPos()
+        reloadController()
+    }
+
     fun closeController() {
         prefs.controllerOn = false
         engine?.stop()
