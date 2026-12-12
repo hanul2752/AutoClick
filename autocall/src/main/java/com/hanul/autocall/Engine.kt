@@ -256,6 +256,10 @@ class Engine(
         later(WAIT_POLL_MS)
     }
 
+    /** 마지막으로 읽은 목록 콜과 그때 (스스로 뜬 상세에 없는 금액·거리 채우기용). */
+    private var lastList: List<Call> = emptyList()
+    private var lastListAt = 0L
+
     /** 상단 알림 창(시스템 화면)에서 그 알림 글자가 든 누를 수 있는 칸. */
     private fun headsUp(words: List<String>): Node? {
         val keys = words.map { Text.norm(it) }.filter { it.length >= 2 }
@@ -417,6 +421,10 @@ class Engine(
             if (call.startKm == null && src?.startKm != null) call = call.withStartKm(src.startKm)
             // 상세에 금액·운행 시간이 없으면(카카오 '도착지를 확인해주세요!' 창) 연 화면(목록·팝업·콜카드)에서 읽은 값을 쓴다. 알림 글자는 안 씀.
             if (src != null && !openedFromNote && (call.price == null || call.minutes == null)) call = CallReader.fill(call, src)
+            // 바로콜이 연 콜이 아닌데(카카오가 스스로 띄운 단독배정 창) 금액·거리가 없으면, 방금 읽은 목록의 같은 콜 값으로 채운다.
+            if (src == null && (call.price == null || call.startKm == null) && now - lastListAt < LIST_MEMORY_MS) {
+                CallReader.match(call, lastList)?.let { call = CallReader.fill(call, it) }
+            }
             // 목록에서 이미 '잡기'로 본 콜을 방금 눌러 연 것이면, 도착지가 같은지와 목록에 없던 글자만 보고 바로 수락한다.
             val listJ = openedJ
             if (src != null && listJ?.verdict == Verdict.GRAB && src.row != null && src.startKm != null && now - openedAt < FAST_MS) {
@@ -625,6 +633,7 @@ class Engine(
             unreadCard(s, judgePkgs, now)
         }
         val cands = mutableListOf<Pair<Call, Judgement>>()
+        val readList = mutableListOf<Call>()
         // 카카오(시작한 앱)와, 골랐으면 티맵 목록도 본다.
         val listPkgs = judgePkgs
         for (pkg in listPkgs.ifEmpty { listOf<String?>(null) }) {
@@ -633,6 +642,7 @@ class Engine(
             // 콜카드 안 글자는 목록 줄로 보지 않는다.
             val calls = CallReader.list(app, refreshWords).filter { c -> cb == null || c.row?.bounds?.let { cb.overlapsRows(it) } != true }
             val reservedTop = CallReader.reservedTop(app)
+            readList += calls
             for (c in calls) {
                 // 예약콜은 검토하지 않는다 (기록에만 한 번).
                 if (CallReader.reserved(c, reservedTop)) {
@@ -645,6 +655,7 @@ class Engine(
                 if (c.row != null && !rejected.seen(c) && c.key !in stuck && j.verdict != Verdict.SKIP) cands += c to j
             }
         }
+        if (readList.isNotEmpty()) { lastList = readList; lastListAt = now }
         // 자동 수락 콜 먼저, 그 안에서 콜 우선순위(금액·거리)대로. 맨 앞이 비선호지역이면 선호도착지 콜 먼저.
         val best = Ranking.best(cands, cfg, ctx)
         if (best != null) {
@@ -1016,6 +1027,8 @@ class Engine(
         private const val PROBE_MS = 500L
         private const val NAV_WORD = "콜 리스트"
         private const val OPENED_MS = 20_000L
+        /** 목록 기억: 이보다 오래된 목록 값으로는 상세를 채우지 않는다. */
+        private const val LIST_MEMORY_MS = 10_000L
         private const val POPUP_AGAIN_MS = 10_000L
         /** 누른 뒤 '눌림'·화면 바뀜 알림을 기다리는 시간: 접근성 알림은 0.05초씩 묶여 오므로(notificationTimeout 50) 그 두 배. */
         private const val CONFIRM_MS = 100L

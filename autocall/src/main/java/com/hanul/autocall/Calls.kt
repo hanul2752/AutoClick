@@ -249,6 +249,7 @@ object CallReader {
         val section = if (sectionTop == null) all
         else texts.filter { it.bounds.top >= sectionTop - 4 && it.bounds.top < acceptTop }.sortedWith(order).map { it.text }
         var dest = rightOf(destLabel)
+        if (dest.isEmpty()) dest = confirmDest(texts)
         if (dest.isEmpty()) dest = texts.filter { isAddress(it.text) }.maxByOrNull { it.bounds.top }?.text.orEmpty()
         return Call(
             startKm = walkKm(all) ?: section.firstNotNullOfOrNull { km(it) } ?: all.firstNotNullOfOrNull { km(it) },
@@ -303,6 +304,30 @@ object CallReader {
             listOfNotNull(d.text, next).joinToString(" ")
         }.orEmpty()
         return Call(walkKm(all) ?: all.firstNotNullOfOrNull { km(it) }, minutes(all), price(all), start, dest, all.joinToString(" "))
+    }
+
+    /**
+     * 카카오 '도착지를 확인해주세요!' 창의 도착지: 제목 아래부터 운행 줄 전까지 이어 붙인다
+     * ('충북 청주 청원구 오창읍' + '오창모아미래도와이드시티아파트'). 한 줄만 고르면 건물 이름만 남아 지역을 놓친다.
+     */
+    private fun confirmDest(texts: List<Node>): String {
+        val title = texts.firstOrNull { Text.norm(it.text).contains("도착지를확인") } ?: return ""
+        val below = texts.filter { it.bounds.top >= title.bounds.bottom }.sortedWith(compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left })
+        return below.takeWhile { !isInfo(it.text) && !it.clickable && it.text != "닫기" }.map { it.text }.distinct().joinToString(" ")
+    }
+
+    /**
+     * 상세와 같은 콜을 최근 읽은 목록에서 찾는다: 도착지가 같고, 운행 시간·금액은 양쪽에 다 있으면 같아야 함. 하나뿐일 때만.
+     * 카카오가 스스로 띄우는 단독배정 창('도착지를 확인해주세요!', '콜 대기중')에는 금액·출발지 거리가 없어
+     * 조건이 맞아도 자동 수락을 못 했다 (12-12 22:58·23:00·23:02 기록). 뒤 목록에 같은 콜이 있으면 그 값으로 채운다.
+     */
+    fun match(detail: Call, list: List<Call>): Call? {
+        if (Text.norm(detail.dest).length < 4) return null
+        return list.filter { c ->
+            (sameDest(c.dest, detail.dest) || sameDest(detail.dest, c.dest)) &&
+                (c.minutes == null || detail.minutes == null || c.minutes == detail.minutes) &&
+                (c.price == null || detail.price == null || c.price == detail.price)
+        }.distinctBy { it.key }.singleOrNull()
     }
 
     /** 주소 다음 줄이어도 건물 이름이 아닌 표시 글자. */

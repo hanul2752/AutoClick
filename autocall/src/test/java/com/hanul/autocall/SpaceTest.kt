@@ -33,3 +33,29 @@ class SpaceTest {
         assertEquals(20_000, CallReader.fill(Call(null, 10, 20_000, "가", "나", ""), popup).price)
     }
 }
+
+/** 12-12 23:02 기록: 카카오가 스스로 띄운 단독배정 창에 금액·거리가 없을 때 뒤 목록의 같은 콜로 채운다. */
+class PushedDetailTest {
+    private fun screen(name: String) = DumpTest.parse(
+        java.io.File("src/test/resources/screens/$name").readText().substringAfter("---\n"), "com.kakao.wheel.driver")
+
+    @Test fun fillFromListBehind() {
+        val detail = CallReader.detail(screen("14_pro_dest_confirm_dialog.txt"))
+        assertEquals("충북 청주 청원구 오창읍 오창모아미래도와이드시티아파트", detail.dest)
+        assertEquals(null, detail.price)
+        val list = CallReader.list(screen("15_list_behind_dialog.txt"), listOf("새로고침"))
+        val same = CallReader.match(detail, list)!!
+        val c = CallReader.fill(detail, same)
+        assertEquals(24_800, c.price)
+        assertEquals(26, c.minutes)
+        assertEquals(1.3, c.startKm!!, 1e-9)
+        // 기본 설정이면 26분 → 잡기
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults(), true).verdict)
+    }
+
+    @Test fun noMatchWhenMinutesDiffer() {
+        val detail = Call(null, 30, null, "", "충북 청주 청원구 오창읍 오창모아미래도와이드시티아파트", "")
+        val list = CallReader.list(screen("15_list_behind_dialog.txt"), listOf("새로고침"))
+        assertEquals(null, CallReader.match(detail, list))
+    }
+}
