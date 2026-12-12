@@ -397,6 +397,7 @@ class Engine(
                     val tag = if (hit == 1) seqKind else "$seqKind⚠"
                     val got = if (hit > 0) "${hit}번째 누름에 눌림" else "눌림 답 없음"
                     CallLog.add(ctx, tag, "$seqKind 상세 뜸: $got, 처음 누른 뒤 ${sec(now - cardSeqAt)}초 (상세 뜰 때까지 누른 횟수 ${n}번)", opened?.describe().orEmpty(), appWhere(accept.pkg, s, seqKind), "")
+                    if (seqKind == "콜카드") Shot.take(service, Shot.FLOW + "콜카드_상세")
                     cardSeqKey = ""
                 }
             }
@@ -506,6 +507,8 @@ class Engine(
             // 상세가 겹쳐 뜨거나 막 뜬 상세 화면을 누르지 않게. 일부러 기다리는 시간은 없다 (다음 화면 읽기 0.05초).
             if (Press.windowAt > openedAt && windowReadFor != openedAt) {
                 windowReadFor = openedAt
+                // 콜카드를 누른 뒤 새로 뜬 창('확인' 뒤 작은 창 등)을 한 번 찍는다 (선우 12-12).
+                if (cardOpenedAt == openedAt) Shot.take(service, Shot.FLOW + "콜카드_뒤화면")
                 later(WAIT_POLL_MS)
                 return
             }
@@ -598,6 +601,8 @@ class Engine(
             waitUntil = now
             later(WAIT_POLL_MS)
             // 기록은 처음 누를 때만 (다시 누르는 것은 상세가 뜰 때 '몇 번째 누름'으로 남긴다).
+            // 콜카드를 처음 누를 때 화면 (뒤 정보가 '확인' 뒤 창에 가려지기 전, 선우 12-12).
+            if (firstPress) Shot.take(service, Shot.FLOW + "콜카드_누름")
             if (firstPress) record(Judgement(Verdict.MAYBE, "콜카드는 눌러서 상세에서 판정"), c, app, "콜카드 → 누름", notify = false, pkg = pkg)
             return
         }

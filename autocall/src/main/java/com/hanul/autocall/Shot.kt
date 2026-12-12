@@ -18,15 +18,25 @@ import java.util.concurrent.Executors
  */
 object Shot {
     private const val KEEP = 20
-    /** 너무 자주 찍지 않게 (안드로이드도 짧은 간격 요청은 거절한다). */
-    private const val GAP_MS = 2000L
+    /** 콜카드 누름·그 뒤 화면 사진('흐름_')은 따로 최근 이만큼 (놓친 순간 사진을 밀어내지 않게). */
+    private const val KEEP_FLOW = 10
+    const val FLOW = "흐름_"
+    /** 안드로이드가 짧은 간격(약 0.33초) 요청은 거절한다. */
+    private const val GAP_MS = 350L
     private var lastAt = 0L
     private val worker = Executors.newSingleThreadExecutor()
 
     fun dir(service: android.content.Context): File = File(service.filesDir, "shots")
 
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** 지금 하던 일(누르기·판정)을 다 끝낸 뒤에 찍는다: 요청 자체도 누르기보다 먼저 가지 않게. */
     fun take(service: AccessibilityService, tag: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        main.post { request(service, tag) }
+    }
+
+    private fun request(service: AccessibilityService, tag: String) {
         val now = SystemClock.uptimeMillis()
         if (now - lastAt < GAP_MS) return
         lastAt = now
@@ -51,9 +61,12 @@ object Shot {
 
     private fun save(ctx: android.content.Context, bmp: Bitmap, at: Long, tag: String) {
         val d = dir(ctx).apply { mkdirs() }
-        val name = SimpleDateFormat("MMdd_HHmmss", Locale.KOREA).format(Date(at)) + "_" + tag.filter { it.isLetterOrDigit() } + ".jpg"
+        val name = SimpleDateFormat("MMdd_HHmmss", Locale.KOREA).format(Date(at)) + "_" + tag.filter { it.isLetterOrDigit() || it == '_' } + ".jpg"
         File(d, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 60, it) }
-        d.listFiles()?.sortedByDescending { it.lastModified() }?.drop(KEEP)?.forEach { it.delete() }
+        val files = d.listFiles().orEmpty().sortedByDescending { it.lastModified() }
+        val (flow, miss) = files.partition { it.name.contains(FLOW) }
+        flow.drop(KEEP_FLOW).forEach { it.delete() }
+        miss.drop(KEEP).forEach { it.delete() }
     }
 
     /** '기록 보내기'에 같이 넣을 사진들 (오래된 것부터). */
