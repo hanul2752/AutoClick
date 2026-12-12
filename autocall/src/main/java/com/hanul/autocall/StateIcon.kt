@@ -20,6 +20,10 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
     var blink: Boolean = false
         set(v) { field = v; invalidate() }
 
+    /** 마크 번개 테두리 색 = 동그라미 바탕색 (메인 화면 테스트 모드는 회색). */
+    var markBg: Int = Palette.RED
+        set(v) { field = v; invalidate() }
+
     var color: Int
         get() = paint.color
         set(v) { paint.color = v; invalidate() }
@@ -43,10 +47,10 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         path.reset()
         path.moveTo(x(66f), y(14f)); path.lineTo(x(32f), y(60f)); path.lineTo(x(52f), y(60f))
         path.lineTo(x(42f), y(94f)); path.lineTo(x(78f), y(46f)); path.lineTo(x(58f), y(46f)); path.close()
-        // 반짝임: 1.2초마다 밝았다 흐려짐. 반짝이지 않을 때는 늘 밝게.
-        val t = (android.os.SystemClock.uptimeMillis() % 1200L) / 1200f
+        // 반짝임: 1초마다 밝았다 흐려짐 (선우 12-12, 예전 1.2초). 반짝이지 않을 때는 늘 밝게.
+        val t = (android.os.SystemClock.uptimeMillis() % 1000L) / 1000f
         val glow = if (blink) 0.25f + 0.75f * (0.5f + 0.5f * kotlin.math.cos(t * 2f * Math.PI.toFloat())) else 1f
-        line.color = Palette.RED
+        line.color = markBg
         line.strokeWidth = 10f * 0.9f * k
         canvas.drawPath(path, line)
         paint.color = BOLT
