@@ -990,7 +990,9 @@ class Engine(
         lastCallActAt = at
         onTap(n.bounds.centerX().toFloat(), n.bounds.centerY().toFloat())
         presses++
-        val viaNode = nodeClick(n) || !gesture(n, n.bounds, jitter = false)
+        // 손가락 터치 먼저 (선우 12-12): 기록 10번 중 7번은 버튼 직접 누르기를 카카오·티맵이 무시해 2번째(손가락 터치)에 상세가 떴다.
+        // 터치를 못 보내거나 메뉴가 그 자리를 덮으면 gesture가 버튼 직접으로 누른다. 안 눌리면 바로 다른 방법으로 다시 누르는 것은 그대로.
+        val viaNode = !gesture(n, n.bounds, jitter = false)
         watch(n, viaNode, 0, { opening(at) }, sameCall(n, call))
     }
 
