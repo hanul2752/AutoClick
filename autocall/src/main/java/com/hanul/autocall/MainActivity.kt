@@ -210,7 +210,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(2))
         })
-        addView(label("콜 대기 화면에서 메뉴의 ▶를 누르십시오", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
+        addView(label("콜 리스트 화면에서 메뉴의 ▶를 누르십시오", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
         // 할인·시외 할증·업단가 바로 켜고 끄기 (선우). 기본설정의 같은 항목과 같은 값. 바꾸는 즉시 저장.
         addView(quickRows(), lp(MATCH, WRAP))
         // 테스트 모드 두 줄: 켜면 새로고침하며 콜을 찾고 판단만, 수락은 안 누름. 바꾸는 즉시 저장.
@@ -266,7 +266,7 @@ class MainActivity : Activity() {
             s.closeController()
         } else {
             s.showController()
-            Toast.makeText(this, "콜 대기 화면에서 ▶를 누르십시오", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "콜 리스트 화면에서 ▶를 누르십시오", Toast.LENGTH_LONG).show()
             moveTaskToBack(true)
         }
     }
