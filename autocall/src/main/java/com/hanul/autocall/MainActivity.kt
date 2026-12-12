@@ -652,9 +652,22 @@ class MainActivity : Activity() {
             Toast.makeText(this, "기록 파일을 만들지 못했습니다", Toast.LENGTH_SHORT).show()
             return
         }
-        val uri = LogProvider.uri(this)
+        // 놓친 순간 화면 사진이 있으면 기록과 함께 zip 하나로 묶는다 (카톡으로 파일 하나만 보내면 되게).
+        val shots = Shot.all(this)
+        val zip = if (shots.isEmpty()) null else runCatching {
+            java.io.File(file.parentFile, LogProvider.ZIP_FILE).also { z ->
+                java.util.zip.ZipOutputStream(z.outputStream()).use { out ->
+                    for (f in listOf(file) + shots) {
+                        out.putNextEntry(java.util.zip.ZipEntry(f.name))
+                        f.inputStream().use { it.copyTo(out) }
+                        out.closeEntry()
+                    }
+                }
+            }
+        }.getOrNull()
+        val uri = if (zip != null) LogProvider.zipUri(this) else LogProvider.uri(this)
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
+            type = if (zip != null) "application/zip" else "text/plain"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, "바로콜 기록")
             clipData = android.content.ClipData.newRawUri("바로콜 기록", uri)
