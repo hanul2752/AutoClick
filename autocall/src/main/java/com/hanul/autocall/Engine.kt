@@ -313,24 +313,43 @@ class Engine(
             if (CallApps.kind(pkg, s) != CallApps.Kind.KAKAO) continue
             val app = s.only(pkg)
             val texts = app.nodes.filter { !it.desc }.map { Text.norm(it.text) }
-            // 단독배정 창 (선우 12-12 23:02): 카카오 앱을 안 켜 둔 때 다른 앱 위에 뜨고, 접은 폴드에선 도착지가 스크롤 아래로 숨어
-            // 콜카드로 못 알아봄. 목록 화면(새로고침 보임)의 '프로 단독배정 적용중' 글자는 뺀다.
-            // 이때는 화면에 안 보이는(스크롤 아래) 글자까지 남겨, 스크롤 없이 도착지를 읽을 수 있는지 확인한다. 읽기만 하고 누르지 않는다.
-            val solo = texts.any { it.contains("단독배정") } && CallReader.acceptButton(app) == null &&
-                Text.words(ConfigStore.get(ctx).refreshText).none { w -> texts.any { it.contains(Text.norm(w)) } }
-            if (solo) {
-                unreadCardAt = now
-                Shot.take(service, "단독배정창")
-                val hidden = runCatching { Snapshot.dumpAll(service, pkg) }.getOrDefault("")
-                CallLog.addLater(ctx, "콜카드⚠", "단독배정 창을 콜카드로 못 알아봄 → 화면 + 안 보이는 글자까지 기록 (스크롤 없이 도착지 읽을 수 있는지 확인용)", "", appWhere(pkg, app, "단독배정 창")) {
-                    app.dump() + "\n[안 보이는 글자 포함 전부]\n" + hidden to ""
-                }
-                return
-            }
             if ("출발" !in texts || "도착" !in texts) continue
             unreadCardAt = now
             Shot.take(service, "콜카드못알아봄")
             CallLog.addLater(ctx, "콜카드⚠", "'출발'·'도착' 글자가 보이는데 콜카드로 못 알아봄 (아래 화면 글자 확인용)", "", appWhere(pkg, app, "콜카드?")) { app.dump() to "" }
+            return
+        }
+    }
+
+    /** 마지막으로 찍은 단독배정 창 글자 (바뀔 때마다 찍기). */
+    private var soloSig = ""
+    private var soloLogAt = 0L
+
+    /**
+     * 카카오 단독배정 창(첫 창·스크롤 중·확인 뒤 수락 창)이 보이는 동안 글자가 바뀔 때마다 화면을 찍는다 (선우 12-12:
+     * 잠깐 떴다 사라져 직접 캡처할 수 없고, 접은 화면에선 도착지가 스크롤 아래라 어떤 모양인지 봐야 함).
+     * 기록에는 화면에 안 보이는(스크롤 밖) 글자까지 남긴다 (1초에 한 번까지). 읽고 찍기만 하고 누르지 않는다.
+     * 목록 화면(새로고침 보임)의 '프로 단독배정 적용중' 글자는 뺀다. 사진은 누르기·판정이 끝난 뒤 찍힌다.
+     */
+    private fun soloShots(s: Snapshot, now: Long, refreshWords: List<String>) {
+        for (pkg in s.packages) {
+            if (!CallApps.isCallName(pkg) || "kakao" !in pkg.lowercase()) continue
+            val app = s.only(pkg)
+            val texts = app.nodes.filter { !it.desc && it.text.isNotEmpty() }.map { Text.norm(it.text) }
+            if (texts.none { it.contains("단독배정") }) continue
+            val detail = CallReader.acceptButton(app) != null
+            if (!detail && refreshWords.any { w -> texts.any { it.contains(Text.norm(w)) } }) continue
+            val sig = texts.joinToString("|")
+            if (sig == soloSig) return
+            soloSig = sig
+            Shot.take(service, Shot.SOLO + if (detail) "수락창" else "창")
+            if (now - soloLogAt >= 1000L) {
+                soloLogAt = now
+                val hidden = runCatching { Snapshot.dumpAll(service, pkg) }.getOrDefault("")
+                CallLog.addLater(ctx, "단독배정창", if (detail) "단독배정 수락 창 (사진·안 보이는 글자 기록)" else "단독배정 창 (사진·안 보이는 글자 기록, 스크롤 중이면 여러 번)", "", appWhere(pkg, app, "단독배정 창")) {
+                    app.dump() + "\n[안 보이는 글자 포함 전부]\n" + hidden to ""
+                }
+            }
             return
         }
     }
@@ -375,6 +394,7 @@ class Engine(
             if (cfg.refreshApps != "kakao") callPkgs += raw.packages.filter { CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }
         }
         rejected.prune()
+        soloShots(raw, now, Text.words(cfg.refreshText))
         // 배정 완료 화면('밀어서 고객에게 도착알림')이면 수락된 것: 멈춘다 (직접 수락한 경우도).
         if (assigned(raw.only(target))) {
             // 콜을 누르고 상세 화면을 못 본 채 배정 화면이 뜨면 (직접 더 빨리 눌렀거나 상세를 못 읽음) 시간도 남긴다.

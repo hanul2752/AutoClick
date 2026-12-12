@@ -306,7 +306,11 @@ object CallReader {
         val ok = s.button("확인")
         val all0 = s.nodes.filter { it.text.isNotEmpty() }.sortedWith(compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left })
         val walk0 = all0.lastOrNull { it.text.contains("도보") && KM.containsMatchIn(it.text) }
-        var texts = if (ok != null && walk0 != null && ok.bounds.bottom <= walk0.bounds.top) {
+        // 도보 줄이 없어도 확인 아래에 주소와 금액이 있고 위에는 없으면 버튼이 위에 있는 팝업으로 본다.
+        val onTop = ok != null && (if (walk0 != null) ok.bounds.bottom <= walk0.bounds.top else
+            all0.any { it.bounds.top >= ok.bounds.bottom && isAddress(it.text) } && all0.any { it.bounds.top >= ok.bounds.bottom && PRICE.containsMatchIn(it.text) } &&
+                all0.none { it.bounds.bottom <= ok.bounds.top && isAddress(it.text) })
+        var texts = if (ok != null && onTop) {
             // 버튼(넘기기·확인)이 위에 있는 팝업 (12-12 22:04 기록): 버튼 아래가 콜 내용.
             // 예전엔 '확인' 위쪽만 봐서 아무것도 못 읽었고, 그러면 같은 팝업인지도 몰라 상세에서 안 잡은 뒤 10초 동안 모든 팝업을 넘겼다.
             all0.filter { it.bounds.top >= ok.bounds.bottom }
