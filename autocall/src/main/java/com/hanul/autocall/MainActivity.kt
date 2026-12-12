@@ -191,10 +191,10 @@ class MainActivity : Activity() {
             else -> "대기 중"
         }
         addView(label(state, 13f, Palette.TEXT2, MEDIUM).apply { gravity = Gravity.CENTER })
-        // 바로콜 마크 (선우 12-12): 작동 중이면 번개 반짝임, 아니면 마크만. 바탕 실전 빨강 / 테스트 파랑.
+        // 바로콜 마크 (선우 12-12): 작동 중이면 번개 반짝임, 아니면 마크만. 바탕 실전 빨강 / 테스트 녹색.
         val test = cfg.practice || cfg.tmapPractice
         val running = svc?.running == true
-        val markBg = if (test) TEST_BLUE else Palette.ACCENT
+        val markBg = if (test) TEST_GREEN else Palette.ACCENT
         val soft = if (test) TEST_SOFT else Palette.ACCENT_SOFT
         val ring = FrameLayout(context).apply {
             background = oval(0, dp(5), if (running) (if (test) TEST_GLOW else LIVE_GLOW) else soft)
@@ -1202,10 +1202,10 @@ class MainActivity : Activity() {
     // endregion
 }
 
-/** 메인 동그라미 색 (선우 12-12): 테스트 모드는 파란 바탕, 작동 중이면 바깥 링을 조금 진하게. */
-private const val TEST_BLUE = 0xFF1F6FD1.toInt()
-private const val TEST_SOFT = 0xFFDDE9F8.toInt()
-private const val TEST_GLOW = 0xFF7FB0EE.toInt()
+/** 메인 동그라미 색 (선우 12-12): 테스트 모드는 녹색 바탕, 작동 중이면 바깥 링을 조금 진하게. */
+private const val TEST_GREEN = 0xFF1E9E5A.toInt()
+private const val TEST_SOFT = 0xFFDDF3E6.toInt()
+private const val TEST_GLOW = 0xFF6FD19B.toInt()
 private const val LIVE_GLOW = 0xFFF09090.toInt()
 
 /** 좁은 입력 칸 표시 (흰 바탕 칠할 때 여백을 덮어쓰지 않게). */
