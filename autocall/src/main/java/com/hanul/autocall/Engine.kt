@@ -331,12 +331,15 @@ class Engine(
      * 기록에는 화면에 안 보이는(스크롤 밖) 글자까지 남긴다 (1초에 한 번까지). 읽고 찍기만 하고 누르지 않는다.
      * 목록 화면(새로고침 보임)의 '프로 단독배정 적용중' 글자는 뺀다. 사진은 누르기·판정이 끝난 뒤 찍힌다.
      */
+    private val SOLO_WORD = Regex("단독배정(?!권)")
+
     private fun soloShots(s: Snapshot, now: Long, refreshWords: List<String>) {
         for (pkg in s.packages) {
             if (!CallApps.isCallName(pkg) || "kakao" !in pkg.lowercase()) continue
             val app = s.only(pkg)
             val texts = app.nodes.filter { !it.desc && it.text.isNotEmpty() }.map { Text.norm(it.text) }
-            if (texts.none { it.contains("단독배정") }) continue
+            // '단독배정권 21개'(콜 대기 메뉴)는 단독배정 창이 아님 (12-13 01:02 기록: 메뉴 화면을 단독배정 창으로 찍음).
+            if (texts.none { SOLO_WORD.containsMatchIn(it) }) continue
             val detail = CallReader.acceptButton(app) != null
             if (!detail && refreshWords.any { w -> texts.any { it.contains(Text.norm(w)) } }) continue
             val sig = texts.joinToString("|")

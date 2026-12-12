@@ -54,12 +54,28 @@ object Shot {
                         result.hardwareBuffer.close()
                         save(service, bmp, at, tag)
                         bmp.recycle()
-                    }
+                    }.onFailure { fail(service, tag, "저장 오류 ${it.javaClass.simpleName}") }
                 }
 
-                override fun onFailure(errorCode: Int) {}
+                override fun onFailure(errorCode: Int) {
+                    // 너무 자주 찍은 것(1초 안에 또)은 다음 장면에서 찍히니 기록 안 함.
+                    if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) return
+                    val hint = if (errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_NO_ACCESSIBILITY_ACCESS) " (캡처 권한 없음: 접근성에서 바로콜을 껐다 켜 주세요)" else ""
+                    fail(service, tag, "오류 코드 $errorCode$hint")
+                }
             })
-        }
+        }.onFailure { fail(service, tag, "요청 오류 ${it.javaClass.simpleName}") }
+    }
+
+    /**
+     * 캡처가 안 되면 기록에 남긴다 (5분에 한 번). 12-13 01:06 기록은 사진 없이 글자만 왔는데 왜 못 찍었는지 알 길이 없었다.
+     */
+    private var failAt = 0L
+    private fun fail(ctx: android.content.Context, tag: String, why: String) {
+        val now = SystemClock.uptimeMillis()
+        if (failAt != 0L && now - failAt < 5 * 60_000L) return
+        failAt = now
+        runCatching { CallLog.add(ctx, "사진⚠", "화면 캡처 실패 ($tag): $why", "") }
     }
 
     private fun save(ctx: android.content.Context, bmp: Bitmap, at: Long, tag: String) {
