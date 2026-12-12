@@ -176,6 +176,8 @@ class Engine(
     /** 마지막으로 누른 상단 알림 콜 (같은 알림을 또 누르지 않게)과 그 때. */
     private var lastNoteKey = ""
     private var lastNoteAt = 0L
+    /** 마지막으로 콜을 누르거나(목록·콜카드·팝업 확인·상단 알림) 상세를 닫은 때. 이 직후엔 새로고침을 누르지 않는다. */
+    private var lastCallActAt = 0L
 
     /**
      * 상단에 뜬 콜 알림: 콜 앱이 올린 알림이고 콜처럼 보이면(금액·거리·'콜') 눌러서 상세 화면을 연다.
@@ -229,6 +231,7 @@ class Engine(
             CallLog.add(ctx, "알림", "상단 알림 콜을 열 수 없음", all, "상단 알림", "")
             return
         }
+        lastCallActAt = now
         opened = Call(CallReader.km(all), CallReader.minutes(words), CallReader.price(words), "", "", all)
         openedJ = null
         openedFromPopup = ""
@@ -347,6 +350,13 @@ class Engine(
         val close = if (tmap || home) s.only(accept?.pkg).let { it.button("거절") ?: it.button("닫기") } else s.button("닫기")
         val dw = if (home) "귀가지원콜" else "상세"
         if (accept != null) {
+            var call = CallReader.detail(if (tmap) s.only(accept.pkg) else s)
+            // 방금 닫은 상세가 닫히는 중이면(아직 화면에 남음) 아무것도 안 하고 다음 화면을 읽는다.
+            // '상세 뜸'으로도 세지 않는다: 12/12 15:09 기록에서 닫히는 상세를 콜카드 상세로 잘못 셌다.
+            if (call.key == closedKey && now - closedAt < CLOSING_MS) {
+                later(WAIT_POLL_MS)
+                return
+            }
             if (opened != null && detailSeenAt == 0L && now - openedAt < OPENED_MS) {
                 detailSeenAt = now
                 // 콜카드·목록 콜: 몇 번째 누름에 상세가 떴는지 남긴다 (선우 12-12: 한 번에 떠야 정상, 여러 번이면 고칠 것).
@@ -360,12 +370,6 @@ class Engine(
                     CallLog.add(ctx, tag, "$seqKind 상세 뜸: $got, 처음 누른 뒤 ${sec(now - cardSeqAt)}초 (상세 뜰 때까지 누른 횟수 ${n}번)", opened?.describe().orEmpty(), appWhere(accept.pkg, s, seqKind), "")
                     cardSeqKey = ""
                 }
-            }
-            var call = CallReader.detail(if (tmap) s.only(accept.pkg) else s)
-            // 방금 닫은 상세가 닫히는 중이면(아직 화면에 남음) 아무것도 안 하고 다음 화면을 읽는다.
-            if (call.key == closedKey && now - closedAt < CLOSING_MS) {
-                later(WAIT_POLL_MS)
-                return
             }
             // 상단 알림에서 연 콜은 알림에 도착지가 없을 수 있어 도착지가 같은지 안 본다 (거리만 가져온다).
             val src = opened?.takeIf { now - openedAt < OPENED_MS && (openedFromNote || CallReader.sameDest(it.dest, call.dest)) }
@@ -438,6 +442,7 @@ class Engine(
             }
             ok.pkg?.let { if (it != target) popupPkgs += it }
             val okAt = SystemClock.uptimeMillis()
+            lastCallActAt = okAt
             tap(ok) { opening(okAt) }
             val first = pk != lastPopupKey
             lastPopupKey = pk
@@ -607,7 +612,10 @@ class Engine(
             if (firstPress) record(pickJ, pick, s.only(pick.row.pkg), "목록 → 누름" + Ranking.note(pick, cfg), notify = false)
             return
         }
-        if (refreshWords.isNotEmpty() && now >= nextRefreshAt) {
+        // 콜을 누르거나 상세를 닫은 직후에는 새로고침을 누르지 않는다 (미루기만, 기다리는 시간 아님).
+        // 새로고침은 화면 자리를 손가락처럼 누르는데, 가로 화면에서 카카오 상세의 '수락'이 바로 그 자리에 뜬다.
+        // 12/12 15:09 기록: 테스트 모드인데 상세를 닫고 콜카드를 누른 사이 새로고침 터치가 막 뜬 상세의 '수락'에 맞아 배정됨.
+        if (refreshWords.isNotEmpty() && now >= nextRefreshAt && now - lastCallActAt >= REFRESH_GUARD_MS) {
             refresh(s, refreshWords, cfg)
             nextRefreshAt = now + refreshDelay()
         }
@@ -621,7 +629,9 @@ class Engine(
     private fun refresh(s: Snapshot, words: List<String>, cfg: Config) {
         val btns = CallApps.pick(s, words, cfg.refreshApps)
         btns.firstOrNull()?.let { tap(it, check = false) }
-        btns.drop(1).forEachIndexed { i, b -> handler.postDelayed({ if (running) tap(b, check = false) }, 200L * (i + 1)) }
+        // 둘째 앱 새로고침은 0.2초 뒤: 그 사이 콜을 눌렀거나 상세를 닫았으면 누르지 않는다 (상세 '수락' 자리에 맞지 않게).
+        val act = lastCallActAt
+        btns.drop(1).forEachIndexed { i, b -> handler.postDelayed({ if (running && lastCallActAt == act) tap(b, check = false) }, 200L * (i + 1)) }
         onRefresh(btns.isNotEmpty())
     }
 
@@ -659,6 +669,8 @@ class Engine(
     private var holdSeen = 0L
     /** 열어 두기를 시작할 때의 [openedAt] (다른 콜을 열었는지 알아보기용). */
     private var holdFor = 0L
+    /** 열어 두기를 시작한 상세의 콜 (다른 콜로 바뀌었는지 금액·도착지로 보기용). */
+    private var holdCall: Call? = null
     /** 방금 닫은 상세 (닫히는 동안 아직 보여도 다시 열어 두기·기록하지 않게). 닫은 뒤 기다리지 않고 바로 화면을 다시 읽는다. */
     private var closedKey = ""
     private var closedAt = 0L
@@ -670,11 +682,14 @@ class Engine(
     private fun hold(j: Judgement, call: Call, s: Snapshot, close: Node?, now: Long, pkg: String?, ms: Long) {
         // 상세 화면을 계속 보고 있는 동안은 한 번만 센다 (글자를 다시 읽다 조금 달라져도).
         // 그 사이 다른 콜을 새로 열었으면(직접 닫고 바로 다음 콜) 새로 센다: 예전 콜 시간으로 바로 닫지 않게.
-        val fresh = holdKey.isEmpty() || now - holdSeen > HOLD_GONE_MS || holdFor != openedAt
+        // 사용자가 직접 닫고 1.5초 안에 다른 콜을 직접 열어도(바로콜이 연 것이 아니라 openedAt이 그대로) 다른 콜이면 새로 센다:
+        // 예전엔 앞 콜의 남은 시간을 이어받아 3초가 안 돼 닫혔다 (12-12 점검, 선우: 누가 열었든 같게).
+        val fresh = holdKey.isEmpty() || now - holdSeen > HOLD_GONE_MS || holdFor != openedAt || otherCall(holdCall, call)
         holdSeen = now
         if (fresh) {
             holdKey = call.key
             holdFor = openedAt
+            holdCall = call
             // 상세를 본 순간 '본 콜'로 남긴다: 닫기 전에 다른 앱으로 가거나 직접 닫아도 5분 동안 다시 안 연다.
             markSeen(call, now)
             holdUntil = now + ms
@@ -689,6 +704,17 @@ class Engine(
         holdKey = ""
         if (j.verdict != Verdict.SKIP) CallLog.add(ctx, "닫음", "${ms / 1000}초 동안 수락 안 함 → 닫고 콜 대기", call.describe(), appWhere(pkg, s, "상세"), "")
         closeDetail(call, close, now)
+    }
+
+    /** 열어 두던 상세와 다른 콜인지: 금액·운행 시간이 다르거나 도착지가 다르면 (글자를 조금 다르게 읽은 것은 같은 콜로 본다). */
+    private fun otherCall(a: Call?, b: Call): Boolean {
+        if (a == null) return false
+        if (a.price != null && b.price != null && a.price != b.price) return true
+        if (a.minutes != null && b.minutes != null && a.minutes != b.minutes) return true
+        val da = Text.norm(a.dest)
+        val db = Text.norm(b.dest)
+        if (da.length < 4 || db.length < 4) return false
+        return !CallReader.sameDest(a.dest, b.dest) && !CallReader.sameDest(b.dest, a.dest)
     }
 
     /** 상세 화면을 닫고 목록으로. 방금 연 콜은 한동안 다시 열지 않는다. */
@@ -715,6 +741,7 @@ class Engine(
         }
         closedKey = call.key
         closedAt = now
+        lastCallActAt = now
         if (close != null) click(close) else runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
         waitUntil = 0L
         later(WAIT_POLL_MS)
@@ -908,6 +935,7 @@ class Engine(
     /** 콜(목록 줄·콜카드·단독배정 '확인')을 연다: 상세가 안 보이는 동안만 다시 누른다. */
     private fun open(n: Node, call: Call) {
         val at = SystemClock.uptimeMillis()
+        lastCallActAt = at
         onTap(n.bounds.centerX().toFloat(), n.bounds.centerY().toFloat())
         presses++
         val viaNode = nodeClick(n) || !gesture(n, n.bounds, jitter = false)
@@ -916,6 +944,8 @@ class Engine(
 
     companion object {
         private const val SCAN_MS = 250L
+        /** 콜을 누르거나 상세를 닫은 뒤 새로고침을 누르지 않는 시간 (상세가 뜨거나 닫히는 중). */
+        private const val REFRESH_GUARD_MS = 1500L
         /** 콜을 누른 뒤 상세 화면을 기다리며 다시 보는 간격. */
         private const val WAIT_POLL_MS = 50L
         /** 닫기를 누른 상세가 닫히는 동안 (그 상세만 무시, 기다리는 시간 아님). */
