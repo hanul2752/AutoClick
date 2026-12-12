@@ -696,10 +696,11 @@ class Engine(
         closeDetail(call, close, now)
     }
 
-    /** 열어 두던 상세와 다른 콜인지: 금액이 다르거나 도착지가 다르면 (글자를 조금 다르게 읽은 것은 같은 콜로 본다). */
+    /** 열어 두던 상세와 다른 콜인지: 금액·운행 시간이 다르거나 도착지가 다르면 (글자를 조금 다르게 읽은 것은 같은 콜로 본다). */
     private fun otherCall(a: Call?, b: Call): Boolean {
         if (a == null) return false
         if (a.price != null && b.price != null && a.price != b.price) return true
+        if (a.minutes != null && b.minutes != null && a.minutes != b.minutes) return true
         val da = Text.norm(a.dest)
         val db = Text.norm(b.dest)
         if (da.length < 4 || db.length < 4) return false
