@@ -158,7 +158,8 @@ object CallReader {
      */
     fun acceptButton(s: Snapshot): Node? {
         s.button("수락")?.let { return it }
-        fun ok(t: String) = Text.norm(t).let { it.length in 3..10 && it.endsWith("수락") && !it.contains("자동") }
+        // 티맵 '콜수락'은 여기서 빼고 tmapAccept(하나뿐일 때만)로 본다: 카카오 상세와 티맵 목록이 함께 보여도 카카오 버튼을 고르게.
+        fun ok(t: String) = Text.norm(t).let { it.length in 3..10 && it.endsWith("수락") && !it.contains("자동") && it != "콜수락" }
         s.nodes.filter { it.clickable && ok(it.all) }.distinctBy { it.bounds }.singleOrNull()?.let { return it }
         return s.nodes.filter { !it.clickable && ok(it.text) }.distinctBy { it.bounds }.singleOrNull()
     }
