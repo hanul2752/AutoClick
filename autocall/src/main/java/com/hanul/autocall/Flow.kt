@@ -22,19 +22,30 @@ object Flow {
     /** 배정 완료 화면: '밀어서 고객에게 도착알림'. */
     fun assigned(s: Snapshot) = s.nodes.any { Text.norm(it.text).contains("도착알림") }
 
-    /** 귀가지원콜 화면의 '자동 수락' 버튼 ('거절'도 같이 보이고 '수락'만 있는 버튼은 없을 때). */
+    /**
+     * 귀가지원콜 화면 알아보기: 자동 수락 버튼 ('거절'도 같이 보이고 '수락'만 있는 버튼은 없을 때). 이 버튼은 누르지 않는다.
+     * 카카오 버튼 글자는 '자동 수락' 또는 숫자가 줄어드는 '5 초 뒤 자동수락' (12-12 23:56 기록: 이 글자를 못 알아봐
+     * 콜카드로 보고 카드 몸통을 60번 넘게 누름 → 5초 뒤 카카오가 스스로 수락).
+     */
     fun homeCallAccept(s: Snapshot): Node? {
-        val b = s.button("자동 수락") ?: return null
+        val b = s.button("자동 수락") ?: homeButton(s) ?: return null
         if (CallReader.acceptButton(s) != null) return null
         return b.takeIf { s.only(b.pkg).button("거절") != null }
     }
 
-    /** 상세의 수락 버튼 (카카오 '수락'·'단독배정 수락', 귀가지원콜 '자동 수락', 티맵 '콜 수락하기'). */
-    fun accept(s: Snapshot, home: Node?): Node? = CallReader.acceptButton(s) ?: home ?: CallReader.tmapAccept(s)
+    private val HOME_AUTO = Regex("""^(\d+초뒤)?자동수락$""")
 
-    /** 상세의 닫기 버튼: 티맵·귀가지원콜은 그 앱의 '거절'·'닫기', 카카오는 '닫기'. */
-    fun close(s: Snapshot, accept: Node?, tmapOrHome: Boolean): Node? =
-        if (tmapOrHome) s.only(accept?.pkg).let { it.button("거절") ?: it.button("닫기") } else s.button("닫기")
+    /** '5 초 뒤 자동수락'처럼 남은 초가 붙은 버튼 (누를 수 있는 묶음 먼저, 없으면 글자). */
+    private fun homeButton(s: Snapshot): Node? =
+        s.nodes.filter { it.clickable && HOME_AUTO.matches(Text.norm(it.all)) }.maxByOrNull { it.bounds.top }
+            ?: s.nodes.filter { !it.clickable && HOME_AUTO.matches(Text.norm(it.text)) }.maxByOrNull { it.bounds.top }
+
+    /** 상세의 수락 버튼 (카카오 '수락'·'단독배정 수락', 티맵 '콜 수락하기'). 귀가지원콜 '자동수락'은 아님. */
+    fun accept(s: Snapshot): Node? = CallReader.acceptButton(s) ?: CallReader.tmapAccept(s)
+
+    /** 상세의 닫기 버튼: 티맵은 그 앱의 '거절'·'닫기', 카카오는 '닫기'. */
+    fun close(s: Snapshot, accept: Node?, tmap: Boolean): Node? =
+        if (tmap) s.only(accept?.pkg).let { it.button("거절") ?: it.button("닫기") } else s.button("닫기")
 
     /** 팝업(넘기기·확인)의 두 버튼. 둘 다 보여야 팝업. */
     fun popupButtons(s: Snapshot): Pair<Node, Node>? {
@@ -49,13 +60,13 @@ object Flow {
      */
     fun step(s: Snapshot, target: String?, pkgs: List<String>, refreshWords: List<String>): Step {
         if (assigned(s.only(target))) return Step(Kind.ASSIGNED)
-        val home = homeCallAccept(s)
-        val accept = accept(s, home)
+        // 귀가지원콜: 알아보기만 하고 아무것도 안 누름 (선우 12-12).
+        if (homeCallAccept(s) != null) return Step(Kind.HOME, call = CallReader.detail(s))
+        val accept = accept(s)
         if (accept != null) {
             val tmap = CallApps.kind(accept.pkg, s) == CallApps.Kind.TMAP
-            val isHome = home != null && accept === home
             val call = CallReader.detail(if (tmap) s.only(accept.pkg) else s)
-            return Step(if (isHome) Kind.HOME else Kind.DETAIL, accept, close(s, accept, tmap || isHome), call)
+            return Step(Kind.DETAIL, accept, close(s, accept, tmap), call)
         }
         popupButtons(s)?.let { (ok, pass) -> return Step(Kind.POPUP, ok, pass, CallReader.popup(s)) }
         val apps = pkgs.ifEmpty { listOf<String?>(null) }
