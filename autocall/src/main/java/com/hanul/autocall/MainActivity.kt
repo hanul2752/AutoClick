@@ -186,7 +186,7 @@ class MainActivity : Activity() {
         val svc = CallService.instance
         val state = when {
             svc == null -> "접근성 서비스가 꺼져 있습니다"
-            svc.running -> if (cfg.practice) "카카오 테스트 모드로 콜 찾는 중" else "콜 찾는 중"
+            svc.running -> if (cfg.practice || cfg.tmapPractice) "테스트 모드" else "콜 찾는 중"
             svc.showing -> "메뉴가 떠 있습니다"
             else -> "대기 중"
         }
