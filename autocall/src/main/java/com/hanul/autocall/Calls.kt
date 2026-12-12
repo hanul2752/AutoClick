@@ -846,7 +846,8 @@ object Judge {
         }
     }
 
-    fun affiliate(c: Call) = Text.norm(c.full).contains("제휴")
+    /** 제휴콜: '제휴' 글자, 또는 '도착지를 확인해주세요!' 창 (선우 12-12: 이 문구가 뜨면 제휴콜). */
+    fun affiliate(c: Call) = Text.norm(c.full).let { it.contains("제휴") || it.contains("도착지를확인해주세요") }
     fun via(c: Call) = Text.norm(c.full).contains("경유")
 
     /** 조건이 맞아도 수락하지 않고 열기만 할 이유: 제휴+경유 콜. */
