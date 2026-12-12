@@ -147,7 +147,15 @@ class ScreensTest {
             Node(pkg, null, "", "단독배정 수락", Box(343, 2127, 1032, 2328), true), t("단독배정 수락", 512, 2184, 864, 2271),
         )
         val s = snap(sheet)
-        assertEquals("단독배정 수락", s.button(*CallReader.ACCEPT)?.all)
+        assertEquals("단독배정 수락", CallReader.acceptButton(s)?.all)
+        // 이름이 바뀌어도 '수락'으로 끝나는 버튼 하나면 수락 버튼 (선우 12-12)
+        val renamed = sheet.map { if (it.all == "단독배정 수락") Node(pkg, null, it.text.replace("단독배정 수락", "바로 수락"), it.all.replace("단독배정 수락", "바로 수락"), it.bounds, it.clickable) else it }
+        assertEquals("바로 수락", CallReader.acceptButton(snap(renamed))?.all)
+        // 목록 줄마다 '콜수락'이 있으면(여럿) 수락 버튼 아님
+        val rows = listOf(t("콜수락", 800, 500, 1000, 560, true), t("콜수락", 800, 700, 1000, 760, true))
+        assertEquals(null, CallReader.acceptButton(snap(rows)))
+        // 카카오 단독배정 상세와 티맵 '콜수락' 하나가 같이 보여도 카카오 버튼
+        assertEquals("단독배정 수락", CallReader.acceptButton(snap(sheet + rows.take(1)))?.all)
         val c = CallReader.detail(s)
         assertEquals(10, c.minutes)
         assertEquals(12800, c.price)

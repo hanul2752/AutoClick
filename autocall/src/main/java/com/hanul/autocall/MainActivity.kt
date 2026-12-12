@@ -13,7 +13,6 @@ import android.view.View
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -181,29 +180,39 @@ class MainActivity : Activity() {
         addView(row, lp(MATCH, WRAP))
     }
 
-    /** B형 홈: 큰 ▶ 하나. 누르면 플로팅 메뉴를 띄우고(또는 닫고) 콜 화면으로 돌아간다. */
+    /** B형 홈: 큰 바로콜 마크 하나. 누르면 플로팅 메뉴를 띄우고(또는 닫고) 콜 화면으로 돌아간다. */
     private fun startCard() = card(28, 20).apply {
         gravity = Gravity.CENTER_HORIZONTAL
         val svc = CallService.instance
         val state = when {
             svc == null -> "접근성 서비스가 꺼져 있습니다"
-            svc.running -> if (cfg.practice) "카카오 테스트 모드로 콜 찾는 중" else "콜 찾는 중"
+            svc.running -> if (cfg.practice || cfg.tmapPractice) "테스트 모드" else "콜 찾는 중"
             svc.showing -> "메뉴가 떠 있습니다"
             else -> "대기 중"
         }
         addView(label(state, 13f, Palette.TEXT2, MEDIUM).apply { gravity = Gravity.CENTER })
+        // 바로콜 마크 (선우 12-12): 작동 중이면 번개 반짝임, 아니면 마크만. 바탕 실전 빨강 / 테스트 녹색.
+        val test = cfg.practice || cfg.tmapPractice
+        val running = svc?.running == true
+        val markBg = if (test) TEST_GREEN else Palette.ACCENT
+        val soft = if (test) TEST_SOFT else Palette.ACCENT_SOFT
         val ring = FrameLayout(context).apply {
-            background = oval(0, dp(5), Palette.ACCENT_SOFT)
+            background = oval(0, dp(5), if (running) (if (test) TEST_GLOW else LIVE_GLOW) else soft)
             val playing = svc?.showing == true
-            addView(ImageView(context).apply {
-                setImageResource(if (playing) R.drawable.ic_close else R.drawable.ic_play)
-                imageTintList = android.content.res.ColorStateList.valueOf(Palette.CARD)
-                background = pressable(oval(if (playing) Palette.DARK else Palette.ACCENT))
-                val pad = dp(17)
-                setPadding(pad, pad, pad, pad)
+            addView(FrameLayout(context).apply {
+                background = pressable(android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(markBg)
+                })
                 contentDescription = if (playing) "메뉴 닫기" else "메뉴 띄우기"
                 setOnClickListener { toggleMenu() }
-            }, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
+                addView(StateIcon(context, dp(4).toFloat()).apply {
+                    shape = StateIcon.Shape.MARK
+                    color = Palette.ON_DARK
+                    this.markBg = markBg
+                    blink = running
+                }, FrameLayout.LayoutParams(MATCH, MATCH))
+            }, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
         }
         addView(ring, lp(dp(75), dp(75)).apply { topMargin = dp(8) })
         addView(label(if (svc?.showing == true) "메뉴 닫기" else "메뉴 띄우기", 17f, Palette.TEXT, HEAVY).apply {
@@ -229,7 +238,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 메인 요금 칸: 구간 할인 · 업단가 · 시외 할증 · 탈출모드 (이름 왼쪽, 체크 오른쪽 — 앱 전체 같은 모양, 선우 12-12).
+     * 메인 요금 칸: 구간 할인 · 시외 할증 · 업단가 · 탈출모드 (이름 왼쪽, 체크 오른쪽 — 앱 전체 같은 모양, 선우 12-12).
      * 업단가 켜면 구간 할인 꺼짐, 끄면 켜짐 (함께 안 켜짐). 탈출모드를 켜면 세 칸이 꺼지고 흐리게, 끄면 켜기 전 체크로 돌아옴.
      */
     private fun quickRows() = vbox(0).apply {
@@ -237,8 +246,8 @@ class MainActivity : Activity() {
         val esc = cfg.escapeOn
         val items = listOf<Triple<String, Boolean, (Boolean) -> Unit>>(
             Triple("구간 할인", cfg.stepDownOn) { on -> cfg.setStepDown(on) },
-            Triple("업단가", cfg.upOn) { on -> cfg.setUp(on) },
             Triple("시외 할증", cfg.ruralFareOn) { on -> cfg.ruralFareOn = on },
+            Triple("업단가", cfg.upOn) { on -> cfg.setUp(on) },
         )
         for ((name, checked, set) in items) addView(switchRow(name, checked) { v -> set(v); save(); render() }.apply {
             if (esc) {
@@ -1192,6 +1201,12 @@ class MainActivity : Activity() {
 
     // endregion
 }
+
+/** 메인 동그라미 색 (선우 12-12): 테스트 모드는 녹색 바탕, 작동 중이면 바깥 링을 조금 진하게. */
+private const val TEST_GREEN = 0xFF1E9E5A.toInt()
+private const val TEST_SOFT = 0xFFDDF3E6.toInt()
+private const val TEST_GLOW = 0xFF6FD19B.toInt()
+private const val LIVE_GLOW = 0xFFF09090.toInt()
 
 /** 좁은 입력 칸 표시 (흰 바탕 칠할 때 여백을 덮어쓰지 않게). */
 private const val COMPACT = "compact"

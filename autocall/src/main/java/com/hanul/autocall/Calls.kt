@@ -151,11 +151,18 @@ class Call(
 /** 콜 화면 읽기. 목록·상세·팝업 화면 모양에 맞춰 읽는다. */
 object CallReader {
     /**
-     * 카카오 상세의 수락 버튼 글자. 프로 단독배정 상세(세로 화면 아래쪽 창)는 '단독배정 수락' (선우 12-12 18:41 기록).
-     * 이 글자를 몰라 상세가 떠 있는데도 상세로 못 알아보고 콜카드만 계속 눌렀다.
-     * '콜 수락'은 넣지 않는다: 띄어쓰기를 빼고 비교해 티맵 목록 줄의 '콜수락'과 같아진다 (티맵은 tmapAccept가 하나뿐일 때만).
+     * 상세의 수락 버튼 (선우 12-12: 이름은 바뀔 수 있으니 '수락'으로 끝나는 버튼이면 수락 버튼).
+     * 예: 카카오 '수락', 프로 단독배정 '단독배정 수락'. '수락'만 있는 버튼이 있으면 그것(예전과 같음, 아래쪽).
+     * 그 밖에는 '수락'으로 끝나는 짧은 버튼이 화면에 하나뿐일 때만 — 티맵 목록 줄마다 있는 '콜수락'은 여럿이라 아님.
+     * '자동 수락'(귀가지원콜)은 따로 본다.
      */
-    val ACCEPT = arrayOf("수락", "단독배정 수락")
+    fun acceptButton(s: Snapshot): Node? {
+        s.button("수락")?.let { return it }
+        // 티맵 '콜수락'은 여기서 빼고 tmapAccept(하나뿐일 때만)로 본다: 카카오 상세와 티맵 목록이 함께 보여도 카카오 버튼을 고르게.
+        fun ok(t: String) = Text.norm(t).let { it.length in 3..10 && it.endsWith("수락") && !it.contains("자동") && it != "콜수락" }
+        s.nodes.filter { it.clickable && ok(it.all) }.distinctBy { it.bounds }.singleOrNull()?.let { return it }
+        return s.nodes.filter { !it.clickable && ok(it.text) }.distinctBy { it.bounds }.singleOrNull()
+    }
 
     /** 거리: '1.2km' 또는 '850m'·'1,200m' (m는 km로 바꿔 쓴다). */
     private val KM = Regex("""(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(km|m)(?![a-z])""", RegexOption.IGNORE_CASE)
@@ -215,7 +222,7 @@ object CallReader {
      */
     fun detail(whole: Snapshot): Call {
         // 상세가 대화상자(따로 창)로 뜨면 그 창 글자만 본다.
-        val s = whole.sameWindow(whole.button(*ACCEPT) ?: tmapAccept(whole))
+        val s = whole.sameWindow(acceptButton(whole) ?: tmapAccept(whole))
         val texts = s.nodes.filter { it.text.isNotEmpty() }
         val startLabel = texts.filter { it.text == "출발" }.maxByOrNull { it.bounds.top }
         val destLabel = texts.filter { it.text == "도착" }.maxByOrNull { it.bounds.top }
@@ -235,7 +242,7 @@ object CallReader {
         val order = compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left }
         val all = texts.sortedWith(order).map { it.text }
         // 수락 버튼 위까지만 본다 ('수락', 티맵 '콜 수락하기' 모두).
-        val acceptTop = (s.button(*ACCEPT) ?: tmapAccept(s))?.bounds?.top ?: Int.MAX_VALUE
+        val acceptTop = (acceptButton(s) ?: tmapAccept(s))?.bounds?.top ?: Int.MAX_VALUE
         val sectionTop = (startLabel ?: destLabel)?.bounds?.top
         val section = if (sectionTop == null) all
         else texts.filter { it.bounds.top >= sectionTop - 4 && it.bounds.top < acceptTop }.sortedWith(order).map { it.text }
@@ -809,7 +816,7 @@ enum class TripButton {
                 n.any { it.contains("운행시작") } -> START
                 // 콜 수락 버튼 (카카오 '수락', 티맵 '콜 수락하기' 등). '자동수락' 같은 설정 글자는 아님.
                 // 버튼 하나만 누른 것일 때만 (글자가 많은 콜 줄·카드를 누른 건 수락이 아님).
-                n.any { it in ACCEPT_WORDS } && words.map { Text.norm(it) }.filter { it.isNotEmpty() }.toSet().size <= 2 -> ACCEPT
+                n.any { it in ACCEPT_WORDS || (it.endsWith("수락") && !it.contains("자동")) } && words.map { Text.norm(it) }.filter { it.isNotEmpty() }.toSet().size <= 2 -> ACCEPT
                 else -> null
             }
         }
