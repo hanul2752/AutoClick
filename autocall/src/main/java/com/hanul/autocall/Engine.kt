@@ -193,6 +193,8 @@ class Engine(
     private var openPressAt = 0L
     /** 팝업 '확인'·'넘기기'를 마지막으로 누른 때 (다시 누르기 간격 [RETRY_GAP_MS]). */
     private var popupPressAt = 0L
+    /** 안 눌려서 다시 누른 때 ([retry]). 팝업도 이 뒤 0.3초는 다시 안 누름 (재시도 직후 화면 읽기가 또 누르지 않게). */
+    private var retryAt = 0L
 
     /**
      * 상단에 뜬 콜 알림: 콜 앱이 올린 알림이고 콜처럼 보이면(금액·거리·'콜') 눌러서 상세 화면을 연다.
@@ -535,7 +537,7 @@ class Engine(
             val (ok, pass) = buttons
             // 팝업 '확인'·'넘기기'도 다시 누르기는 0.3초 간격 (선우 12-12). 예전엔 팝업이 닫히는(상세가 뜨는) 동안 화면 읽기마다
             // (0.05초) 또 눌렀다: 12-13 01:35 기록(2.33.4)에서 '많이 눌린다'의 원인. 화면은 계속 읽는다.
-            if (now - popupPressAt < RETRY_GAP_MS) {
+            if (now - maxOf(popupPressAt, retryAt) < RETRY_GAP_MS) {
                 later(WAIT_POLL_MS)
                 return
             }
@@ -1056,7 +1058,8 @@ class Engine(
             nodeClick(n) || !gesture(n, box, jitter = false)
         }
         presses++
-        if (minWait > 0) openPressAt = SystemClock.uptimeMillis()
+        retryAt = SystemClock.uptimeMillis()
+        if (minWait > 0) openPressAt = retryAt
         CallLog.add(ctx, "다시", "'${n.all.take(20)}' 누른 뒤 반응 없음 → 0.3초 뒤 다시 누름 (${if (next) "버튼 직접" else "손가락 터치"}, ${tries + 2}번째)", "", "화면", "")
         watch(n, next, tries + 1, ok, same, minWait)
     }
