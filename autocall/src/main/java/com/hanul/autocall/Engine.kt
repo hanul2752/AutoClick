@@ -597,7 +597,7 @@ class Engine(
                 return
             }
             missAt = openedAt
-            // 콜카드는 상세(콜 수락 버튼 화면)가 뜰 때까지 기다리지 않고 바로 다시 누른다 (선우 12-12). 막지 않는다.
+            // 콜카드는 상세(콜 수락 버튼 화면)가 뜰 때까지 0.3초 간격으로 계속 다시 누른다 (선우 12-12). 막지 않는다.
             // 기록은 처음 안 뜬 때만 화면 글자와 함께, 그 뒤로는 20번마다 (기록이 넘치지 않게).
             if (cardOpenedAt == openedAt) {
                 val n = (cardMiss[o.key] ?: 0) + 1
@@ -606,19 +606,19 @@ class Engine(
                 if (n == 1) {
                     val dump = missDump(whole)
                     Shot.take(service, "콜카드_상세안뜸")
-                    CallLog.addLater(ctx, "콜카드⚠", "콜카드를 눌렀지만 상세가 안 뜸 → 바로 다시 누름", o.describe(), appWhere(o.row?.pkg, whole, "콜카드")) { dump() to "" }
+                    CallLog.addLater(ctx, "콜카드⚠", "콜카드를 눌렀지만 상세가 안 뜸 → 0.3초 뒤 다시 누름", o.describe(), appWhere(o.row?.pkg, whole, "콜카드")) { dump() to "" }
                 } else if (n % 20 == 0) {
                     CallLog.add(ctx, "콜카드⚠", "콜카드 상세가 아직 안 뜸 (${n}번 안 뜸) → 계속 누름", o.describe(), appWhere(o.row?.pkg, whole, "콜카드"), "")
                 }
             } else if (o.row != null && openedFromPopup.isEmpty() && !openedFromNote &&
                 CallReader.list(whole.only(o.row.pkg), Text.words(cfg.refreshText)).any { it.key == o.key }) {
-                // 목록 콜: 그 줄이 아직 그대로 보이면 상세가 뜰 때까지 바로 다시 누른다 (아래 목록 판정에서 다시 누름, 선우 12-12).
+                // 목록 콜: 그 줄이 아직 그대로 보이면 상세가 뜰 때까지 0.3초 간격으로 다시 누른다 (아래 목록 판정에서 다시 누름, 선우 12-12).
                 val n = (cardMiss[o.key] ?: 0) + 1
                 cardMiss[o.key] = n
                 if (n == 1) {
                     val dump = missDump(whole)
                     Shot.take(service, "목록_상세안뜸")
-                    CallLog.addLater(ctx, "목록⚠", "목록 콜을 눌렀지만 상세가 안 뜸 → 바로 다시 누름", o.describe(), appWhere(o.row.pkg, whole, "목록")) { dump() to "" }
+                    CallLog.addLater(ctx, "목록⚠", "목록 콜을 눌렀지만 상세가 안 뜸 → 0.3초 뒤 다시 누름", o.describe(), appWhere(o.row.pkg, whole, "목록")) { dump() to "" }
                 } else if (n % 20 == 0) {
                     CallLog.add(ctx, "목록⚠", "목록 콜 상세가 아직 안 뜸 (${n}번 안 뜸) → 계속 누름", o.describe(), appWhere(o.row.pkg, whole, "목록"), "")
                 }
@@ -681,7 +681,7 @@ class Engine(
             openedAt = now
             detailSeenAt = 0L
             // 기다리지 않는다 (선우 12-12: 기다리는 것은 새로고침과 닫기 3초뿐). 다음 화면 읽기(0.05초)에서 상세가 안 보이고
-            // 카드가 그대로면 바로 다시 누른다. 상세(콜 수락 버튼)가 보이면 위 1)에서 먼저 처리하므로 상세 화면을 누르지 않는다.
+            // 카드가 그대로면 0.3초 간격으로 다시 누른다. 상세(콜 수락 버튼)가 보이면 위 1)에서 먼저 처리하므로 상세 화면을 누르지 않는다.
             waitUntil = now
             later(WAIT_POLL_MS)
             // 기록은 처음 누를 때만 (다시 누르는 것은 상세가 뜰 때 '몇 번째 누름'으로 남긴다).
@@ -733,7 +733,7 @@ class Engine(
             openedFromNote = false
             openedAt = now
             detailSeenAt = 0L
-            // 기다리지 않는다 (선우 12-12): 다음 화면 읽기(0.05초)에 상세가 없고 그 줄이 그대로면 바로 다시 누른다.
+            // 상세가 없고 그 줄이 그대로면 0.3초 간격으로 다시 누른다 (선우 12-12).
             waitUntil = now
             later(WAIT_POLL_MS)
             if (firstPress) record(pickJ, pick, s.only(pick.row.pkg), "목록 → 누름" + Ranking.note(pick, cfg), notify = false)
@@ -1022,14 +1022,15 @@ class Engine(
     }.getOrNull()
 
     /**
-     * 눌렸는지 확인하고 안 눌렸으면 바로 다시 (선우 12-11: '안 눌리면 즉시 다시, 딜레이 주지 말 것').
+     * 눌렸는지 확인하고 안 눌렸으면 다시 누른다. 예전엔 즉시(선우 12-11)였지만 12-12 선우가 0.3초 간격으로 바꿈 ([RETRY_GAP_MS]).
      * 누른 앱에서 '눌림'(클릭) 알림이나 화면 바뀜 알림이 오면 눌린 것 ([Press]). 일부러 기다리지 않고, 알림이 올 수 있는 가장 짧은 시간
      * (버튼 직접: [CONFIRM_MS], 손가락 터치: 손 떼는 시간 [GESTURE_MS] + [CONFIRM_MS]) 안에 안 오면 그 버튼이 아직 그대로 있을 때
      * 다른 방법(버튼 직접 ↔ 손가락 터치)으로 바로 다시 누른다. 최대 [RETRY_TIMES]번. 버튼이 없어졌거나 [ok]가 false면(이미 상세가 보임 등) 그만.
      */
     private fun watch(n: Node, viaNode: Boolean, tries: Int, ok: () -> Boolean, same: ((String) -> Boolean)? = null, minWait: Long = 0L) {
         val token = Press.check.start(n.pkg)
-        val wait = maxOf(minWait, if (viaNode) CONFIRM_MS else GESTURE_MS + CONFIRM_MS)
+        // 다시 누르기는 모두 0.3초 간격 (선우 12-12: 너무 빨리 다시 눌러 누름 효과가 대여섯 개씩 겹쳐 보였다).
+        val wait = maxOf(RETRY_GAP_MS, minWait, if (viaNode) CONFIRM_MS else GESTURE_MS + CONFIRM_MS)
         handler.postDelayed({ try { retry(n, viaNode, tries, ok, same, token, minWait) } catch (t: Throwable) { CallLog.crash(ctx, "다시 누르기", t) } }, wait)
     }
 
@@ -1046,7 +1047,7 @@ class Engine(
         }
         presses++
         if (minWait > 0) openPressAt = SystemClock.uptimeMillis()
-        CallLog.add(ctx, "다시", "'${n.all.take(20)}' 누른 뒤 반응 없음 → 바로 다시 누름 (${if (next) "버튼 직접" else "손가락 터치"}, ${tries + 2}번째)", "", "화면", "")
+        CallLog.add(ctx, "다시", "'${n.all.take(20)}' 누른 뒤 반응 없음 → 0.3초 뒤 다시 누름 (${if (next) "버튼 직접" else "손가락 터치"}, ${tries + 2}번째)", "", "화면", "")
         watch(n, next, tries + 1, ok, same, minWait)
     }
 
@@ -1102,8 +1103,10 @@ class Engine(
         private const val POPUP_AGAIN_MS = 10_000L
         /** 누른 뒤 '눌림'·화면 바뀜 알림을 기다리는 시간: 접근성 알림은 0.05초씩 묶여 오므로(notificationTimeout 50) 그 두 배. */
         private const val CONFIRM_MS = 100L
-        /** 콜 줄·콜카드 다시 누르기 간격 (선우 12-12). 첫 누름은 바로. */
-        private const val OPEN_GAP_MS = 300L
+        /** 다시 누르기 간격 (선우 12-12: 다시 눌러야 하는 모든 경우 0.3초). 첫 누름은 바로. */
+        private const val RETRY_GAP_MS = 300L
+        /** 콜 줄·콜카드: 화면 읽기에서 같은 콜을 다시 누를 때도 같은 간격. */
+        private const val OPEN_GAP_MS = RETRY_GAP_MS
         /** 손가락 터치를 누르고 있는 가장 긴 시간 (이게 끝나야 앱이 눌림을 받는다). */
         private const val GESTURE_MS = 120L
         /** 안 눌렸을 때 다시 누르는 최대 횟수. */
