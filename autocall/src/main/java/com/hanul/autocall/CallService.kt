@@ -241,6 +241,11 @@ class CallService : AccessibilityService() {
         val now = runCatching { Snapshot.read(this) }.getOrNull()
         if (now != null) CallApps.mainPackage(now, words)?.let { if (prefs.callApp != it) prefs.callApp = it }
         val startTarget = target
+        // 테스트 모드면 ▶ 누를 때 2초쯤 알림만 (버튼 없음, 찾기는 기다리지 않고 바로 시작 — 선우 12-12).
+        ConfigStore.get(this).let { c ->
+            val on = listOfNotNull("카카오".takeIf { c.practice }, "티맵".takeIf { c.tmapPractice })
+            if (on.isNotEmpty()) Toast.makeText(this, "${on.joinToString("·")} 테스트 모드입니다", Toast.LENGTH_SHORT).show()
+        }
         val e = Engine(
             this,
             onEvent = { verdict, msg ->

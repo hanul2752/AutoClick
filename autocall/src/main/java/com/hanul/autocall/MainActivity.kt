@@ -229,7 +229,7 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 메인 요금 칸: 구간 할인 · 업단가 · 시외 할증 · 탈출모드 (이름 왼쪽, 체크 오른쪽 — 앱 전체 같은 모양, 선우 12-12).
+     * 메인 요금 칸: 구간 할인 · 시외 할증 · 업단가 · 탈출모드 (이름 왼쪽, 체크 오른쪽 — 앱 전체 같은 모양, 선우 12-12).
      * 업단가 켜면 구간 할인 꺼짐, 끄면 켜짐 (함께 안 켜짐). 탈출모드를 켜면 세 칸이 꺼지고 흐리게, 끄면 켜기 전 체크로 돌아옴.
      */
     private fun quickRows() = vbox(0).apply {
@@ -237,8 +237,8 @@ class MainActivity : Activity() {
         val esc = cfg.escapeOn
         val items = listOf<Triple<String, Boolean, (Boolean) -> Unit>>(
             Triple("구간 할인", cfg.stepDownOn) { on -> cfg.setStepDown(on) },
-            Triple("업단가", cfg.upOn) { on -> cfg.setUp(on) },
             Triple("시외 할증", cfg.ruralFareOn) { on -> cfg.ruralFareOn = on },
+            Triple("업단가", cfg.upOn) { on -> cfg.setUp(on) },
         )
         for ((name, checked, set) in items) addView(switchRow(name, checked) { v -> set(v); save(); render() }.apply {
             if (esc) {
