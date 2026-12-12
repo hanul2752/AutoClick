@@ -191,6 +191,8 @@ class Engine(
     private var lastCallActAt = 0L
     /** 콜 줄·콜카드를 마지막으로 누른 때 (다시 누르기 간격 [OPEN_GAP_MS]). */
     private var openPressAt = 0L
+    /** 팝업 '확인'·'넘기기'를 마지막으로 누른 때 (다시 누르기 간격 [RETRY_GAP_MS]). */
+    private var popupPressAt = 0L
 
     /**
      * 상단에 뜬 콜 알림: 콜 앱이 올린 알림이고 콜처럼 보이면(금액·거리·'콜') 눌러서 상세 화면을 연다.
@@ -531,6 +533,12 @@ class Engine(
         val buttons = Flow.popupButtons(s)
         if (buttons != null) {
             val (ok, pass) = buttons
+            // 팝업 '확인'·'넘기기'도 다시 누르기는 0.3초 간격 (선우 12-12). 예전엔 팝업이 닫히는(상세가 뜨는) 동안 화면 읽기마다
+            // (0.05초) 또 눌렀다: 12-13 01:35 기록(2.33.4)에서 '많이 눌린다'의 원인. 화면은 계속 읽는다.
+            if (now - popupPressAt < RETRY_GAP_MS) {
+                later(WAIT_POLL_MS)
+                return
+            }
             // 팝업은 무조건 '확인'을 눌러 상세 화면에서 판정한다.
             // 다만 상세에서 안 잡고 닫은 바로 그 팝업이 다시 뜨면 '넘기기' (확인·닫기 반복 막기).
             val call = CallReader.popup(s)
@@ -544,6 +552,7 @@ class Engine(
                 val why = if (never != null) "콜 제외 단어 '$never' → 넘기기" else "상세에서 안 잡은 콜 → 넘기기"
                 if (pk != lastPopupKey) record(Judgement(Verdict.SKIP, why), call, s, "팝업", notify = false, pkg = pass.pkg)
                 lastPopupKey = pk
+                popupPressAt = now
                 tap(pass)
                 later(WAIT_POLL_MS)
                 return
@@ -551,6 +560,7 @@ class Engine(
             ok.pkg?.let { if (it != target) popupPkgs += it }
             val okAt = SystemClock.uptimeMillis()
             lastCallActAt = okAt
+            popupPressAt = now
             tap(ok) { opening(okAt) }
             val first = pk != lastPopupKey
             lastPopupKey = pk
