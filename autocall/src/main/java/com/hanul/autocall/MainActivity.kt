@@ -223,19 +223,22 @@ class MainActivity : Activity() {
         // 할인·시외 할증·업단가 바로 켜고 끄기 (선우). 기본설정의 같은 항목과 같은 값. 바꾸는 즉시 저장.
         addView(quickRows(), lp(MATCH, WRAP))
         // 테스트 모드 두 줄: 켜면 새로고침하며 콜을 찾고 판단만, 수락은 안 누름. 바꾸는 즉시 저장.
-        addView(switchRow("카카오 테스트 모드", cfg.practice) { on ->
+        addView(switchRow("카카오 테스트 모드", cfg.practice, box = APPLY) { on ->
             cfg.practice = on; save(); render()
         }.apply { setPadding(dp(8), dp(4), dp(8), 0) }, lp(MATCH, WRAP))
-        addView(switchRow("티맵 테스트 모드", cfg.tmapPractice) { on ->
+        addView(switchRow("티맵 테스트 모드", cfg.tmapPractice, box = APPLY) { on ->
             cfg.tmapPractice = on; save(); render()
         }.apply { setPadding(dp(8), 0, dp(8), 0) }, lp(MATCH, WRAP))
         // 테스트 모드일 때 안내 글자는 삭제 (선우). 실전일 때만 표시.
-        if (!cfg.practice) addView(label("실전 · 맞는 콜은 수락까지 누릅니다", 13f, Palette.ACCENT, HEAVY).apply {
+        if (!cfg.practice) addView(label("실전 · 자동 수락 모드", 13f, Palette.ACCENT, HEAVY).apply {
             gravity = Gravity.CENTER
             background = roundRect(Palette.ACCENT_SOFT, dp(14).toFloat())
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }, lp(WRAP, WRAP).apply { topMargin = dp(10) })
     }
+
+    /** 메인 화면 체크박스 뒤 글씨 (선우 12-13). */
+    private val APPLY = "적용"
 
     /**
      * 메인 요금 칸: 구간 할인 · 시외 할증 · 업단가 · 탈출모드 (이름 왼쪽, 체크 오른쪽 — 앱 전체 같은 모양, 선우 12-12).
@@ -249,14 +252,14 @@ class MainActivity : Activity() {
             Triple("시외 할증", cfg.ruralFareOn) { on -> cfg.ruralFareOn = on },
             Triple("업단가", cfg.upOn) { on -> cfg.setUp(on) },
         )
-        for ((name, checked, set) in items) addView(switchRow(name, checked) { v -> set(v); save(); render() }.apply {
+        for ((name, checked, set) in items) addView(switchRow(name, checked, box = APPLY) { v -> set(v); save(); render() }.apply {
             if (esc) {
                 alpha = 0.35f
                 (getChildAt(1) as? CheckBox)?.isEnabled = false
             }
         }, lp(MATCH, WRAP))
         // 탈출모드: 켤 때 지금 설정을 기억하고 세 칸을 끈다. 끌 때(직접 끄거나 시내 콜 수락) 그 설정으로 되돌린다.
-        addView(switchRow("탈출모드", esc) { on ->
+        addView(switchRow("탈출모드", esc, box = APPLY) { on ->
             if (on) ConfigStore.escapeStart(this@MainActivity) else ConfigStore.escapeEnd(this@MainActivity)
             render()
         }, lp(MATCH, WRAP))
@@ -319,8 +322,8 @@ class MainActivity : Activity() {
     }
 
     /** 켜고 끄는 줄: 스위치 대신 오른쪽 체크박스 (선우). */
-    private fun switchRow(text: String, checked: Boolean, sub: String? = null, onChange: (Boolean) -> Unit) =
-        excludeRow(text, checked, sub, "", onChange)
+    private fun switchRow(text: String, checked: Boolean, sub: String? = null, box: String = "", onChange: (Boolean) -> Unit) =
+        excludeRow(text, checked, sub, box, onChange)
 
     /** 왼쪽에 이름·설명, 오른쪽에 '제외' 체크박스. */
     private fun excludeRow(text: String, checked: Boolean, sub: String?, box: String = "제외", onChange: (Boolean) -> Unit) = hbox(8).apply {

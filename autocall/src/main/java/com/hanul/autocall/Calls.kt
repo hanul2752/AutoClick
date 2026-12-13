@@ -798,7 +798,8 @@ object Judge {
             out += if (c.price != null && c.price < cfg.ruralPrice) "· 군·읍·면 '$r': ${won(cfg.ruralPrice)} 미만 → 조건이 맞아도 ${cfg.closeSec}초 열어 두고 수락은 직접"
             else "✓ 군·읍·면 '$r': ${won(cfg.ruralPrice)} 이상이라 보통대로"
         }
-        if (affiliate(c)) out += "· 제휴 콜: 일반 콜과 같게"
+        // 수동 수락이 켜져 있으면 위 '제휴콜 수동 수락' 줄이 이미 있음. 꺼져 있을 때만 일반 콜처럼 자동 수락임을 적는다.
+        if (affiliate(c) && !cfg.manualAffiliate) out += "· 제휴콜: 수동 수락 꺼짐 → 일반 콜과 같게 자동 수락"
         openWord(c)?.let { out += "· '$it' → 조건이 맞아도 열기만 (자동 닫기 시간 뒤 닫음)" }
         return out
     }
