@@ -230,6 +230,12 @@ class MainActivity : Activity() {
             else -> "대기 중"
         }
         addView(label(state, 13f, Palette.TEXT2, MEDIUM).apply { gravity = Gravity.CENTER })
+        // 테스트 모드일 때 안내 글자는 삭제 (선우). 자동 수락일 때만 표시. 시작 마크 위에 둔다 (선우 12-17).
+        if (!cfg.practice) addView(label("자동 수락 모드", 13f, Palette.ACCENT, HEAVY).apply {
+            gravity = Gravity.CENTER
+            background = roundRect(Palette.ACCENT_SOFT, dp(14).toFloat())
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }, lp(WRAP, WRAP).apply { topMargin = dp(8) })
         // 바로콜 마크 (선우 12-12): 작동 중이면 번개 반짝임, 아니면 마크만. 바탕 실전 빨강 / 수동 수락 녹색.
         val test = cfg.practice || cfg.tmapPractice
         val running = svc?.running == true
@@ -259,12 +265,6 @@ class MainActivity : Activity() {
             setPadding(0, dp(12), 0, dp(2))
         })
         addView(boxMenu(), lp(MATCH, WRAP).apply { topMargin = dp(10) })
-        // 테스트 모드일 때 안내 글자는 삭제 (선우). 자동 수락일 때만 표시.
-        if (!cfg.practice) addView(label("자동 수락 모드", 13f, Palette.ACCENT, HEAVY).apply {
-            gravity = Gravity.CENTER
-            background = roundRect(Palette.ACCENT_SOFT, dp(14).toFloat())
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-        }, lp(WRAP, WRAP).apply { topMargin = dp(10) })
     }
 
     /** 메인 화면 체크박스 뒤 글씨 (선우 12-13). */
