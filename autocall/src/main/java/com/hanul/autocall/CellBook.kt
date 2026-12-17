@@ -128,6 +128,9 @@ object CellBook {
     private fun inArea(d: String, sigungu: String): Boolean =
         d.contains(sigungu) || d.contains(Text.key(sigungu)) || (sigungu.endsWith("구") && d.contains(sigungu.takeLast(3)))
 
+    /** 건물 이름이 아파트인지: 이름에 '아파트'가 들어 있거나, 도착지에서 이름 바로 뒤에 '아파트'가 붙어 있을 때 ([d]는 띄어쓰기 뺀 도착지). */
+    fun isApartment(d: String, name: String) = name.contains("아파트") || d.contains(name + "아파트")
+
     /** 도착지가 있는 칸 (도로명+건물번호, 없으면 건물 이름). 못 찾거나 애매하면 null. */
     fun find(t: Table, dest: String): Hit? {
         val d = Text.norm(dest)
@@ -146,9 +149,15 @@ object CellBook {
             val pick = hits.filter { inArea(d, it.sigungu) }.ifEmpty { hits }.distinctBy { it.cell }
             if (pick.size == 1) return pick[0]
         }
-        val hits = t.nameIndex.within(d)
+        // 건물 이름은 아파트만 본다 (선우 12-17). 12-15 기록: '○○건축사사무소'의 '사무소'가 흥덕구 칠한 칸으로 판정됨.
+        val hits = t.nameIndex.within(d).filter { isApartment(d, it.first) }
         if (hits.isEmpty()) return null
-        val inA = hits.filter { inArea(d, it.second.sigungu) }.ifEmpty { hits }
+        val inA = hits.filter { inArea(d, it.second.sigungu) }.ifEmpty {
+            // 도착지의 시·군을 알아볼 수 있는데 건물이 다른 시·군 것이면 그 건물이 아니다 (12-17 기록: 세종 콜이 '리버뷰'로 진천군 칠한 칸으로 판정됨).
+            val at = Korea.locate(null, dest).flatMap { r -> generateSequence(r) { it.parent }.map { it.name }.toList() }.toSet()
+            if (at.isEmpty()) hits else hits.filter { siGun(it.second.sigungu) in at }
+        }
+        if (inA.isEmpty()) return null
         val longest = inA.maxOf { it.first.length }
         return inA.filter { it.first.length == longest }.map { it.second }.distinctBy { it.cell }.singleOrNull()
     }

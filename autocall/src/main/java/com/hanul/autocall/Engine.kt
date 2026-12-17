@@ -350,6 +350,8 @@ class Engine(
             // '단독배정권 21개'(콜 대기 메뉴)는 단독배정 창이 아님 (12-13 01:02 기록: 메뉴 화면을 단독배정 창으로 찍음).
             if (texts.none { SOLO_WORD.containsMatchIn(it) }) continue
             val detail = CallReader.acceptButton(app) != null
+            // 카카오 홈 화면('콜 찾기 종료' 버튼)의 '프로 단독배정 적용중'·남은 시간은 단독배정 창이 아님 (12-17 기록: 초마다 사진·글자를 남겨 기록을 채움).
+            if (!detail && texts.any { it.contains("콜찾기종료") }) continue
             if (!detail && refreshWords.any { w -> texts.any { it.contains(Text.norm(w)) } }) continue
             val sig = texts.joinToString("|")
             if (sig == soloSig) return
@@ -475,8 +477,10 @@ class Engine(
                     // 실제로 눌린(앱이 눌림·화면 바뀜으로 답한) 첫 누름이 몇 번째인지. 0이면 답이 없었음.
                     val hit = Press.check.firstConfirmed.let { if (it == 0) 0 else it - cardSeqTok }
                     cardSeqN = if (hit > 0) hit else n
-                    val tag = if (hit == 1) seqKind else "$seqKind⚠"
-                    val got = if (hit > 0) "${hit}번째 누름에 눌림" else "눌림 답 없음"
+                    // 손가락 터치는 '눌림' 알림이 안 와서 hit이 0이다. 1번 눌러 떴으면 정상 (12-17 기록: 22건 전부 1번인데 ⚠로 찍힘).
+                    val once = hit == 0 && n == 1
+                    val tag = if (hit == 1 || once) seqKind else "$seqKind⚠"
+                    val got = if (hit > 0) "${hit}번째 누름에 눌림" else if (once) "1번째 누름에 상세 (손가락 터치)" else "눌림 답 없음"
                     CallLog.add(ctx, tag, "$seqKind 상세 뜸: $got, 처음 누른 뒤 ${sec(now - cardSeqAt)}초 (상세 뜰 때까지 누른 횟수 ${n}번)", opened?.describe().orEmpty(), appWhere(accept.pkg, s, seqKind), "")
                     if (seqKind == "콜카드") Shot.take(service, Shot.FLOW + "콜카드_상세")
                     cardSeqKey = ""
@@ -839,7 +843,7 @@ class Engine(
             // 상세를 본 순간 '본 콜'로 남긴다: 닫기 전에 다른 앱으로 가거나 직접 닫아도 5분 동안 다시 안 연다.
             markSeen(call, now)
             holdUntil = now + ms
-            record(j, call, s, "상세 → ${ms / 1000}초 뒤 닫음", pkg = pkg)
+            record(j, call, s, "상세 → 사용자 ${ms / 1000}초 판단 후 닫음", pkg = pkg)
             later(300)
             return
         }
