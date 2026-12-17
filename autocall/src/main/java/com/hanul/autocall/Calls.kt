@@ -799,11 +799,12 @@ object Judge {
         if (c.dest.isBlank() || !cfg.detailOn || !cfg.returnOn) return null // 상세 설정·귀환모드 스위치가 꺼지면 귀환모드 안 씀
         val on = cfg.fixedAreas.filter { it.enabled && it.price > 0 }
         if (on.isEmpty()) return null
-        val a = on.firstOrNull { place(c.dest, Text.words(it.places)) != null }
-            ?: withDong(context, c.dest).takeIf { it != c.dest }?.let { d -> on.firstOrNull { place(d, Text.words(it.places)) != null } }
-            ?: return null
         // 귀환모드 옵션: '콜수락지역만'이면 이 지역 안에서도 지도에 칠한 곳으로 가는 콜만 (칠한 칸이 하나도 없으면 지도를 안 쓰는 것이라 모두).
-        if (a.paintedOnly && cfg.cells.isNotEmpty() && CellBook.judge(context, c.dest, cfg.cells) != "") return null
+        // 맞지 않는 지역은 건너뛰고 뒤의 다른 지역을 본다 (앞의 '콜수락지역만' 칸이 뒤 칸을 가리지 않게).
+        fun eligible(a: FixedArea, dest: String) = !a.paintedOnly || cfg.cells.isEmpty() || CellBook.judge(context, dest, cfg.cells) == ""
+        val a = on.firstOrNull { place(c.dest, Text.words(it.places)) != null && eligible(it, c.dest) }
+            ?: withDong(context, c.dest).takeIf { it != c.dest }?.let { d -> on.firstOrNull { place(d, Text.words(it.places)) != null && eligible(it, c.dest) } }
+            ?: return null
         return a to (c.price != null && c.price >= a.price)
     }
 
@@ -820,7 +821,14 @@ object Judge {
         }
         // 목록엔 없던 '오픈콜'·'제휴'가 상세에서 보이면 수동 수락 (목록 판정은 잡기였음).
         manual(detail, cfg)?.let { return Judgement(Verdict.OPEN, "$it 수동 수락 → 사용자 ${cfg.closeSec}초 판단") }
-        if (fixed(list, cfg, context)?.second == true) return null
+        fixed(list, cfg, context)?.let { (a, ok) ->
+            if (ok) {
+                // '콜수락지역만' 규칙은 상세의 도착지(번지까지)로 한 번 더 확인한다. 목록엔 동까지만 나올 수 있다.
+                if (!a.paintedOnly || fixed(detail, cfg, context)?.second == true) return null
+                val withKm = if (detail.startKm == null && list.startKm != null) detail.withStartKm(list.startKm) else detail
+                return judge(context, withKm, cfg, final = true).takeIf { it.verdict != Verdict.GRAB }
+            }
+        }
         openWord(detail)?.let { return Judgement(Verdict.OPEN, "'$it' → 수락은 직접") }
         return null
     }
