@@ -11,7 +11,7 @@ android {
         applicationId = "com.hanul.autocall"
         minSdk = 29
         targetSdk = 35
-        versionCode = 107
+        versionCode = 110
         versionName = "2.39.0" // 형식: 주.부.수
     }
 

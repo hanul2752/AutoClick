@@ -51,7 +51,8 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         val t = (android.os.SystemClock.uptimeMillis() % 1000L) / 1000f
         val glow = if (blink) 0.25f + 0.75f * (0.5f + 0.5f * kotlin.math.cos(t * 2f * Math.PI.toFloat())) else 1f
         line.color = markBg
-        line.strokeWidth = 10f * 0.9f * k
+        // 번개 바깥 테두리: 번개 끝이 바깥 동그라미 밖으로 튀어나오지 않게 가늘게 (선우 12-17, 10 → 6).
+        line.strokeWidth = 6f * 0.9f * k
         canvas.drawPath(path, line)
         // 번개 안쪽은 바탕색으로 먼저 채운다: 번개가 흐려질 때 뒤의 운전대가 흰 점처럼 비쳐 보였다 (선우 12-17, 5번).
         // 운전대는 번개 바깥에 그대로 둔다.
