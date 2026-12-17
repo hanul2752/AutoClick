@@ -14,9 +14,9 @@ object Near {
     private var lastRefresh = 0L
     /** 위치가 이 시간(ms)보다 오래됐으면 모르는 것으로 본다. */
     private const val STALE_MS = 15 * 60_000L
-    private const val REFRESH_MS = 60_000L
+    private const val REFRESH_MS = 3 * 60_000L
 
-    /** 1분에 한 번만: 폰이 가진 마지막 위치로 내 위치(칸·동)를 갱신. 권한이 없거나 못 읽으면 그대로. */
+    /** 3분에 한 번만: 폰이 가진 마지막 위치로 내 위치(칸·동)를 갱신. 권한이 없거나 못 읽으면 그대로. */
     fun refresh(context: Context, now: Long, cfg: Config) {
         if (cfg.nearPrice <= 0 || now - lastRefresh < REFRESH_MS) return
         lastRefresh = now
