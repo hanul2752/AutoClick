@@ -386,7 +386,7 @@ class Engine(
         val now = SystemClock.uptimeMillis()
         lastLoopAt = now
         val cfg = ConfigStore.get(ctx)
-        // 인접동 규칙의 내 위치 (1분에 한 번만, 기다림 없음)
+        // 인접동 규칙의 내 위치 (3분에 한 번만, 기다림 없음)
         Near.refresh(ctx, now, cfg)
         // 팝업은 다른 창으로 뜰 수 있어 가끔(1초마다)은 모든 앱 창을 읽고, 그 사이에는 콜 앱 창만 읽는다.
         // 목록·새로고침은 시작한 앱에서만 누른다.
