@@ -22,6 +22,17 @@ class OffScreenTest {
         assertTrue(Snapshot.onScreen(sliding, 1080).isEmpty())
     }
 
+    /** 3번: 카드가 밀려 들어오는 중(화면 밖에 '출발'·'도착')이면 새로고침을 잠깐 미룬다. */
+    @Test
+    fun arrivingCardDetected() {
+        val sliding = listOf(t("출발", 1209, 329, 1301, 401), t("도착", 1209, 425, 1301, 497), t("새로고침", 749, 2265, 933, 2337))
+        assertTrue(Snapshot.arriving(sliding, 1080))
+        // 화면 안 카드·화면 밖 글자 하나만·폭 모름이면 아님
+        assertEquals(false, Snapshot.arriving(listOf(t("출발", 20, 329, 100, 401), t("도착", 20, 425, 100, 497)), 1080))
+        assertEquals(false, Snapshot.arriving(listOf(t("출발", 1209, 329, 1301, 401)), 1080))
+        assertEquals(false, Snapshot.arriving(sliding, 0))
+    }
+
     @Test
     fun onScreenNodesStay() {
         val shown = listOf(t("새로고침", 749, 2265, 933, 2337), t("정렬옵션", 0, 2226, 538, 2376, true), t("넓은 칸", -20, 0, 1119, 100))

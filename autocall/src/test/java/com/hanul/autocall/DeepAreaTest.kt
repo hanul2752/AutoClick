@@ -34,13 +34,4 @@ class DeepAreaTest {
             .children.first { it.name == "흥덕구" }.children.any { it.name == "봉명동" })
     }
 
-    /** 운행하지 않는 지역을 동·리로 골라도 맞음. */
-    @Test fun noGoDeep() {
-        val c = Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍 상봉리"; noGo += "충청북도 청주시 흥덕구 복대동" }
-        fun v(d: String) = Judge.judge(null, Call(0.5, 20, 30_000, "", d, ""), c, true).verdict
-        assertEquals(Verdict.SKIP, v("청주시 흥덕구 오송읍 상봉리 12"))
-        assertEquals(Verdict.SKIP, v("청주시흥덕구 복대동 지웰시티"))
-        assertEquals(Verdict.GRAB, v("청주시 흥덕구 오송읍 봉산리"))
-        assertEquals(Verdict.GRAB, v("청주시 흥덕구 가경동"))
-    }
 }

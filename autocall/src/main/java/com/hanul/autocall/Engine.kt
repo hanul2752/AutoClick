@@ -305,6 +305,9 @@ class Engine(
         return if (keep.size == s.packages.size) s else Snapshot(s.nodes.filter { it.pkg in keep }, keep)
     }
 
+    /** 콜카드가 화면 밖에서 들어오는 중이라고 처음 본 때 (0이면 아님). */
+    private var arrivingSince = 0L
+
     /** 콜카드 같은 글자('출발'·'도착')가 보이는데 콜카드로 못 알아본 화면을 마지막으로 기록한 때. */
     private var unreadCardAt = 0L
 
@@ -388,6 +391,8 @@ class Engine(
             .getOrElse { Snapshot(emptyList(), emptySet()) }
         // 대리 콜 앱 화면만 본다 (선우): 같이 띄운 채팅·브라우저 등의 글자는 읽지도 누르지도 않는다.
         val raw = callOnly(read)
+        // 콜카드가 옆에서 밀려 들어오는 중이면 새로고침을 잠깐 미룬다 (처음 본 때부터 [CARD_ARRIVE_MS]까지만).
+        if (read.arriving) { if (arrivingSince == 0L) arrivingSince = now } else arrivingSince = 0L
         fixTarget(raw, Text.words(cfg.refreshText))
         // 누른 뒤 0.5초가 지나도 상세를 못 봤으면 그때 화면을 한 번 잡아 둔다 (못 알아봤을 때 원인 확인용).
         if (opened != null && detailSeenAt == 0L && probeFor != openedAt && now - openedAt >= PROBE_MS) {
@@ -754,7 +759,8 @@ class Engine(
         // 콜을 누르거나 상세를 닫은 직후에는 새로고침을 누르지 않는다 (미루기만, 기다리는 시간 아님).
         // 새로고침은 화면 자리를 손가락처럼 누르는데, 가로 화면에서 카카오 상세의 '수락'이 바로 그 자리에 뜬다.
         // 12/12 15:09 기록: 테스트 모드인데 상세를 닫고 콜카드를 누른 사이 새로고침 터치가 막 뜬 상세의 '수락'에 맞아 배정됨.
-        if (refreshWords.isNotEmpty() && now >= nextRefreshAt && now - lastCallActAt >= REFRESH_GUARD_MS) {
+        if (refreshWords.isNotEmpty() && now >= nextRefreshAt && now - lastCallActAt >= REFRESH_GUARD_MS &&
+            !(arrivingSince != 0L && now - arrivingSince < CARD_ARRIVE_MS)) {
             refresh(s, refreshWords, cfg)
             nextRefreshAt = now + refreshDelay()
         }
@@ -1095,6 +1101,8 @@ class Engine(
         private const val SCAN_MS = 250L
         /** 콜을 누르거나 상세를 닫은 뒤 새로고침을 누르지 않는 시간 (상세가 뜨거나 닫히는 중). */
         private const val REFRESH_GUARD_MS = 1500L
+        /** 콜카드가 밀려 들어오는 동안 새로고침을 미루는 최대 시간 (영영 안 들어오는 숨은 글자에 막히지 않게). */
+        private const val CARD_ARRIVE_MS = 1500L
         /** 콜카드를 못 알아본 화면 기록 간격. */
         private const val UNREAD_CARD_MS = 30_000L
         /** 콜을 누른 뒤 상세 화면을 기다리며 다시 보는 간격. */

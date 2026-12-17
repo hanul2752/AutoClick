@@ -399,8 +399,7 @@ class MainActivity : Activity() {
                 "최대 출발지 거리" to "콜을 잡는 최대 거리입니다. 모든 콜에 적용됩니다(귀환모드 포함).",
                 "귀환모드" to "도착지에 넣은 글자(예: 청주시)가 있고 정한 금액 이상이면, 다른 조건은 보지 않고 출발지 거리만 보고 수락합니다.",
                 "콜 제외 단어" to "해당 단어가 있으면 콜을 제외합니다. '탁송'·'예약'은 설정과 상관없이 늘 제외합니다.",
-                "콜수락지도" to "지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠합니다. 칠한 칸이 있는 시·군에서는 칠한 칸으로 가는 콜만 잡고, 나머지는 자동 닫기 시간만큼 보여 준 뒤 닫습니다. 지도를 볼 때만 인터넷을 씁니다.",
-                "운행 제외 지역" to "체크한 지역으로 가는 콜은 잡지 않습니다. 도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼칩니다. 충북·충남·세종은 동·리까지 있습니다. 다 고른 뒤 '저장'을 누릅니다.",
+                "콜수락지도" to "지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠합니다. 칠한 곳으로 가는 콜은 조건이 맞으면 자동 수락합니다. 칠하지 않은 곳은 조건이 맞아도 상세 창만 띄워 두고 수락은 직접 누릅니다. 다만 비선호지역이고 설정 금액 이상이면 자동 수락합니다. 지도를 볼 때만 인터넷을 씁니다.",
                 "선호도착지" to "출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다립니다. 수락은 직접 누릅니다. 잡을 수 있는 콜이 여럿이면 자동 수락할 콜을 먼저, 그 안에서 콜 우선순위(금액 등)대로 고릅니다. 다만 맨 앞이 비선호지역으로 가는 콜이면 선호도착지 콜을 잡습니다. (예: 선호도착지 12,000원, 일반 20,000원 → 20,000원)",
                 "선호도착지 추가 거리" to "선호도착지 콜은 최대 출발지 거리보다 '추가 거리'만큼 더 멀어도 잡습니다. 금액은 다른 콜과 같게 판단합니다(구간 할인 그대로). 비워 두면 쓰지 않습니다. (예: 최대 3km, 추가 0.5km → 선호도착지 콜은 3.5km까지)",
             ),
@@ -430,7 +429,6 @@ class MainActivity : Activity() {
             ),
             "창만 띄워 두는 콜 (수락은 직접)" to listOf(
                 "기본요금 이하" to "금액이 기본요금(예: 12,000원) 이하면 상세 창만 띄워 두고 기다립니다.",
-                "군·읍·면 도착" to "도착지가 군·읍·면(리 포함)이고 2만원보다 적으면 상세 창만 띄워 두고 기다립니다.",
                 "제휴 + 경유" to "제휴와 경유가 둘 다 있는 콜은 상세 창만 띄워 두고 기다립니다.",
                 "오픈콜·제휴콜 수동 수락" to "제휴콜은 '제휴' 표시나 '도착지를 확인해주세요!' 창이 뜨는 콜입니다. 적용에 체크하면 그 콜도 상세 창을 열어 조건을 봅니다. 조건이 맞아도 수락은 누르지 않고, 자동 닫기 시간(기본 3초) 뒤 닫습니다. 체크를 끄면 일반 콜과 같이 자동 수락합니다. 메인 화면의 '오픈콜 수동'·'제휴콜 수동' 박스와 같은 값입니다.",
             ),
@@ -438,7 +436,7 @@ class MainActivity : Activity() {
                 "잡는 콜" to "빨갛게 칠한 지역만 수락합니다.",
                 "켤 때" to "구간 할인·시외 할증·업단가가 꺼집니다. 탈출모드를 끄면 켜기 전 체크로 돌아갑니다.",
                 "금액" to "기본 시간까지는 기본요금, 그 뒤로 1분당 300원씩 더한 금액 이상이면 잡습니다. 추가 요금·업단가·시외 할증·비선호지역은 보지 않습니다. (예: 5분 12,000원이면 30분 운행은 12,000원 + 25분 × 300원 = 19,500원 이상)",
-                "지키는 것" to "최대 출발지 거리와 운행 제외 지역은 그대로 지켭니다.",
+                "지키는 것" to "최대 출발지 거리는 그대로 지킵니다.",
                 "끝날 때" to "콜수락지도에 칠한 곳으로 가는 콜을 수락하면(바로콜이든 직접이든) 저절로 꺼지고, 켜기 전 설정으로 돌아갑니다.",
             ),
         )
@@ -478,7 +476,6 @@ class MainActivity : Activity() {
             "수동 수락" to listOfNotNull("오픈콜".takeIf { c.manualOpen }, "제휴콜".takeIf { c.manualAffiliate }).joinToString(", ").ifEmpty { "없음" },
             "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "콜 우선순위" to Ranking.label(c),
-            "운행 제외 지역" to "${c.noGo.size}곳",
             "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
             "시내로 보기" to Text.words(c.city).joinToString(", ").ifEmpty { "없음" },
             "귀환모드" to "${c.fixedAreas.count { it.enabled }}개 사용",
@@ -741,48 +738,7 @@ class MainActivity : Activity() {
         android.widget.Toast.makeText(this, "플로팅 메뉴 위치를 초기화했습니다", android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    /** 지역 설정 탭: 운행 제외 지역, 비선호지역. */
-    /** 지역 체크 목록들 (다시 그려도 체크한 것이 남게 화면에 하나씩만 둔다). */
-    private val trees = HashMap<String, CheckTree>()
-    private val treeSave = HashMap<String, android.widget.TextView>()
-    private val treeSaved = HashMap<String, () -> List<String>>()
-
-    private fun showTreeSave(key: String, extraDirty: Boolean = false) {
-        val b = treeSave[key] ?: return
-        val t = trees[key] ?: return
-        val n = t.tokens().size
-        val dirty = extraDirty || t.tokens().toSet() != treeSaved[key]?.invoke()?.toSet()
-        b.text = if (dirty) "저장 (${n}곳)" else "저장됨 (${n}곳)"
-        b.alpha = if (dirty) 1f else 0.5f
-    }
-
-    /** 제목·설명·체크 목록·저장 버튼. [extra]는 목록과 저장 버튼 사이에 넣을 칸(비선호 금액). */
-    private fun treeSection(key: String, title: String, desc: String, current: () -> List<String>,
-                            extra: View? = null, extraDirty: () -> Boolean = { false }, onSave: (List<String>) -> Unit) {
-        treeSaved[key] = current
-        content.addView(header(title))
-        val tree = trees[key] ?: CheckTree(this, Korea.detailed(this), current()) { showTreeSave(key, extraDirty()) }.also { trees[key] = it }
-        (tree.view.parent as? android.view.ViewGroup)?.removeView(tree.view)
-        content.addView(card().apply {
-            addView(tree.view, lp(MATCH, WRAP))
-            if (extra != null) {
-                (extra.parent as? android.view.ViewGroup)?.removeView(extra)
-                addView(extra, lp(MATCH, WRAP).apply { topMargin = dp(10) })
-            }
-        })
-        val saveBtn = pillButton("저장", Palette.ACCENT, Palette.CARD, heightDp = 52) {
-            val t = trees[key] ?: return@pillButton
-            onSave(t.tokens())
-            save()
-            Toast.makeText(this, "$title ${t.tokens().size}곳 저장", Toast.LENGTH_SHORT).show()
-            showTreeSave(key)
-        }
-        treeSave[key] = saveBtn.getChildAt(saveBtn.childCount - 1) as android.widget.TextView
-        content.addView(saveBtn)
-        showTreeSave(key, extraDirty())
-    }
-
-    /** 지역 설정 탭: 운행 제외 지역, 비선호지역. 모두 바로 체크하고 저장. */
+    /** 지역 설정 탭: 콜수락지도. */
     private fun areaTab() {
         val c = cfg
         content.addView(header("콜수락지도"))
@@ -790,12 +746,6 @@ class MainActivity : Activity() {
             Palette.CARD, Palette.TEXT, heightDp = 52) {
             startActivity(android.content.Intent(this, GridActivity::class.java))
         })
-        content.addView(View(this), lp(MATCH, dp(12)))
-        treeSection("noGo", "운행 제외 지역",
-            "체크한 지역으로 가는 콜은 안 잡습니다. 나머지 지역은 모두 기본요금·추가 요금(운행 시간)으로 판단합니다. " +
-                "도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼칩니다. 충북·충남·세종은 동·리까지 있습니다. 다 고른 뒤 '저장'을 누르십시오.",
-            { c.noGo }) { c.noGo.clear(); c.noGo += it }
-        content.addView(View(this), lp(MATCH, dp(12)))
     }
 
     /** 비선호지역 한 칸: 지역명(쉼표로 여러 개, 길게 눌러 복사·붙여넣기) + 금액 + 삭제. */

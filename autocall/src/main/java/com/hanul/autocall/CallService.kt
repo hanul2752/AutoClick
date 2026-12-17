@@ -308,10 +308,17 @@ class CallService : AccessibilityService() {
         if (pkg == null) return
         watchPkg = pkg
         watchAssigned = assigned
+        listSeen = 0
         watchUntil = android.os.SystemClock.uptimeMillis() + WATCH_MS
         main.removeCallbacks(watchTick)
-        main.postDelayed(watchTick, 3000)
+        main.postDelayed(watchTick, watchGapMs())
     }
+
+    /** 배정(도착알림) 화면을 아직 못 봤으면 1초마다, 본 뒤에는 3초마다 본다 (수락이 안 됐을 때 빨리 다시 찾으려고). */
+    private fun watchGapMs() = if (watchAssigned) 3000L else 1000L
+
+    /** 배정 화면을 못 본 채 콜 목록·대기 화면이 연달아 보인 횟수. */
+    private var listSeen = 0
 
     private var lastAssignedCheck = 0L
     /** 동그라미로 완전히 멈춘 뒤: 배정 화면이 남아 있어도 다시 지켜보지 않음 (배정 화면이 사라지면 풀림). */
@@ -352,15 +359,26 @@ class CallService : AccessibilityService() {
         if (s != null && s.nodes.isNotEmpty()) {
             if (Engine.assigned(s)) {
                 // 배정되면 운행이 끝날 때까지 (시간 제한 없이) 지켜본다.
+                // '고객에게 도착알림' 화면이 처음 보이면 콜을 잡은 것으로 본다 (선우 4번).
+                if (!watchAssigned) CallLog.add(this, "배정", "도착알림 화면 확인 → 콜 잡기 성공 (운행 중)", "", "화면", "")
                 watchAssigned = true
+                listSeen = 0
             } else if (Engine.listScreen(s, Text.words(ConfigStore.get(this).refreshText)) || Engine.waitScreen(s)) {
                 // 운행이 끝나면 콜 대기 첫 화면(콜 리스트 버튼)이나 콜 목록으로 돌아온다.
                 // 운행이 끝났거나 수락이 안 된 채 목록으로 돌아옴: 다시 시작할지 묻지 않고 대기 상태로 (선우 12-12: 창 삭제).
                 val done = watchAssigned
+                // 배정(도착알림) 화면 없이 목록으로 돌아왔다 = 수락 실패 (남이 먼저 잡음 등).
+                // 화면이 넘어가는 중일 수 있어 연달아 두 번 보이면 실패로 보고 콜 찾기를 다시 시작한다 (선우 4번).
+                if (!done && ++listSeen < 2) { main.postDelayed(watchTick, watchGapMs()); return }
                 stopWatch()
                 if (onTrip) setTrip(false)
                 controller?.setRunning(false)
-                CallLog.add(this, "운행", if (done) "콜 대기 화면으로 돌아옴 → 대기 (다시 시작 창 없음)" else "배정 화면 없이 콜 목록으로 돌아옴 → 대기 (다시 시작 창 없음)", "", "화면", "")
+                if (done) {
+                    CallLog.add(this, "운행", "콜 대기 화면으로 돌아옴 → 대기 (다시 시작 창 없음)", "", "화면", "")
+                } else {
+                    CallLog.add(this, "운행", "도착알림 화면 없이 콜 목록으로 돌아옴 → 수락 실패로 보고 콜 찾기를 다시 시작", "", "화면", "")
+                    startRun()
+                }
                 return
             }
         }
@@ -369,7 +387,7 @@ class CallService : AccessibilityService() {
             stopWatch()
             return
         }
-        main.postDelayed(watchTick, 3000)
+        main.postDelayed(watchTick, watchGapMs())
     }
     // endregion
 
