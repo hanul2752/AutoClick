@@ -21,9 +21,6 @@ object Shot {
     /** 콜카드 누름·그 뒤 화면 사진('흐름_')은 따로 최근 이만큼 (놓친 순간 사진을 밀어내지 않게). */
     private const val KEEP_FLOW = 10
     const val FLOW = "흐름_"
-    /** 단독배정 창이 바뀔 때마다 찍는 사진('단독_'): 따로 최근 [KEEP_SOLO]장 (스크롤 중 여러 장). */
-    const val SOLO = "단독_"
-    private const val KEEP_SOLO = 40
     /** 안드로이드가 짧은 간격(약 0.33초) 요청은 거절한다. */
     private const val GAP_MS = 350L
     private var lastAt = 0L
@@ -83,9 +80,7 @@ object Shot {
         val name = SimpleDateFormat("MMdd_HHmmss", Locale.KOREA).format(Date(at)) + "_" + tag.filter { it.isLetterOrDigit() || it == '_' } + ".jpg"
         File(d, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 60, it) }
         val files = d.listFiles().orEmpty().sortedByDescending { it.lastModified() }
-        val (solo, rest) = files.partition { it.name.contains(SOLO) }
-        val (flow, miss) = rest.partition { it.name.contains(FLOW) }
-        solo.drop(KEEP_SOLO).forEach { it.delete() }
+        val (flow, miss) = files.partition { it.name.contains(FLOW) }
         flow.drop(KEEP_FLOW).forEach { it.delete() }
         miss.drop(KEEP).forEach { it.delete() }
     }

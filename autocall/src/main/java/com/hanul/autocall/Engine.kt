@@ -352,44 +352,6 @@ class Engine(
         }
     }
 
-    /** 마지막으로 찍은 단독배정 창 글자 (바뀔 때마다 찍기). */
-    private var soloSig = ""
-    private var soloLogAt = 0L
-
-    /**
-     * 카카오 단독배정 창(첫 창·스크롤 중·확인 뒤 수락 창)이 보이는 동안 글자가 바뀔 때마다 화면을 찍는다 (선우 12-12:
-     * 잠깐 떴다 사라져 직접 캡처할 수 없고, 접은 화면에선 도착지가 스크롤 아래라 어떤 모양인지 봐야 함).
-     * 기록에는 화면에 안 보이는(스크롤 밖) 글자까지 남긴다 (1초에 한 번까지). 읽고 찍기만 하고 누르지 않는다.
-     * 목록 화면(새로고침 보임)의 '프로 단독배정 적용중' 글자는 뺀다. 사진은 누르기·판정이 끝난 뒤 찍힌다.
-     */
-    private val SOLO_WORD = Regex("단독배정(?!권)")
-
-    private fun soloShots(s: Snapshot, now: Long, refreshWords: List<String>) {
-        for (pkg in s.packages) {
-            if (!CallApps.isCallName(pkg) || "kakao" !in pkg.lowercase()) continue
-            val app = s.only(pkg)
-            val texts = app.nodes.filter { !it.desc && it.text.isNotEmpty() }.map { Text.norm(it.text) }
-            // '단독배정권 21개'(콜 대기 메뉴)는 단독배정 창이 아님 (12-13 01:02 기록: 메뉴 화면을 단독배정 창으로 찍음).
-            if (texts.none { SOLO_WORD.containsMatchIn(it) }) continue
-            val detail = CallReader.acceptButton(app) != null
-            // 카카오 홈 화면('콜 찾기 종료' 버튼)의 '프로 단독배정 적용중'·남은 시간은 단독배정 창이 아님 (12-17 기록: 초마다 사진·글자를 남겨 기록을 채움).
-            if (!detail && texts.any { it.contains("콜찾기종료") }) continue
-            if (!detail && refreshWords.any { w -> texts.any { it.contains(Text.norm(w)) } }) continue
-            val sig = texts.joinToString("|")
-            if (sig == soloSig) return
-            soloSig = sig
-            Shot.take(service, Shot.SOLO + if (detail) "수락창" else "창")
-            if (now - soloLogAt >= 1000L) {
-                soloLogAt = now
-                val hidden = runCatching { Snapshot.dumpAll(service, pkg) }.getOrDefault("")
-                CallLog.addLater(ctx, "단독배정창", if (detail) "단독배정 수락 창 (사진·안 보이는 글자 기록)" else "단독배정 창 (사진·안 보이는 글자 기록, 스크롤 중이면 여러 번)", "", appWhere(pkg, app, "단독배정 창")) {
-                    app.dump() + "\n[안 보이는 글자 포함 전부]\n" + hidden to ""
-                }
-            }
-            return
-        }
-    }
-
     /** 이 앱 창이 바뀌면 알려 달라는 것인지 (콜 앱만). 모르면(시작 직후) 전부. */
     fun watches(pkg: String): Boolean {
         if (callPkgs.isEmpty() || pkg in callPkgs || pkg in popupPkgs) return true
@@ -432,7 +394,6 @@ class Engine(
             if (cfg.refreshApps != "kakao") callPkgs += raw.packages.filter { CallApps.isCallApp(it, raw) && CallApps.kind(it, raw) == CallApps.Kind.TMAP }
         }
         rejected.prune()
-        soloShots(raw, now, Text.words(cfg.refreshText))
         // 배정 완료 화면('밀어서 고객에게 도착알림')이면 수락된 것: 멈춘다 (직접 수락한 경우도).
         if (assigned(raw.only(target))) {
             // 콜을 누르고 상세 화면을 못 본 채 배정 화면이 뜨면 (직접 더 빨리 눌렀거나 상세를 못 읽음) 시간도 남긴다.
@@ -455,8 +416,6 @@ class Engine(
         val whole = raw
         val s = if (judgeTmap || tmapPkgs.isEmpty()) raw else Snapshot(raw.nodes.filter { it.pkg !in tmapPkgs }, raw.packages - tmapPkgs)
         fun isTmap(pkg: String?) = pkg != null && CallApps.kind(pkg, whole) == CallApps.Kind.TMAP
-        // 티맵을 판단하지 않을 때도 티맵 화면에 뜬 콜은 한 번씩 기록한다 (판단했다면 어땠는지까지). 누르지는 않는다.
-        if (!judgeTmap && tmapPkgs.isNotEmpty()) noteTmap(raw, tmapPkgs, cfg, Text.words(cfg.refreshText))
 
         // 0) 귀가지원콜 (버튼: 'n 초 뒤 자동수락'·거절). 알아보기만 하고 아무것도 누르지 않는다 (선우 12-12: 수락 기능 삭제).
         // 콜카드로 잘못 보고 카드를 계속 누르지 않게 콜카드·목록보다 먼저 본다.
@@ -531,6 +490,7 @@ class Engine(
                         record(Judgement(Verdict.GRAB, listJ.reason + " (목록 판정 · 도착지 같음) · " + timing(t)), call, s, dw, pkg = accept.pkg)
                         escapeDone(call, cfg)
                         onWatch(target, false)
+                        noteAfterAccept()
                         stop()
                     }
                     return
@@ -552,6 +512,7 @@ class Engine(
                     record(Judgement(j.verdict, j.reason + " · " + timing(t)), call, s, dw, pkg = accept.pkg)
                     escapeDone(call, cfg)
                     onWatch(target, false)
+                    noteAfterAccept()
                     stop()
                 }
                 // 열기만(제휴·경유·군·읍·면·비선호)·직접 판단: 수락은 직접. 자동 닫기 시간 안에 수락하지 않으면 닫고 콜 대기로 돌아간다.
@@ -807,46 +768,6 @@ class Engine(
         val act = lastCallActAt
         btns.drop(1).forEachIndexed { i, b -> handler.postDelayed({ if (running && lastCallActAt == act) tap(b, check = false) }, 200L * (i + 1)) }
         onRefresh(btns.isNotEmpty())
-        if (btns.isEmpty()) noteHidden(s)
-    }
-
-    /** 새로고침 못 찾음을 마지막으로 기록한 때. */
-    private var hiddenNoteAt = 0L
-    private var hiddenSig = ""
-    private var hiddenLoggedAt = 0L
-
-    /**
-     * 찾는 중인데 새로고침 버튼을 못 찾으면 이유를 기록에 남긴다 (선우 12-17, 후보 C): 시스템이 '안 보임'으로 준 글자·좌표, 화면 크기, 앱 창 좌표.
-     * 기록만 하고 읽기·누르기는 바꾸지 않는다. 30초에 한 번만.
-     */
-    private fun noteHidden(s: Snapshot) {
-        val now = SystemClock.uptimeMillis()
-        if (hiddenNoteAt != 0L && now - hiddenNoteAt < HIDDEN_NOTE_MS) return
-        hiddenNoteAt = now
-        runCatching {
-            val pkgs = s.packages.filter { CallApps.isCallApp(it, s) }
-            if (pkgs.isEmpty()) return@runCatching // 콜 앱 화면이 아니면 남기지 않는다
-            val keys = listOf("새로고침", "출발지", "도착지", "실제수익", "수락", "확인", "넘기기", "콜 대기", "정렬옵션")
-            val hidden = pkgs.flatMap { pkg -> Snapshot.dumpAll(service, pkg).lines().filter { " (안 보임)" in it && keys.any { k -> k in it } } }
-            // 같은 모양이 계속이면 5분에 한 번만 (기록이 이것으로 차지 않게).
-            val sig = hidden.joinToString("|")
-            if (sig == hiddenSig && now - hiddenLoggedAt < 300_000L) return@runCatching
-            hiddenSig = sig
-            hiddenLoggedAt = now
-            val size = Screen.now(service)
-            val wins = runCatching {
-                service.windows.mapNotNull { w ->
-                    val pkg = w.root?.packageName?.toString() ?: return@mapNotNull null
-                    if (pkg !in pkgs) return@mapNotNull null
-                    val r = android.graphics.Rect().also { w.getBoundsInScreen(it) }
-                    "$pkg 창 @${r.left},${r.top},${r.right},${r.bottom}"
-                }
-            }.getOrDefault(emptyList())
-            val why = "찾는 중인데 새로고침 버튼을 못 찾음 · 화면 ${size.x}x${size.y} · 안 보임으로 잡힌 글자 ${hidden.size}줄"
-            CallLog.addLater(ctx, "화면", why, "", "화면") {
-                ("[앱 창 좌표]\n" + wins.joinToString("\n") + "\n[안 보임 글자 (새로고침·출발지·도착지·실제수익·수락·확인·넘기기 등)]\n" + hidden.joinToString("\n")) to ""
-            }
-        }
     }
 
     /** 새로고침 글자가 있는 앱(콜 앱). 카카오와 티맵이 같이 있으면 카카오. */
@@ -971,23 +892,17 @@ class Engine(
     private fun appWhere(pkg: String?, s: Snapshot, where: String): String =
         pkg?.let { "${CallApps.kind(it, s).label} · $where" } ?: where
 
-    /** 새로고침 앱이 '카카오만'일 때 티맵 화면의 콜: 판단 결과만 기록 (안 누름). */
-    private fun noteTmap(raw: Snapshot, tmapPkgs: Set<String>, cfg: Config, refreshWords: List<String>) {
-        val why = "티맵은 판단 안 함 (새로고침 앱: 카카오만) · 안 누름"
-        for (pkg in tmapPkgs) {
-            val app = raw.only(pkg)
-            val accept = CallReader.tmapAccept(app)
-            val calls = if (accept != null) listOf(CallReader.detail(app) to "상세") else CallReader.list(app, refreshWords).map { it to "목록" }
-            for ((c, where) in calls) {
-                if (c.dest.isBlank() && c.price == null) continue
-                // 같은 출발·도착·금액이라도 거리·시간이 다르면 다른 콜로 본다.
-                if (!seen.add("tmap:$where:" + c.key + "|" + c.startKm + "|" + c.minutes)) continue
-                var j = Judge.judge(ctx, c, cfg, final = where == "상세")
-                // 본 흐름과 같게: 상세에서 출발지 거리를 모르면 잡지 않고 직접 판단.
-                if (where == "상세" && j.verdict == Verdict.GRAB && c.startKm == null) j = Judgement(Verdict.OPEN, j.reason + " · 출발지 거리를 몰라 직접 판단")
-                record(Judgement(Verdict.SKIP, "$why · 판단했다면 ${j.verdict.label}: ${j.reason}"), c, app, where, notify = false, pkg = pkg)
+    /**
+     * 수락을 누른 1초 뒤 화면을 기록에 한 번 남긴다 (12-17 23:43 기록: 수락을 눌렀는데 도착알림 없이 목록으로 돌아왔고, 그사이 화면이 없어 원인을 몰랐음).
+     * 읽기만 하고 아무것도 누르지 않는다. 수락 누르기보다 뒤에 따로 실행한다 (속도·누르기 방식 그대로).
+     */
+    private fun noteAfterAccept() {
+        handler.postDelayed({
+            runCatching {
+                val s = callOnly(Snapshot.read(service))
+                CallLog.addLater(ctx, "수락후", "수락 누른 1초 뒤 화면 (도착알림이 안 뜨면 이 화면을 보면 원인을 알 수 있음)", "", "화면") { s.dump() to "" }
             }
-        }
+        }, 1000L)
     }
 
     /** 기록: 화면 글자와 조건 줄은 뒤에서 만든다 (누르기를 늦추지 않게). */
@@ -1172,8 +1087,6 @@ class Engine(
         private const val REFRESH_GUARD_MS = 1500L
         /** 콜카드가 밀려 들어오는 동안 새로고침을 미루는 최대 시간 (영영 안 들어오는 숨은 글자에 막히지 않게). */
         private const val CARD_ARRIVE_MS = 1500L
-        /** '새로고침 못 찾음' 기록은 이 시간(ms)에 한 번만. */
-        private const val HIDDEN_NOTE_MS = 30_000L
         /** 콜카드를 못 알아본 화면 기록 간격. */
         private const val UNREAD_CARD_MS = 30_000L
         /** 콜을 누른 뒤 상세 화면을 기다리며 다시 보는 간격. */
