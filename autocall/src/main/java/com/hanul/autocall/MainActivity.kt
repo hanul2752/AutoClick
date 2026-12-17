@@ -645,7 +645,6 @@ class MainActivity : Activity() {
             setPadding(dp(22), dp(4), dp(22), 0)
             addView(fieldLabel("지역명 · 쉼표로 여러 개"))
             addView(places, lp(MATCH, WRAP))
-            addView(pickLink("귀환모드 고르기 ›") { pick("귀환모드", places, eupOnly = true) })
             addView(fieldLabel("금액"))
             addView(unitRow(price, "원 이상이면 무조건 수락"), lp(MATCH, WRAP))
             // 옵션 (선우): 이 지역에 속한 모든 곳 / 콜수락지도에 칠한 곳만. 둘 중 하나만 체크.
@@ -1150,7 +1149,7 @@ class MainActivity : Activity() {
         fun fieldLabel(text: String) = label(text, 17f, Palette.TEXT, BOLD).apply { setPadding(0, dp(10), 0, dp(4)) }
         // 이름 옆에 좁은 칸 + 단위 한 줄: '최대 출발지 거리 [ 5 ] km' (선우)
         fun unitLabel(text: String) = label(text, 16f, Palette.TEXT, BOLD)
-        // 기본설정 공통 모양 (선우): 묶음 제목(20) > 작은 제목(18, 선호 초록·비선호 빨강·그 밖 검정) > 흰 박스 안에 '라벨(13 회색) + 입력 칸 + 고르기'.
+        // 기본설정 공통 모양 (선우): 묶음 제목(20) > 작은 제목(18, 선호 초록·비선호 빨강·그 밖 검정) > 흰 박스 안에 '라벨(13 회색) + 입력 칸'.
         fun subTitle(text: String, color: Int = Palette.TEXT) = label(text, 18f, color, HEAVY).apply { setPadding(dp(2), dp(10), 0, dp(4)) }
         fun whiteBox(body: LinearLayout.() -> Unit) = card().apply(body)
         // 체크박스·스위치 줄의 이름도 중간 제목과 같은 크기로
@@ -1257,7 +1256,6 @@ class MainActivity : Activity() {
             addView(whiteBox {
                 addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
                 addView(prefField, lp(MATCH, WRAP))
-                addView(pickLink("선호도착지 고르기 ›") { pick("선호도착지", prefField) })
                 addView(inlineRow("추가 거리 +", prefKm, "km", 72, 16f), lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(hbox(8).apply {
@@ -1278,7 +1276,6 @@ class MainActivity : Activity() {
             addView(whiteBox {
                 addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
                 addView(cityField, lp(MATCH, WRAP))
-                addView(pickLink("시내로 보기 고르기 ›") { pick("시내로 보기", cityField) })
             }, lp(MATCH, WRAP).apply { topMargin = dp(6) })
         }, lp(MATCH, WRAP))
         // 앱 동작은 상세 설정 밖, 늘 적용 (선우)
@@ -1329,13 +1326,6 @@ class MainActivity : Activity() {
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
         setOnClickListener { onClick() }
-    }
-
-    /** 지역 고르기 창을 열고, 고른 결과를 칸에 넣는다. */
-    private fun pick(title: String, field: EditText, locked: List<String> = emptyList(), scope: Region? = null, eupOnly: Boolean = false) {
-        RegionPicker(this, title, Text.words(field.text.toString()), { words ->
-            field.setText(words.joinToString(", "))
-        }, locked, scope, eupOnly).show()
     }
 
     // endregion
