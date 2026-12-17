@@ -90,7 +90,7 @@ class GridActivity : Activity() {
 
     private fun locateNow() {
         if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION), 7)
+            requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 7)
             return
         }
         val lm = getSystemService(android.location.LocationManager::class.java)
@@ -116,7 +116,7 @@ class GridActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != 7) return
-        if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) locateNow()
+        if (grantResults.any { it == android.content.pm.PackageManager.PERMISSION_GRANTED } && checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) locateNow()
         else js("onLocFail('위치 권한이 필요해요')")
     }
 
