@@ -738,7 +738,7 @@ object Judge {
         if (cfg.nearPrice <= 0 || c.price == null || c.price < cfg.nearPrice) return null
         // 동 지역에서만 (선우): 출발·도착 중 군·읍·면·리가 있는 콜(시외 할증 대상)은 쓰지 않는다.
         if (farPlace(context, c, cfg) != null) return null
-        val why = Near.reason(context, c.dest, c.minutes, cfg) ?: return null
+        val why = Near.reason(context, c.start, c.dest, cfg) ?: return null
         val label = "인접동 규칙: $why · %,d원 이상".format(cfg.nearPrice)
         if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
         lowPrice(c, cfg)?.let { return Judgement(Verdict.OPEN, "$label · $it → ${cfg.closeSec}초 열어 두고 수락은 직접") }
@@ -806,11 +806,10 @@ object Judge {
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
         }
         if (cfg.nearPrice > 0 && c.dest.isNotBlank()) {
-            val why = Near.reason(context, c.dest, c.minutes, cfg)
+            val why = Near.reason(context, c.start, c.dest, cfg)
             out += when {
                 farPlace(context, c, cfg) != null -> "· 인접동 규칙: 출발이나 도착에 군·읍·면·리가 있어 안 씀 (동 지역에서만)"
-                Near.here == null -> "· 인접동 규칙: 내 위치를 아직 모름 (위치 권한·위치 켜짐 확인)"
-                why == null -> "· 인접동 규칙: 도착지가 내 위치 근처가 아님 (또는 도착지 칸을 모름)"
+                why == null -> "· 인접동 규칙: 도착지가 출발지 동과 맞닿은 동이 아님 (또는 출발지·도착지 동을 모름)"
                 else -> "· 인접동 규칙: $why → 칠한 곳이면 ${won(cfg.nearPrice)} 이상 수락"
             }
         }

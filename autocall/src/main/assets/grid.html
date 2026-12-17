@@ -20,6 +20,11 @@ label.dong input{width:20px;height:20px;accent-color:#E00000}
 #sets .it span{flex:1;font-weight:700}
 #sets .it button{flex:none;min-height:36px;padding:0 14px}
 #sets input[type=text]{flex:1;font:inherit;border:1px solid #ccc;border-radius:999px;padding:8px 12px;min-width:0}
+#ask{position:absolute;inset:0;z-index:2000;background:#0006;display:none;align-items:center;justify-content:center}
+#ask .box{background:#fff;border-radius:20px;padding:18px;width:80%;max-width:360px;box-shadow:0 2px 12px #0005}
+#ask .t{font-weight:800;font-size:17px;text-align:center;margin-bottom:14px}
+#sets .top{display:flex;justify-content:flex-end;margin-bottom:4px}
+#sets .top button{flex:none;min-height:36px;padding:0 18px}
 button.save{background:#2F6FB5;color:#fff}
 button.save.done{opacity:.5}
 #info{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:1000;background:#fff;border-radius:999px;padding:6px 14px;font-weight:700;box-shadow:0 1px 3px #0003;white-space:nowrap}
@@ -31,6 +36,7 @@ button.save.done{opacity:.5}
 <div id="hint">더 크게 확대하면 칸이 보여요</div>
 <div id="tip">편집모드를 켜면 칠할 수 있어요</div>
 <div id="sets"></div>
+<div id="ask"><div class="box"><div class="t">저장되지 않았습니다</div><div class="row"><button id="askSave" class="save">저장하기</button><button id="askLeave">나가기</button></div></div></div>
 <div id="bar">
   <div class="row">
     <button id="edit" class="edit">편집모드</button>
@@ -128,7 +134,7 @@ function drawEdges(){
     if(owner.get((r-1)+':'+c)!==o) line.push([[la,lo],[la,lo+DLON]]);
     const a=sum.get(o)||[0,0,0]; a[0]+=la+DLAT/2; a[1]+=lo+DLON/2; a[2]++; sum.set(o,a);
   }
-  if(line.length) L.polyline(line,{color:'#000',weight:3,opacity:.9,interactive:false}).addTo(edges);
+  if(line.length) L.polyline(line,{color:'#000',weight:1.5,opacity:.9,interactive:false}).addTo(edges);
   if(z>=13) sum.forEach((a,o)=>L.marker([a[0]/a[2],a[1]/a[2]],{interactive:false,icon:L.divIcon({className:'dl',html:nameOf(o),iconSize:[0,0]})}).addTo(labels));
 }
 map.on('moveend zoomend',drawEdges); drawEdges();
@@ -159,21 +165,33 @@ const setsBox=document.getElementById('sets');
 function esc(t){ return t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) }
 function renderSets(){
   let all={}; try{ all=JSON.parse(window.Android?Android.sets():'{}')||{} }catch(e){}
-  let h='<div class="it"><input type="text" id="setName" placeholder="세팅 이름"><button id="setSave" class="save">지금 칸 저장</button></div>';
+  let h='<div class="top"><button id="setClose">닫기</button></div><div class="it"><input type="text" id="setName" placeholder="세팅 이름"><button id="setSave" class="save">지금 칸 저장</button></div>';
   const names=Object.keys(all);
   if(!names.length) h+='<div class="it"><span>저장한 세팅이 없어요</span></div>';
   names.forEach((n,i)=>{ h+='<div class="it"><span>'+esc(n)+' ('+all[n].length+'칸)</span><button data-l="'+i+'">불러오기</button><button data-d="'+i+'">삭제</button></div>' });
   setsBox.innerHTML=h;
+  document.getElementById('setClose').onclick=()=>{ setsBox.style.display='none' };
   document.getElementById('setSave').onclick=()=>{ const n=document.getElementById('setName').value.trim(); if(!n){tip('이름을 넣어 주세요');return} if(window.Android)Android.saveSet(n,JSON.stringify([...cells])); renderSets(); tip('"'+n+'" 저장') };
   setsBox.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{ const n=names[+b.dataset.l]; cells=new Set(all[n]); rects.forEach((r,id)=>{paint.removeLayer(r)}); rects.clear(); cells.forEach(draw); show(); setsBox.style.display='none'; tip('"'+n+'" 불러옴 (저장을 눌러야 적용돼요)') });
   setsBox.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{ const n=names[+b.dataset.d]; if(window.Android)Android.deleteSet(n); renderSets() });
 }
 document.getElementById('setBtn').onclick=()=>{ if(setsBox.style.display==='block'){setsBox.style.display='none';return} renderSets(); setsBox.style.display='block' };
 
-document.getElementById('save').onclick=()=>{ if(!dirty())return; const a=[...cells]; if(window.Android)Android.save(JSON.stringify(a)); saved=new Set(a); show() };
+function doSave(){ const a=[...cells]; if(window.Android)Android.save(JSON.stringify(a)); saved=new Set(a); show() }
+document.getElementById('save').onclick=()=>{ if(dirty()) doSave() };
 function leave(){ if(window.Android)Android.close() }
 document.getElementById('close').onclick=()=>window.appBack();
-window.appBack=()=>{ if(dirty()&&!confirm('저장하지 않은 칸이 있어요. 저장하지 않고 닫을까요?'))return; leave() };
+// 저장하지 않고 닫으면 앱 안 창으로 묻는다 (웹뷰는 confirm 창을 못 띄움). 지도 세팅 창이 열려 있으면 그것만 닫는다.
+const ask=document.getElementById('ask');
+window.appBack=()=>{
+  if(ask.style.display==='flex'){ ask.style.display='none'; return }
+  if(setsBox.style.display==='block'){ setsBox.style.display='none'; return }
+  if(dirty()){ ask.style.display='flex'; return }
+  leave();
+};
+document.getElementById('askSave').onclick=()=>{ doSave(); leave() };
+document.getElementById('askLeave').onclick=()=>leave();
+ask.onclick=e=>{ if(e.target===ask) ask.style.display='none' };
 show();
 </script>
 </body></html>
