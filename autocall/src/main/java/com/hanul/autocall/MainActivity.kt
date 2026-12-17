@@ -614,8 +614,8 @@ class MainActivity : Activity() {
 
     /** 고정 금액 지역 한 줄. onChange: 고치거나 지운 뒤 다시 그리기. */
     private fun fixedRow(f: FixedArea, bg: Int, dislike: Boolean = false, onChange: () -> Unit) = hbox(10).apply {
-        background = pressable(roundRect(bg, dp(18).toFloat()))
-        setPadding(dp(14), dp(12), dp(8), dp(12))
+        background = pressable(roundRect(bg, dp(22).toFloat()))
+        setPadding(dp(18), dp(12), dp(10), dp(12))
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
         alpha = if (f.enabled) 1f else 0.5f
@@ -643,9 +643,9 @@ class MainActivity : Activity() {
         lateinit var paintedBox: CheckBox
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
-            addView(fieldLabel("도착지에 이 글자가 있으면 · 쉼표로 여러 개"))
+            addView(fieldLabel("지역명 · 쉼표로 여러 개"))
             addView(places, lp(MATCH, WRAP))
-            addView(pickLink("지역에서 고르기 ›") { pick("귀환모드", places, eupOnly = true) })
+            addView(pickLink("귀환모드 고르기 ›") { pick("귀환모드", places, eupOnly = true) })
             addView(fieldLabel("금액"))
             addView(unitRow(price, "원 이상이면 무조건 수락"), lp(MATCH, WRAP))
             // 옵션 (선우): 이 지역에 속한 모든 곳 / 콜수락지도에 칠한 곳만. 둘 중 하나만 체크.
@@ -1018,7 +1018,7 @@ class MainActivity : Activity() {
     private fun editCommon() {
         val c = cfg
         val km = decimalField(c.maxStartKm)
-        val never = textField(c.never, "예: 예약, 대리운전 아님")
+        val never = textField(c.never, "예: 예약, 대리운전 아님", multi = true)
         var ruralFareOn = c.ruralFareOn
         // 시외 할증 1분당 금액 칸 (선우 12-12)
         val ruralFareField = numberField(c.ruralFare.toLong())
@@ -1147,6 +1147,9 @@ class MainActivity : Activity() {
         fun fieldLabel(text: String) = label(text, 17f, Palette.TEXT, BOLD).apply { setPadding(0, dp(10), 0, dp(4)) }
         // 이름 옆에 좁은 칸 + 단위 한 줄: '최대 출발지 거리 [ 5 ] km' (선우)
         fun unitLabel(text: String) = label(text, 16f, Palette.TEXT, BOLD)
+        // 기본설정 공통 모양 (선우): 묶음 제목(20) > 작은 제목(18, 선호 초록·비선호 빨강·그 밖 검정) > 흰 박스 안에 '라벨(13 회색) + 입력 칸 + 고르기'.
+        fun subTitle(text: String, color: Int = Palette.TEXT) = label(text, 18f, color, HEAVY).apply { setPadding(dp(2), dp(10), 0, dp(4)) }
+        fun whiteBox(body: LinearLayout.() -> Unit) = card().apply(body)
         // 체크박스·스위치 줄의 이름도 중간 제목과 같은 크기로
         fun excludeRow(text: String, checked: Boolean, sub: String?, box: String = "제외", onChange: (Boolean) -> Unit) =
             this@MainActivity.excludeRow(text, checked, sub, box, onChange).apply {
@@ -1240,15 +1243,15 @@ class MainActivity : Activity() {
         }
         // 선호도착지·비선호지역·시내로 보기: 상세 설정 안에 나란히, 같은 모양 (선우 12-12). 저장은 아래 '저장'으로.
         val areaColor = 0xFFF2E6E1.toInt()
-        val prefField = textField(c.preferred, "예: 흥덕구 복대동", multi = true)
+        val prefField = textField(c.preferred, "예: 복대동, 가경동", multi = true)
         val prefKm = decimalField(c.preferKm)
         val dislikeBox = vbox(8)
         c.dislikes.forEach { addDislikeRow(dislikeBox, Text.words(it.places).joinToString(", "), it.price) }
         if (c.dislikes.isEmpty()) addDislikeRow(dislikeBox, "", 0)
         detailBody.addView(group("선호 · 비선호", areaColor) {
             // 선호(초록)와 비선호(빨강)는 제목 색으로 구분하고, 둘 다 흰 박스에 같은 모양으로 담는다 (선우).
-            addView(this@MainActivity.label("선호도착지", 18f, TEST_GREEN, HEAVY).apply { setPadding(dp(2), dp(10), 0, dp(4)) })
-            addView(card().apply {
+            addView(subTitle("선호도착지", TEST_GREEN))
+            addView(whiteBox {
                 addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
                 addView(prefField, lp(MATCH, WRAP))
                 addView(pickLink("선호도착지 고르기 ›") { pick("선호도착지", prefField) })
@@ -1256,17 +1259,20 @@ class MainActivity : Activity() {
             }, lp(MATCH, WRAP))
             addView(hbox(8).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(this@MainActivity.label("비선호지역", 18f, Palette.ACCENT, HEAVY).apply { setPadding(dp(2), dp(10), 0, dp(4)) }, lp(0, WRAP, 1f))
+                addView(subTitle("비선호지역", Palette.ACCENT), lp(0, WRAP, 1f))
                 addView(pickLink("+ 칸 추가") { addDislikeRow(dislikeBox, "", 0) })
             }, lp(MATCH, WRAP))
             addView(dislikeBox, lp(MATCH, WRAP))
-            addView(this@MainActivity.fieldLabel("콜 제외 단어"))
-            addView(never, lp(MATCH, WRAP))
+            addView(subTitle("콜 제외 단어"))
+            addView(whiteBox {
+                addView(this@MainActivity.fieldLabel("단어 · 쉼표로 여러 개"))
+                addView(never, lp(MATCH, WRAP))
+            }, lp(MATCH, WRAP))
         }, lp(MATCH, WRAP))
         whiten(never)
         val cityField = textField(c.city, "예: 가마리", multi = true)
         detailBody.addView(group("시내로 보기", areaColor) {
-            addView(card().apply {
+            addView(whiteBox {
                 addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
                 addView(cityField, lp(MATCH, WRAP))
                 addView(pickLink("시내로 보기 고르기 ›") { pick("시내로 보기", cityField) })

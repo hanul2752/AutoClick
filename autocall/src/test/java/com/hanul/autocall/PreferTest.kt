@@ -39,4 +39,13 @@ class DiscountOnTest {
         assertEquals(-800, Config.discountAt(list, 16))
         assertEquals(listOf(Discount(6, 20, 800)), Config.discountPlan(list))
     }
+
+    @Test fun severalPlaces() {
+        // 선호도착지는 쉼표(또는 줄바꿈)로 여러 개: 어느 하나에 들면 선호도착지 (선우)
+        val c = cfg().apply { preferred = "가경동, 복대동\n봉명동" }
+        assertEquals(Verdict.GRAB, v(3.4, 10, 14_400, c))
+        assertEquals(Verdict.GRAB, v(3.4, 10, 14_400, c, "청주시 흥덕구 가경동 1"))
+        assertEquals(Verdict.GRAB, v(3.4, 10, 14_400, c, "청주시 흥덕구 봉명동 1"))
+        assertEquals(Verdict.SKIP, v(3.4, 10, 14_400, c, "청주시 상당구 용암동 1"))
+    }
 }
