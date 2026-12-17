@@ -15,6 +15,11 @@ object Presets {
 
     private fun write(c: Context, o: JSONObject) = prefs(c).edit().putString("list", o.toString()).apply()
 
+    /** 마지막으로 불러오거나 저장한 프리셋 (활성 프리셋). 설정을 조금 고쳐도 계속 이 프리셋으로 본다. 없으면 빈 글자. */
+    fun active(c: Context): String = prefs(c).getString("active", "")?.takeIf { it in names(c) } ?: ""
+
+    private fun setActive(c: Context, name: String) = prefs(c).edit().putString("active", name).apply()
+
     /** 저장한 순서대로 이름. */
     fun names(c: Context): List<String> = all(c).keys().asSequence().toList()
 
@@ -23,10 +28,14 @@ object Presets {
         val n = name.trim()
         if (n.isEmpty()) return false
         write(c, all(c).put(n, JSONObject().put("config", body(cfg)).put("mapSets", mapSets)))
+        setActive(c, n)
         return true
     }
 
-    fun delete(c: Context, name: String) = write(c, all(c).also { it.remove(name) })
+    fun delete(c: Context, name: String) {
+        write(c, all(c).also { it.remove(name) })
+        if (prefs(c).getString("active", "") == name) setActive(c, "")
+    }
 
     /** 이름 바꾸기 (순서는 맨 뒤). 같은 이름이 이미 있거나 빈 이름이면 false. */
     fun rename(c: Context, old: String, name: String): Boolean {
@@ -36,6 +45,7 @@ object Presets {
         val v = o.optJSONObject(old) ?: return false
         o.remove(old)
         write(c, o.put(n, v))
+        if (prefs(c).getString("active", "") == old) setActive(c, n)
         return true
     }
 
@@ -48,6 +58,7 @@ object Presets {
         got.tmapPractice = now.tmapPractice
         ConfigStore.replace(c, got)
         p.optJSONObject("mapSets")?.let { MapSets.merge(c, it) }
+        setActive(c, name)
         return true
     }
 
