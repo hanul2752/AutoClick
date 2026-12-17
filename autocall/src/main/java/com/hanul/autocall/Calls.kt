@@ -807,6 +807,7 @@ object Judge {
         if (cfg.nearPrice > 0 && c.dest.isNotBlank()) {
             val why = Near.reason(context, c.dest, c.minutes, cfg)
             out += when {
+                farPlace(context, c, cfg) != null -> "· 인접동 규칙: 출발이나 도착에 군·읍·면·리가 있어 안 씀 (동 지역에서만)"
                 Near.here == null -> "· 인접동 규칙: 내 위치를 아직 모름 (위치 권한·위치 켜짐 확인)"
                 why == null -> "· 인접동 규칙: 도착지가 내 위치 근처가 아님 (또는 도착지 칸을 모름)"
                 else -> "· 인접동 규칙: $why → 칠한 곳이면 ${won(cfg.nearPrice)} 이상 수락"
