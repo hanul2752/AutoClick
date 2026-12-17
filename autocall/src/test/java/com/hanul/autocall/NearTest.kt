@@ -77,6 +77,14 @@ class NearTest {
         assertNull(Near.reason(null, "청주시 흥덕구 복대동", 8, on.apply { nearKm = 4.0; nearRatio = 0.0 }))
     }
 
+    /** 동 지역에서만: 군·읍·면·리가 출발이나 도착에 있으면(시외 할증 대상) 쓰지 않는다. */
+    @Test fun dongAreaOnly() {
+        me("100:100")
+        assertEquals(Verdict.GRAB, v("청주시 흥덕구 봉명동", 13_600).verdict)
+        val far = Judge.judge(null, Call(0.5, 20, 13_600, "청주시 청원구 오창읍 양청리", "청주시 흥덕구 봉명동", "청주시 흥덕구 봉명동"), cfg(), true)
+        assertEquals(Verdict.SKIP, far.verdict)
+    }
+
     @Test fun adjacency() {
         assertEquals(true, t.adjacentOf(a).contains(b))
         assertEquals(false, t.adjacentOf(a).contains(c))
