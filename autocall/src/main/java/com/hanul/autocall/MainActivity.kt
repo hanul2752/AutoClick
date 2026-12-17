@@ -905,17 +905,6 @@ class MainActivity : Activity() {
         e.gravity = Gravity.CENTER
     }
 
-    /** 밑줄 칸 (선우): 상자 없이 아래 선만. 흰 바탕 칠하기에서 빠지도록 COMPACT 표시. */
-    private fun underline(e: EditText) {
-        e.tag = COMPACT
-        e.background = android.graphics.drawable.LayerDrawable(arrayOf<android.graphics.drawable.Drawable>(
-            android.graphics.drawable.GradientDrawable().apply { setColor(Palette.ACCENT) },
-        )).apply { setLayerGravity(0, Gravity.BOTTOM); setLayerHeight(0, dp(2)) }
-        e.setPadding(dp(4), dp(10), dp(4), dp(8))
-        e.minHeight = dp(48)
-        e.gravity = Gravity.CENTER
-    }
-
     /** 분 → '5분' (예전에 초까지 넣은 값은 가까운 분으로). */
     private fun minSec(m: Double): String = "${Math.round(m)}분"
 
@@ -1133,11 +1122,11 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(4), dp(16), dp(8))
             addView(group("1. 요금설정", 0xFFE6EEF8.toInt()) {
                 addView(inlineRow("최대 출발지 거리", km, "km", 72), lp(MATCH, WRAP))
-                // 기본요금: '[5]분까지 [12000]원' 한 줄, 칸은 상자 대신 밑줄 (선우)
+                // 기본요금: '[5]분까지 [12000]원' 한 줄 (선우)
                 addView(fieldLabel("기본요금"))
                 addView(hbox(6).apply {
                     gravity = Gravity.CENTER_VERTICAL
-                    listOf(baseMinField, basePrice).forEach { underline(it) }
+                    listOf(baseMinField, basePrice).forEach { compact(it) }
                     addView(baseMinField, lp(dp(56), WRAP))
                     addView(unitLabel("분까지"))
                     addView(basePrice, lp(0, WRAP, 1f).apply { marginStart = dp(6) })
