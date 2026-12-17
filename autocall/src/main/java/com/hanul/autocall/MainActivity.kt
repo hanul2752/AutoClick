@@ -1266,9 +1266,11 @@ class MainActivity : Activity() {
         whiten(never)
         val cityField = textField(c.city, "예: 가마리", multi = true)
         detailBody.addView(group("시내로 보기", areaColor) {
-            addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
-            addView(cityField, lp(MATCH, WRAP))
-            addView(pickLink("시내로 보기 고르기 ›") { pick("시내로 보기", cityField) })
+            addView(card().apply {
+                addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
+                addView(cityField, lp(MATCH, WRAP))
+                addView(pickLink("시내로 보기 고르기 ›") { pick("시내로 보기", cityField) })
+            }, lp(MATCH, WRAP).apply { topMargin = dp(6) })
         }, lp(MATCH, WRAP))
         // 앱 동작은 상세 설정 밖, 늘 적용 (선우)
         box.addView(detail, lp(MATCH, WRAP).apply { topMargin = dp(6) })
