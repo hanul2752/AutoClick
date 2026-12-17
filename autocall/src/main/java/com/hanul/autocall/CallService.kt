@@ -128,7 +128,8 @@ class CallService : AccessibilityService() {
                 if (was) engine?.stop()
                 stopWatch()
                 CallLog.add(this, "운행", "'운행 시작' 누름 → " + (if (was) "새로고침 멈춤, " else "") + "운행 중", "", "화면", "")
-                setTrip(true)
+                // 운행 시작 뒤에도 그 앱을 지켜본다: 운행이 끝나 카카오는 '콜 리스트', 티맵은 새로고침이 보이면 '운행 중'을 끈다 (선우 12-17).
+                watchTrip(pkg, assigned = true)
             }
             TripButton.DONE -> {
                 if (now - lastDoneAsk < 5000) return
@@ -403,8 +404,11 @@ class CallService : AccessibilityService() {
             }
         }
         if (now > watchUntil) {
-            CallLog.add(this, "운행", "${WATCH_MS / 3_600_000}시간 동안 콜 대기 화면으로 안 돌아와 지켜보기 끝", "", "화면", "")
+            CallLog.add(this, "운행", "${WATCH_MS / 3_600_000}시간 동안 콜 대기 화면으로 안 돌아와 지켜보기 끝 → 대기", "", "화면", "")
             stopWatch()
+            // 지켜보기만 끝내고 '운행 중' 표시가 남지 않게 (선우 12-17).
+            if (onTrip) setTrip(false)
+            controller?.setRunning(false)
             return
         }
         main.postDelayed(watchTick, watchGapMs())
