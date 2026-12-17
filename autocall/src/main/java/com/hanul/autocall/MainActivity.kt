@@ -413,7 +413,7 @@ class MainActivity : Activity() {
                 "본 콜" to "상세에서 본 콜은 5분 동안 다시 열지 않습니다. 금액이 오르면 다시 엽니다.",
                 "수락 뒤" to "수락하면 찾기를 멈추고 플로팅 메뉴에 '운행 중'이 표시됩니다. 접었다 펴도 계속 보입니다. 운행이 끝나면 대기 상태가 되고, 다시 시작은 ▶를 직접 누릅니다.",
                 "플로팅 메뉴 위치 초기화" to "메뉴가 화면 밖으로 숨었을 때 누르면 처음 자리(오른쪽 위쪽)로 돌아옵니다. 저장을 누르지 않아도 바로 적용됩니다.",
-                "설정 프리셋" to "메인 화면에서 지금 설정 전체(지도 칸·지도 세팅 포함)를 이름을 붙여 저장해 두고, 이름 버튼을 누르면 바로 그 설정으로 바뀝니다. 불러오거나 저장한 프리셋이 ●로 표시되고, 설정을 고치면 '수정됨'이 뜹니다. '저장' 버튼은 지금 설정을 그 프리셋에 바로 덮어씁니다(자동 저장은 아닙니다). 길게 누르면 덮어쓰기·이름 바꾸기·삭제. 카카오·티맵 수동 수락 스위치는 바뀌지 않습니다. 폰에만 저장됩니다.",
+                "설정 프리셋" to "메인 화면에서 현재 설정 전체(지도 칸·지도 세팅 포함)를 이름을 붙여 저장해 두고, 이름 버튼을 누르면 바로 그 설정으로 바뀝니다. 불러오거나 저장한 프리셋이 ●로 표시되고, 설정을 고치면 '수정됨'이 뜹니다. '저장' 버튼은 현재 설정을 그 프리셋에 바로 덮어씁니다(자동 저장은 아닙니다). 길게 누르면 덮어쓰기·이름 바꾸기·삭제. 카카오·티맵 수동 수락 스위치는 바뀌지 않습니다. 폰에만 저장됩니다.",
                 "설정 공유" to "메인 화면 맨 아래 단추입니다. 콜수락지도·지역·요금 등 설정 전체를 파일 하나로 주고받습니다. PC에서 칠한 칸 파일도 가져올 수 있습니다.",
             ),
             "창만 띄워 두는 콜 (수락은 직접)" to listOf(
@@ -521,12 +521,12 @@ class MainActivity : Activity() {
 
     /**
      * 설정 프리셋 (선우 12-17): 이름 붙여 저장한 설정(지도 포함 전체)을 버튼 한 번으로 바꾼다.
-     * 버튼을 누르면 바로 적용, 길게 누르면 덮어쓰기·이름 바꾸기·삭제. '+ 지금 설정 저장'으로 계속 추가.
+     * 버튼을 누르면 바로 적용, 길게 누르면 덮어쓰기·이름 바꾸기·삭제. '+ 현재 설정 저장'으로 계속 추가.
      */
     private fun presetCard() = card().apply {
         addView(label("설정 프리셋", 17f, Palette.TEXT, HEAVY))
         val names = Presets.names(context)
-        if (names.isEmpty()) addView(label("지금 설정을 이름 붙여 저장해 두면 버튼 한 번으로 바꿀 수 있습니다. 불러온 프리셋은 ●로 표시되고, 설정을 고치면 '수정됨'과 함께 '저장' 버튼으로 한 번에 덮어씁니다.", 13f, Palette.TEXT2).apply { setPadding(0, dp(6), 0, dp(2)) })
+        if (names.isEmpty()) addView(label("현재 설정을 이름 붙여 저장해 두면 버튼 한 번으로 바꿀 수 있습니다. 불러온 프리셋은 ●로 표시되고, 설정을 고치면 '수정됨'과 함께 '저장' 버튼으로 한 번에 덮어씁니다.", 13f, Palette.TEXT2).apply { setPadding(0, dp(6), 0, dp(2)) })
         val active = Presets.active(context)
         names.forEach { name ->
             // 활성 프리셋: 마지막으로 불러오거나 저장한 것. 설정을 고쳐서 달라졌으면 '수정됨'을 붙이고 저장 버튼을 강조한다.
@@ -545,11 +545,11 @@ class MainActivity : Activity() {
                     val lost = active.isNotEmpty() && !Presets.matches(context, active, cfg)
                     if (lost) confirmAction("저장하지 않은 수정이 사라집니다. '$name'(으)로 바꾸시겠습니까?", "바꾸기") { load() } else load()
                 }.apply { setOnLongClickListener { presetMenu(name); true } }, lp(0, dp(48), 1f))
-                // 바로 저장 (선우): 이름을 다시 넣지 않고 지금 설정을 이 프리셋에 바로 덮어쓴다
-                addView(pillButton("저장", if (changed) Palette.ACCENT else Palette.SOFT, if (changed) Palette.CARD else Palette.ACCENT, heightDp = 48) { confirmAction("지금 설정을 '$name'에 덮어쓰시겠습니까?", "저장") { savePreset(name) } }, lp(dp(72), dp(48)))
+                // 바로 저장 (선우): 이름을 다시 넣지 않고 현재 설정을 이 프리셋에 바로 덮어쓴다
+                addView(pillButton("저장", if (changed) Palette.ACCENT else Palette.SOFT, if (changed) Palette.CARD else Palette.ACCENT, heightDp = 48) { confirmAction("현재 설정을 '$name'에 덮어쓰시겠습니까?", "저장") { savePreset(name) } }, lp(dp(72), dp(48)))
             }, lp(MATCH, dp(48)).apply { topMargin = dp(8) })
         }
-        addView(pillButton("+ 지금 설정 저장", Palette.SOFT, Palette.ACCENT, heightDp = 44) { askPresetName("") { n -> savePreset(n) } }, lp(MATCH, dp(44)).apply { topMargin = dp(10) })
+        addView(pillButton("+ 현재 설정 저장", Palette.SOFT, Palette.ACCENT, heightDp = 44) { askPresetName("") { n -> savePreset(n) } }, lp(MATCH, dp(44)).apply { topMargin = dp(10) })
     }
 
     /** 실수로 누르기 쉬운 버튼 앞에서 다시 묻는 창 (선우). */
@@ -591,9 +591,9 @@ class MainActivity : Activity() {
     private fun presetMenu(name: String) {
         AlertDialog.Builder(this)
             .setTitle(name)
-            .setItems(arrayOf("지금 설정으로 덮어쓰기", "이름 바꾸기", "삭제")) { _, i ->
+            .setItems(arrayOf("현재 설정으로 덮어쓰기", "이름 바꾸기", "삭제")) { _, i ->
                 when (i) {
-                    0 -> confirmAction("지금 설정을 '$name'에 덮어쓰시겠습니까?", "덮어쓰기") { savePreset(name) }
+                    0 -> confirmAction("현재 설정을 '$name'에 덮어쓰시겠습니까?", "덮어쓰기") { savePreset(name) }
                     1 -> askPresetName(name, rename = true) { n -> if (Presets.rename(this, name, n)) render() else Toast.makeText(this, "이름을 바꾸지 못했습니다", Toast.LENGTH_SHORT).show() }
                     else -> AlertDialog.Builder(this).setTitle("'$name'을(를) 삭제하시겠습니까?")
                         .setPositiveButton("삭제") { _, _ -> Presets.delete(this, name); render() }
@@ -817,8 +817,8 @@ class MainActivity : Activity() {
     }
 
     /**
-     * 설정 파일 가져오기 (선우): 지금 설정을 덮어쓰지 않고, 이름을 정해 새 프리셋으로 넣는다.
-     * 넣고 나면 '바로 적용할까요?'를 묻는다 (아니오면 지금 설정 유지).
+     * 설정 파일 가져오기 (선우): 현재 설정을 덮어쓰지 않고, 이름을 정해 새 프리셋으로 넣는다.
+     * 넣고 나면 '바로 적용할까요?'를 묻는다 (아니오면 현재 설정 유지).
      */
     private fun askImportPreset(got: Config, mapSets: org.json.JSONObject?) {
         val field = textField("", "프리셋 이름 (예: 친구 설정)")
@@ -836,10 +836,10 @@ class MainActivity : Activity() {
                 val go = {
                     Presets.addImported(this, n, got, mapSets)
                     render()
-                    // 가져온 뒤 바로 적용할지 묻는다. 아니오면 지금 설정 그대로.
+                    // 가져온 뒤 바로 적용할지 묻는다. 아니오면 현재 설정 그대로.
                     AlertDialog.Builder(this)
                         .setTitle("'$n' 프리셋으로 가져왔습니다")
-                        .setMessage("이 프리셋으로 지금 바로 적용하시겠습니까?\n아니오를 누르면 지금 설정을 그대로 두고, 프리셋 버튼을 눌러 나중에 적용할 수 있습니다.")
+                        .setMessage("이 프리셋으로 지금 바로 적용하시겠습니까?\n아니오를 누르면 현재 설정을 그대로 두고, 프리셋 버튼을 눌러 나중에 적용할 수 있습니다.")
                         .setPositiveButton("예") { _, _ ->
                             if (Presets.apply(this, n)) { render(); Toast.makeText(this, "'$n' 설정으로 바꿨습니다", Toast.LENGTH_SHORT).show() }
                         }
