@@ -32,18 +32,13 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
     private val path = Path()
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
 
-    /** 바로콜 마크 (앱 아이콘): 운전대 + 번개. 번개는 찾는 중에만 반짝인다 (선우 요청). */
+    /** 바로콜 마크 (앱 아이콘): 번개. 번개는 찾는 중에만 반짝인다 (선우 요청). */
     private fun drawMark(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         // 앱 아이콘과 같은 크기: 번개 끝이 동그라미 밖으로 나가지 않을 만큼 꽉 차게 (테두리 없음, 선우).
         val k = minOf(width, height) / 82f
         fun x(v: Float) = cx + (v - 54f) * 0.9f * k
         fun y(v: Float) = cy + (v - 54f) * 0.9f * k
-        line.color = color
-        line.strokeWidth = 7f * 0.9f * k
-        canvas.drawCircle(cx, cy, 33f * 0.9f * k, line)
-        canvas.drawLine(x(23f), y(54f), x(42f), y(54f), line)
-        canvas.drawLine(x(66f), y(54f), x(85f), y(54f), line)
-        canvas.drawLine(x(54f), y(66f), x(54f), y(87f), line)
+        // 번개 뒤 운전대(핸들)는 그리지 않는다: 번개 사이로 흰 점처럼 보였다 (선우 12-17).
         path.reset()
         path.moveTo(x(66f), y(14f)); path.lineTo(x(32f), y(60f)); path.lineTo(x(52f), y(60f))
         path.lineTo(x(42f), y(94f)); path.lineTo(x(78f), y(46f)); path.lineTo(x(58f), y(46f)); path.close()

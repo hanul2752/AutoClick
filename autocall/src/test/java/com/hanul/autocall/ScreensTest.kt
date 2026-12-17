@@ -119,7 +119,7 @@ class ScreensTest {
         assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { basePrice = 16_000; stepDownOn = false }, false).verdict)
     }
 
-    @Test fun listPanel_noGo() {
+    @Test fun listPanel() {
         Korea.use(korea)
         val c = CallReader.list(snap(listPanel), listOf("새로고침")).single()
         assertEquals("청주시흥덕구 신성동 신성교회", c.dest)
@@ -127,12 +127,6 @@ class ScreensTest {
         assertEquals(16, c.minutes)
         // 운행 16분 → 18,400 ≤ 20,000 → 잡음
         assertEquals(Verdict.GRAB, judge(c, false))
-        // 흥덕구를 운행하지 않는 지역으로 → 안 잡음
-        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 흥덕구" }, false).verdict)
-        // 충청북도 전체를 빼도 안 잡음
-        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도" }, false).verdict)
-        // 다른 구는 상관없음
-        assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 상당구" }, false).verdict)
     }
 
     /** 프로 단독배정 상세 (세로 1080x2520, 아래쪽 창, 버튼 '단독배정 수락') — 선우 12-12 18:41 기록 그대로. */
@@ -179,8 +173,6 @@ class ScreensTest {
         assertEquals(2.0, c.startKm!!, 0.001)
         // 운행 15분 → 16,000 ≤ 24,000 → 잡음 (제휴도 일반 콜과 같게)
         assertEquals(Verdict.GRAB, judge(c, true))
-        // 내수읍을 운행하지 않는 지역으로 → 안 잡음
-        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 청원구 내수읍" }, true).verdict)
         // 비선호지역 설정 금액 25,000 > 24,000 (계산 16,000은 넘음) → 수락 안 하고 열어 둠, 24,000이면 잡음, 10,000이면 최소 수락 요금(16,000)으로
         fun dis(p: Int) = Config.defaults().apply { dislikes += FixedArea(name = "내수", places = "충청북도 청주시 청원구", price = p) }
         assertEquals(Verdict.OPEN, Judge.judge(null, c, dis(25000), true).verdict)
@@ -254,9 +246,6 @@ class ScreensTest {
     @Test fun innovationCity_jincheon() {
         Korea.use(korea)
         assertEquals(Verdict.GRAB, judge(call("충북 진천군 덕산읍 혁신도시아파트", price = 20000), true))
-        val c = Config.defaults().apply { noGo += "충청북도 진천군 덕산읍" }
-        assertEquals(Verdict.SKIP, Judge.judge(null, call("충북 진천군 덕산읍 혁신도시아파트", price = 20000), c, true).verdict)
-        assertEquals(Verdict.GRAB, Judge.judge(null, call("충북 진천군 진천읍 읍내리", price = 20000), c, true).verdict)
     }
 
     @Test fun jincheon_duchonri_grab() =
@@ -265,33 +254,7 @@ class ScreensTest {
     @Test fun innovationCity_eumseong_grab() =
         assertEquals(Verdict.GRAB, judge(call("충북 음성군 맹동면 두성리", price = 20000), true))
 
-    /** 같은 이름 지역(봉명동: 청주 흥덕구·천안 동남구·대전 유성구)은 시·군·구로 가린다. */
-    @Test fun sameName_bongmyeong() {
-        Korea.use(korea)
-        Regions.use(Regions.build(java.io.File("src/main/assets/regions.tsv").readLines()))
-        val c = Config.defaults().apply { noGo += "충청북도 청주시 흥덕구" }
-        fun v(dest: String) = Judge.judge(null, call(dest, price = 40000), c, true).verdict
-        assertEquals(Verdict.GRAB, v("대전시 유성구 봉명동"))
-        assertEquals(Verdict.GRAB, v("천안시동남구 봉명동"))
-        assertEquals(Verdict.SKIP, v("청주시흥덕구 봉명동"))
-        assertEquals(Verdict.SKIP, v("청주 봉명동"))
-        // 시·군·구 없이 동만 있으면 가까운(청주) 것으로 본다
-        assertEquals(Verdict.SKIP, v("봉명동 123"))
-        // 대전을 빼면 대전 봉명동만 빠진다
-        val d = Config.defaults().apply { noGo += "대전광역시" }
-        assertEquals(Verdict.SKIP, Judge.judge(null, call("대전시 유성구 봉명동", price = 40000), d, true).verdict)
-        assertEquals(Verdict.GRAB, Judge.judge(null, call("청주시흥덕구 봉명동", price = 40000), d, true).verdict)
-    }
 
-    @Test fun myeon_and_eup_noGo() {
-        Korea.use(korea)
-        val c = Config.defaults().apply { noGo += "충청북도 청주시 상당구"; noGo += "충청북도 청주시 청원구 오창읍" }
-        fun v(dest: String) = Judge.judge(null, call(dest, price = 40000), c, true).verdict
-        assertEquals(Verdict.SKIP, v("청주시상당구 미원면 미원리"))
-        assertEquals(Verdict.SKIP, v("청주시청원구 오창읍여천리"))
-        assertEquals(Verdict.GRAB, v("청주시청원구 율량동"))
-        assertEquals(Verdict.GRAB, v("청주시흥덕구 복대동"))
-    }
 
     @Test fun roadOnly_timeFare() {
         assertEquals(Verdict.GRAB, judge(call("청주시흥덕구 2순환로 1234"), true))
@@ -321,17 +284,6 @@ class ScreensTest {
         assertEquals("청주흥덕구복대동", Text.norm("충북 청주 흥덕구 복대동"))
     }
 
-    @Test fun noGo_province_and_otherCity() {
-        Korea.use(korea)
-        val c = Config.defaults().apply { noGo += "전라남도"; noGo += "대전광역시" }
-        fun v(dest: String, min: Int = 60) = Judge.judge(null, call(dest, min = min, price = 60000), c, true).verdict
-        assertEquals(Verdict.SKIP, v("전남 목포시 용해동"))
-        assertEquals(Verdict.SKIP, v("목포시 상동"))
-        assertEquals(Verdict.SKIP, v("대전시 유성구 대학로 99"))
-        // 운행하지 않는 지역이 아니면 운행 시간으로 판단 (60분 → 41,600원)
-        assertEquals(Verdict.GRAB, v("충북 진천군 문백면 구곡리"))
-        assertEquals(Verdict.GRAB, v("전북 전주시 완산구 효자동"))
-    }
 
     // endregion
 
@@ -349,10 +301,6 @@ class ScreensTest {
         assertEquals(true, Engine.waitScreen(wait))
     }
 
-    @Test fun noGoWithBuildingGlued() {
-        val c = Call(1.0, 30, 50_000, "가경동", "오송읍오송역서한이다음노블리스아파트", "가경동 오송읍오송역서한이다음노블리스아파트 50,000원")
-        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }, false).verdict)
-    }
 
     /** 상세에서 도착 주소가 '읍까지'와 '아파트 이름' 두 칸으로 나뉜 콜: 둘을 이어 읽어 오송읍으로 판단. */
     @Test fun detail_destSplitIntoAddressAndApartment() {
@@ -367,8 +315,6 @@ class ScreensTest {
         assertEquals("충북 청주시 흥덕구 오송읍 오송역서한이다음노블리스아파트", c.dest)
         assertEquals("청주시 흥덕구 가경동", c.start)
         assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults(), true).verdict)
-        val no = Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }
-        assertEquals(Verdict.SKIP, Judge.judge(null, c, no, true).verdict)
     }
 
     /** 사진(12/9 21:24) 콜 그대로: 도착지에 동 없이 도로명만. 예전엔 '콜 선택 지역 밖'으로 안 잡음 → 이제 잡음. */
@@ -377,7 +323,6 @@ class ScreensTest {
         val c = Call(0.3, 4, 12_800, "", d, "0.3km $d 4분 12,800원")
         val j = Judge.judge(null, c, Config.defaults(), true)
         assertEquals(j.reason, Verdict.GRAB, j.verdict)
-        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 흥덕구" }, true).verdict)
     }
 
     /** 읍 뒤에 상세주소 대신 아파트 이름만 있는 도착지. */
@@ -385,7 +330,6 @@ class ScreensTest {
         val d = "충북 청주시 흥덕구 오송읍 오송역서한이다음노블리스아파트"
         val c = Call(0.3, 20, 30_000, "", d, "0.3km $d 20분 30,000원")
         assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults(), true).verdict)
-        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }, true).verdict)
     }
 
     /** 고정 금액 지역 '흥덕구 봉명동': 도착지에서 구와 동 사이에 도로명이 끼어 있어도 맞음. */
@@ -398,19 +342,4 @@ class ScreensTest {
         assertEquals(null, Judge.place("충남 천안시 동남구 봉명동", listOf("흥덕구 봉명동")))
     }
 
-    /** 도로명이 어디에 있든 지역(시·구·읍)은 같게 읽음. */
-    @Test fun roadAnywhere_sameArea() {
-        val no = Config.defaults().apply { noGo += "충청북도 청주시 흥덕구 오송읍" }
-        for (d in listOf(
-            "충북 청주시 흥덕구 오송읍 오송생명14로 217",
-            "충북 청주시 흥덕구 오송읍 오송역서한이다음노블리스아파트",
-            "충북 청주시 흥덕구 오송생명14로 217 오송읍",
-            "청주시흥덕구 오송읍",
-        )) {
-            val c = Call(0.3, 20, 30_000, "", d, "")
-            assertEquals(d, Verdict.SKIP, Judge.judge(null, c, no, true).verdict)
-        }
-        val c = Call(0.3, 20, 30_000, "", "충북 청주시 흥덕구 덕암로103번길 28", "")
-        assertEquals(Verdict.GRAB, Judge.judge(null, c, no, true).verdict)
-    }
 }

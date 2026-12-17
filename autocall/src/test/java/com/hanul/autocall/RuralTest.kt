@@ -7,7 +7,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 
-/** 군·읍·면 대기: 군·읍·면(리 포함)으로 가는 콜이 설정 금액 미만이면 조건이 맞아도 열기만. */
+/** 군·읍·면 이름 읽기와 시외 할증. */
 class RuralTest {
     @Before fun load() {
         Korea.use(Korea.build(File("src/main/assets/korea.tsv").readLines()))
@@ -26,28 +26,28 @@ class RuralTest {
         assertNull(Judge.rural(null, "청주시 흥덕구 가경동 평양냉면"))
     }
 
-    @Test fun waitUnderPrice() {
-        // 운행 10분 최소 수락 요금 14,400원: 조건은 맞지만 20,000원 미만이라 열기만 (자동 닫기 시간)
-        val a = j("청주시 청원구 오창읍 양청리 1", 15000)
-        assertEquals(Verdict.OPEN, a.verdict)
-        // 20,000원 이상이면 보통대로 수락
-        assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 20000).verdict)
+    /** 17번: 군·읍·면 2만원 미만 대기 삭제. 군·읍·면은 비선호지역에 넣어야 따로 판단. */
+    @Test fun noRuralWaitAnymore() {
+        // 운행 10분 최소 수락 요금 14,400원: 조건이 맞으면 2만원 미만이어도 수락
+        assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 15000).verdict)
         // 조건이 안 맞으면 그대로 안 잡음
         assertEquals(Verdict.SKIP, j("청주시 청원구 오창읍 양청리 1", 14000).verdict)
-        // 동 지역은 상관없음
-        assertEquals(Verdict.GRAB, j("청주시 상당구 용암동 1", 15000).verdict)
+        // 비선호지역에 넣으면 설정 금액(2만원) 미만은 열어 둠
+        val c = Config.defaults().apply { tmapPractice = false; stepDownOn = false; dislikes += FixedArea(name = "오창읍", places = "오창읍", price = 20_000) }
+        assertEquals(Verdict.OPEN, j("청주시 청원구 오창읍 양청리 1", 15000, c).verdict)
+        assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 20000, c).verdict)
     }
 
     @Test fun fare() {
         // 시외 할증 켜면: 운행 10분 14,400원 + 10분 × 150원 = 15,900원 이상
         val c = Config.defaults().apply { tmapPractice = false; ruralFareOn = true; stepDownOn = false }
         assertEquals(Verdict.SKIP, j("청주시 청원구 오창읍 양청리 1", 15800, c).verdict)
-        assertEquals(Verdict.OPEN, j("청주시 청원구 오창읍 양청리 1", 15900, c).verdict) // 2만원 미만이라 대기
+        assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 15900, c).verdict)
         assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 20000, c).verdict)
         // 동 지역은 할증 없음
         assertEquals(Verdict.GRAB, j("청주시 상당구 용암동 1", 14400, c).verdict)
         // 끄면 예전처럼
-        assertEquals(Verdict.OPEN, j("청주시 청원구 오창읍 양청리 1", 14400).verdict)
+        assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 14400).verdict)
     }
     @Test fun fareFromStart() {
         // 출발지가 읍이고 도착지가 동이어도 할증 (양방향)

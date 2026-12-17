@@ -33,7 +33,7 @@ class Node(
 )
 
 /** 지금 화면 한 장: 앱 창들의 노드. */
-class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
+class Snapshot(val nodes: List<Node>, val packages: Set<String>, val arriving: Boolean = false) {
     /** 한 앱의 노드만. */
     fun only(pkg: String?): Snapshot = if (pkg == null) this else Snapshot(nodes.filter { it.pkg == pkg }, setOf(pkg))
 
@@ -83,7 +83,17 @@ class Snapshot(val nodes: List<Node>, val packages: Set<String>) {
             // 화면 폭은 지금 실제 폭으로 ([Screen.size]는 회전·폴드 펼침 직후 잠깐 예전 폭을 줄 수 있어, 그 사이
             // 넓어진 화면 오른쪽 글자(가로 화면의 콜카드·수락 버튼)를 '화면 밖'으로 버릴 수 있었다).
             val width = runCatching { Screen.now(service).x }.getOrDefault(0)
-            return Snapshot(onScreen(out, width), pkgs)
+            return Snapshot(onScreen(out, width), pkgs, arriving(out, width))
+        }
+
+        /**
+         * 콜카드가 옆에서 밀려 들어오는 중인지: 화면 밖에 카드 글자 '출발'·'도착'이 둘 다 있다 (선우 3번).
+         * 이때는 아직 카드를 누를 수 없으니(화면 안에 들어와야 누름) 새로고침 터치만 잠깐 미룬다 ([Engine] CARD_ARRIVE_MS).
+         */
+        fun arriving(nodes: List<Node>, width: Int): Boolean {
+            if (width <= 0) return false
+            val off = nodes.filter { !it.desc && it.bounds.centerX() !in 0 until width }.map { Text.norm(it.text) }
+            return "출발" in off && "도착" in off
         }
 
         /**
@@ -540,7 +550,7 @@ object Judge {
     /**
      * 탈출모드 (선우): 콜 없는 시외에서 시내로 돌아올 때.
      * 칠한 칸이 있는 시·군에서는 콜수락지도에 칠한 칸만 (선우 12-11: 탈출이어도 안 가는 곳은 안 감).
-     * 칠한 칸이 없는 곳이면 도착지가 '동'인 콜만 (군·읍·면·리 제외), 운행 제외 지역은 지킨다.
+     * 지도에 칠한 칸이 아예 없으면 도착지가 '동'인 콜만 (군·읍·면·리 제외).
      * 금액은 평소 계산(단계·업단가·할증·비선호)을 무시하고 기본 시간까지 기본 금액, 그 뒤 1분당 [Config.ESCAPE_FARE]원.
      */
     private fun escape(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
@@ -550,10 +560,10 @@ object Judge {
             "?" -> return if (final) Judgement(Verdict.SKIP, "탈출모드: 지도 칸을 몰라 안 잡음") else Judgement(Verdict.MAYBE, "탈출모드: 지도 칸을 모름")
             CellBook.TOWN -> return if (final) Judgement(Verdict.OPEN, "탈출모드: 읍·면까지만 나옴 → ${cfg.closeSec}초 열어 두고 수락은 직접") else Judgement(Verdict.MAYBE, "탈출모드: 읍·면까지만 나옴")
             null -> {
+                // 지도에 칠한 칸이 하나라도 있으면 안 칠한 곳은 안 감 (선우: 칠한 곳=자동 수락).
+                if (cfg.cells.isNotEmpty()) return Judgement(Verdict.SKIP, "탈출모드: 칠하지 않은 곳")
                 rural(context, c.dest)?.let { return Judgement(Verdict.SKIP, "탈출모드: 군·읍·면 '$it' 도착") }
-                val dong = dong(context, c.dest) ?: return if (final) Judgement(Verdict.SKIP, "탈출모드: 도착지가 동이 아님") else Judgement(Verdict.MAYBE, "탈출모드: 동인지 모름")
-                Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행 제외 지역 '${Korea.short(it)}'") }
-                dong
+                dong(context, c.dest) ?: return if (final) Judgement(Verdict.SKIP, "탈출모드: 도착지가 동이 아님") else Judgement(Verdict.MAYBE, "탈출모드: 동인지 모름")
             }
             else -> return Judgement(Verdict.SKIP, "탈출모드: 칠하지 않은 칸")
         }
@@ -608,13 +618,6 @@ object Judge {
         if (!cfg.ruralFareOn || c.minutes == null) return null
         val r = farPlace(context, c, cfg) ?: return null
         return r to c.minutes * cfg.ruralFare
-    }
-
-    /** 군·읍·면 대기에 걸리면 그 지역 이름 (켜져 있고, 금액이 설정 금액 미만). */
-    fun ruralWait(context: android.content.Context?, c: Call, cfg: Config): String? {
-        if (!cfg.ruralOn || cfg.ruralPrice <= 0 || c.price == null || c.price >= cfg.ruralPrice) return null
-        if (city(context, c.dest, cfg)) return null
-        return rural(context, c.dest)
     }
 
     /** 금액이 기본요금(최소 금액) 이하면 그 설명, 아니면 null. 이런 콜은 수락은 직접 (선우). */
@@ -672,12 +675,14 @@ object Judge {
         if (cfg.escapeOn) return escape(context, c, cfg, final)
         // 지도 칸: 칠한 칸이 있는 시·군에서는 칠한 칸(가는 곳)만.
         val cell = CellBook.judge(context, c.dest, cfg.cells)
-        // 운행 제외 지역 (도·시·군·구·읍). 단, 지도에서 칠한 칸(가는 곳)이면 칠한 칸이 먼저 (선우 규칙).
-        if (cell != "") Korea.match(context, c.dest, cfg.noGo)?.let { return Judgement(Verdict.SKIP, "운행 제외 지역 '${Korea.short(it)}'") }
+        // 안 칠한 곳은 수동 수락 (선우): 금액 조건이 맞아도 열어 두고 수락은 직접. 단 비선호지역이고 설정 금액 이상이면 자동 수락.
+        // 지도에 칠한 칸이 하나도 없으면(지도 안 씀) 예전처럼 지도와 상관없이 판정.
+        var unpainted = false
         when (cell) {
-            null, "", CellBook.TOWN -> {}
-            "?" -> return if (final) Judgement(Verdict.SKIP, "지도 칸을 몰라 안 잡음") else Judgement(Verdict.MAYBE, "지도 칸을 모름")
-            else -> return Judgement(Verdict.SKIP, "칠하지 않은 칸")
+            "", CellBook.TOWN -> {}
+            null -> unpainted = cfg.cells.isNotEmpty()
+            "?" -> if (final) unpainted = true else return Judgement(Verdict.MAYBE, "지도 칸을 모름")
+            else -> unpainted = true
         }
         if (c.price == null) return later(final, "금액을 못 읽음")
         val base = cfg.needPrice(c.minutes) ?: return later(final, "운행 시간을 못 읽음")
@@ -709,17 +714,15 @@ object Judge {
                 Judgement(Verdict.OPEN, "$why → ${cfg.closeSec}초 열어 두고 수락은 직접")
             else Judgement(Verdict.MAYBE, "도착지가 잘림")
         }
-        // 목록에서 도착지가 잘렸으면 운행 제외 지역이 가려졌을 수 있어 열어서 본다.
+        // 목록에서 도착지가 잘렸으면 도착지 일부가 가려졌을 수 있어 열어서 본다.
         if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
         val label = (if (c.price < calc) "운행 ${c.minutes}분$plus %,d원 · 구간 할인 %,d원 이상".format(calc, need)
             else "운행 ${c.minutes}분$plus %,d원 이상".format(need)) +
             (dis?.takeIf { it.price > calc - down }?.let { " (비선호 '${it.name}' 설정 금액)" } ?: "")
-        // 군·읍·면: 설정 금액 미만이면 조건이 맞아도 수락은 직접 (설정한 시간 열어 둠).
-        ruralWait(context, c, cfg)?.let { r ->
-            return Judgement(Verdict.OPEN, "$label · 군·읍·면 '$r' %,d원 미만 → ${cfg.closeSec}초 열어 두고 수락은 직접".format(cfg.ruralPrice))
-        }
         // 기본요금(최소 금액, 예: 12,000원) 이하 콜은 조건이 맞아도 수락은 직접 (선우).
         lowPrice(c, cfg)?.let { return Judgement(Verdict.OPEN, "$label · $it → ${cfg.closeSec}초 열어 두고 수락은 직접") }
+        // 안 칠한 곳: 비선호지역(설정 금액 이상, 위에서 확인됨)이 아니면 수락은 직접.
+        if (unpainted && dis == null) return Judgement(Verdict.OPEN, "$label · 칠하지 않은 곳 → ${cfg.closeSec}초 열어 두고 수락은 직접")
         // 읍·면까지만 나온 도착지 (선우): 목록이면 상세를 열어 상세 주소로 보고, 상세도 읍·면까지만이면 열어 두고 수락은 직접.
         if (cell == CellBook.TOWN) return if (final) Judgement(Verdict.OPEN, "$label · 읍·면까지만 나옴 → ${cfg.closeSec}초 열어 두고 수락은 직접")
             else Judgement(Verdict.MAYBE, "$label · 읍·면까지만 나옴 → 상세 주소로 확인")
@@ -757,20 +760,13 @@ object Judge {
                 at.size == 1 -> "· 도착지 지역: ${at[0].fullName}"
                 else -> "· 도착지 지역 후보: " + at.joinToString(", ") { it.fullName }
             }
-            val no = Korea.match(context, c.dest, cfg.noGo)
-            val painted = cfg.cells.isNotEmpty() && CellBook.judge(context, c.dest, cfg.cells) == ""
-            out += when {
-                no == null -> "✓ 운행 제외 지역 아님"
-                painted -> "✓ 운행 제외 지역 '${Korea.short(no)}'이지만 칠한 칸이라 가는 곳"
-                else -> "✗ 운행 제외 지역 '${Korea.short(no)}'"
-            }
             if (cfg.cells.isNotEmpty()) CellBook.dongNote(context, c.dest, cfg.cells)?.let { out += "· $it" }
             if (cfg.cells.isNotEmpty()) out += when (CellBook.judge(context, c.dest, cfg.cells)) {
-                null -> "· 지도 칸: 칠한 칸이 없는 지역 (또는 칸 자료 없음)"
+                null -> "· 지도 칸: 칠한 칸이 없는 지역 → 칠하지 않은 곳 (조건이 맞아도 열어 두고 수락은 직접, 비선호지역 설정 금액 이상이면 자동)"
                 "" -> "✓ 지도 칸: 칠한 칸(가는 곳)"
-                "?" -> "✗ 지도 칸을 몰라 안 잡음"
+                "?" -> "· 지도 칸을 모름 → 칠하지 않은 곳처럼 (조건이 맞아도 열어 두고 수락은 직접)"
                 CellBook.TOWN -> "· 지도 칸: 읍·면까지만 나옴 → 조건이 맞으면 열어 두고 수락은 직접"
-                else -> "✗ 지도 칸: 칠하지 않은 칸"
+                else -> "· 지도 칸: 칠하지 않은 칸 → 조건이 맞아도 열어 두고 수락은 직접 (비선호지역 설정 금액 이상이면 자동)"
             }
         }
         val up = cfg.upFor(c.minutes)
@@ -794,10 +790,6 @@ object Judge {
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
         }
         lowPrice(c, cfg)?.let { out += "· $it → 조건이 맞아도 ${cfg.closeSec}초 열어 두고 수락은 직접" }
-        if (cfg.ruralOn && c.dest.isNotBlank() && !city(context, c.dest, cfg)) rural(context, c.dest)?.let { r ->
-            out += if (c.price != null && c.price < cfg.ruralPrice) "· 군·읍·면 '$r': ${won(cfg.ruralPrice)} 미만 → 조건이 맞아도 ${cfg.closeSec}초 열어 두고 수락은 직접"
-            else "✓ 군·읍·면 '$r': ${won(cfg.ruralPrice)} 이상이라 보통대로"
-        }
         // 수동 수락이 켜져 있으면 위 '제휴콜 수동 수락' 줄이 이미 있음. 꺼져 있을 때만 일반 콜처럼 자동 수락임을 적는다.
         if (affiliate(c) && !cfg.manualAffiliate) out += "· 제휴콜: 수동 수락 꺼짐 → 일반 콜과 같게 자동 수락"
         openWord(c)?.let { out += "· '$it' → 조건이 맞아도 열기만 (자동 닫기 시간 뒤 닫음)" }

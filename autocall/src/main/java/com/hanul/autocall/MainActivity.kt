@@ -50,9 +50,41 @@ class MainActivity : Activity() {
             addView(scroll, lp(MATCH, 0, 1f))
             addView(tabBar, lp(MATCH, WRAP))
         }
-        setContentView(root)
+        val frame = FrameLayout(this).apply { addView(root, FrameLayout.LayoutParams(MATCH, MATCH)) }
+        setContentView(frame)
         applyInsets(scroll, top = true, bottom = false)
         applyInsets(tabBar, top = false, bottom = true)
+        // 바로콜을 처음 열 때(앱을 새로 켤 때)만 번개가 반짝이는 큰 마크가 3초 로딩 효과 (선우 12-17). 콜 잡기와는 상관없는 화면 효과.
+        if (savedInstanceState == null && !splashShown) {
+            splashShown = true
+            frame.addView(splashView(), FrameLayout.LayoutParams(MATCH, MATCH))
+            val splash = frame.getChildAt(frame.childCount - 1)
+            splash.postDelayed({
+                splash.animate().alpha(0f).setDuration(250).withEndAction { frame.removeView(splash) }.start()
+            }, 3000)
+        }
+    }
+
+    /** 시작 화면: 번개가 반짝이는 큰 마크 + 도는 테두리. 화면을 누르면 바로 걷지 않는다(3초 고정). */
+    private fun splashView() = FrameLayout(this).apply {
+        setBackgroundColor(Palette.BG)
+        isClickable = true
+        val size = dp(200)
+        val mark = FrameLayout(context).apply {
+            background = oval(Palette.ACCENT)
+            addView(StateIcon(context, dp(10).toFloat()).apply {
+                shape = StateIcon.Shape.MARK
+                color = Palette.ON_DARK
+                markBg = Palette.ACCENT
+                blink = true
+            }, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(Spinner(context, dp(6).toFloat(), Palette.ON_DARK).apply { spin(true) }, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+        addView(vbox(16).apply {
+            gravity = Gravity.CENTER
+            addView(mark, lp(size, size))
+            addView(label("바로콜", 24f, Palette.TEXT, HEAVY).apply { gravity = Gravity.CENTER })
+        }, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -101,6 +133,7 @@ class MainActivity : Activity() {
                 content.addView(startCard())
                 content.addView(commonCard())
                 content.addView(lookCard())
+                content.addView(shareCard())
                 content.addView(logCard())
             }
             2 -> {
@@ -186,12 +219,12 @@ class MainActivity : Activity() {
         val svc = CallService.instance
         val state = when {
             svc == null -> "접근성 서비스가 꺼져 있습니다"
-            svc.running -> if (cfg.practice || cfg.tmapPractice) "테스트 모드" else "콜 찾는 중"
+            svc.running -> if (cfg.practice || cfg.tmapPractice) "수동 수락 모드" else "콜 찾는 중"
             svc.showing -> "메뉴가 떠 있습니다"
             else -> "대기 중"
         }
         addView(label(state, 13f, Palette.TEXT2, MEDIUM).apply { gravity = Gravity.CENTER })
-        // 바로콜 마크 (선우 12-12): 작동 중이면 번개 반짝임, 아니면 마크만. 바탕 실전 빨강 / 테스트 녹색.
+        // 바로콜 마크 (선우 12-12): 작동 중이면 번개 반짝임, 아니면 마크만. 바탕 실전 빨강 / 수동 수락 녹색.
         val test = cfg.practice || cfg.tmapPractice
         val running = svc?.running == true
         val markBg = if (test) TEST_GREEN else Palette.ACCENT
@@ -220,15 +253,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(12), 0, dp(2))
         })
         addView(label("콜 리스트 화면에서 메뉴의 ▶를 누르십시오", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
-        // 할인·시외 할증·업단가 바로 켜고 끄기 (선우). 기본설정의 같은 항목과 같은 값. 바꾸는 즉시 저장.
-        addView(quickRows(), lp(MATCH, WRAP))
-        // 테스트 모드 두 줄: 켜면 새로고침하며 콜을 찾고 판단만, 수락은 안 누름. 바꾸는 즉시 저장.
-        addView(switchRow("카카오 테스트 모드", cfg.practice, box = APPLY) { on ->
-            cfg.practice = on; save(); render()
-        }.apply { setPadding(dp(8), dp(4), dp(8), 0) }, lp(MATCH, WRAP))
-        addView(switchRow("티맵 테스트 모드", cfg.tmapPractice, box = APPLY) { on ->
-            cfg.tmapPractice = on; save(); render()
-        }.apply { setPadding(dp(8), 0, dp(8), 0) }, lp(MATCH, WRAP))
+        addView(boxMenu(), lp(MATCH, WRAP).apply { topMargin = dp(10) })
         // 테스트 모드일 때 안내 글자는 삭제 (선우). 실전일 때만 표시.
         if (!cfg.practice) addView(label("실전 · 자동 수락 모드", 13f, Palette.ACCENT, HEAVY).apply {
             gravity = Gravity.CENTER
@@ -240,29 +265,47 @@ class MainActivity : Activity() {
     /** 메인 화면 체크박스 뒤 글씨 (선우 12-13). */
     private val APPLY = "적용"
 
+    /** 눌러서 켜고 끄는 박스 하나: 켜짐은 색을 채우고 흰 글자, 꺼짐은 흰 바탕 (선우 12-17). */
+    private fun toggleBox(name: String, on: Boolean, color: Int = Palette.ACCENT, enabled: Boolean = true, onChange: (Boolean) -> Unit) =
+        label(name, 14f, if (on) Palette.CARD else Palette.TEXT, HEAVY).apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(52)
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            background = pressable(roundRect(if (on) color else Palette.CARD, dp(16).toFloat(), dp(2), if (on) color else Palette.LINE))
+            isClickable = enabled
+            alpha = if (enabled) 1f else 0.35f
+            setOnClickListener { onChange(!on) }
+        }
+
+    private fun boxRow(vararg boxes: View) = hbox(8).apply {
+        boxes.forEach { addView(it, lp(0, WRAP, 1f)) }
+    }
+
     /**
-     * 메인 요금 칸: 구간 할인 · 시외 할증 · 업단가 · 탈출모드 (이름 왼쪽, 체크 오른쪽 — 앱 전체 같은 모양, 선우 12-12).
-     * 업단가 켜면 구간 할인 꺼짐, 끄면 켜짐 (함께 안 켜짐). 탈출모드를 켜면 세 칸이 꺼지고 흐리게, 끄면 켜기 전 체크로 돌아옴.
+     * 메인 박스 메뉴 (선우 12-17), 박스를 누르면 바로 켜고 끈 값이 저장된다.
+     * 1줄 카카오 수동·티맵 수동 / 2줄 구간 할인·시외 할증·업단가 / 3줄 오픈콜 수동·제휴콜 수동·탈출모드.
+     * 업단가 켜면 구간 할인 꺼짐, 끄면 켜짐 (함께 안 켜짐). 탈출모드를 켜면 2줄이 꺼지고 흐리게, 끄면 켜기 전 체크로 돌아옴.
      */
-    private fun quickRows() = vbox(0).apply {
-        setPadding(dp(8), dp(4), dp(8), 0)
+    private fun boxMenu() = vbox(8).apply {
         val esc = cfg.escapeOn
-        val items = listOf<Triple<String, Boolean, (Boolean) -> Unit>>(
-            Triple("구간 할인", cfg.stepDownOn) { on -> cfg.setStepDown(on) },
-            Triple("시외 할증", cfg.ruralFareOn) { on -> cfg.ruralFareOn = on },
-            Triple("업단가", cfg.upOn) { on -> cfg.setUp(on) },
-        )
-        for ((name, checked, set) in items) addView(switchRow(name, checked, box = APPLY) { v -> set(v); save(); render() }.apply {
-            if (esc) {
-                alpha = 0.35f
-                (getChildAt(1) as? CheckBox)?.isEnabled = false
-            }
-        }, lp(MATCH, WRAP))
-        // 탈출모드: 켤 때 지금 설정을 기억하고 세 칸을 끈다. 끌 때(직접 끄거나 시내 콜 수락) 그 설정으로 되돌린다.
-        addView(switchRow("탈출모드", esc, box = APPLY) { on ->
-            if (on) ConfigStore.escapeStart(this@MainActivity) else ConfigStore.escapeEnd(this@MainActivity)
-            render()
-        }, lp(MATCH, WRAP))
+        addView(boxRow(
+            toggleBox("카카오 수동", cfg.practice, TEST_GREEN) { cfg.practice = it; save(); render() },
+            toggleBox("티맵 수동", cfg.tmapPractice, TEST_GREEN) { cfg.tmapPractice = it; save(); render() },
+        ))
+        addView(boxRow(
+            toggleBox("구간 할인", cfg.stepDownOn, enabled = !esc) { cfg.setStepDown(it); save(); render() },
+            toggleBox("시외 할증", cfg.ruralFareOn, enabled = !esc) { cfg.ruralFareOn = it; save(); render() },
+            toggleBox("업단가", cfg.upOn, enabled = !esc) { cfg.setUp(it); save(); render() },
+        ))
+        addView(boxRow(
+            toggleBox("오픈콜 수동", cfg.manualOpen) { cfg.manualOpen = it; save(); render() },
+            toggleBox("제휴콜 수동", cfg.manualAffiliate) { cfg.manualAffiliate = it; save(); render() },
+            // 탈출모드: 켤 때 지금 설정을 기억하고 세 칸을 끈다. 끌 때(직접 끄거나 시내 콜 수락) 그 설정으로 되돌린다.
+            toggleBox("탈출모드", esc) { on ->
+                if (on) ConfigStore.escapeStart(this@MainActivity) else ConfigStore.escapeEnd(this@MainActivity)
+                render()
+            },
+        ))
         if (esc) addView(label("칠한 칸만 · ${minSec(cfg.baseMinutes)} %,d원 + 1분 %,d원".format(cfg.basePrice, Config.ESCAPE_FARE), 14f, Palette.ACCENT, HEAVY).apply {
             gravity = Gravity.CENTER
             background = roundRect(Palette.ACCENT_SOFT, dp(14).toFloat())
@@ -356,8 +399,7 @@ class MainActivity : Activity() {
                 "최대 출발지 거리" to "콜을 잡는 최대 거리입니다. 모든 콜에 적용됩니다(귀환모드 포함).",
                 "귀환모드" to "도착지에 넣은 글자(예: 청주시)가 있고 정한 금액 이상이면, 다른 조건은 보지 않고 출발지 거리만 보고 수락합니다.",
                 "콜 제외 단어" to "해당 단어가 있으면 콜을 제외합니다. '탁송'·'예약'은 설정과 상관없이 늘 제외합니다.",
-                "콜수락지도" to "지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠합니다. 칠한 칸이 있는 시·군에서는 칠한 칸으로 가는 콜만 잡고, 나머지는 자동 닫기 시간만큼 보여 준 뒤 닫습니다. 지도를 볼 때만 인터넷을 씁니다.",
-                "운행 제외 지역" to "체크한 지역으로 가는 콜은 잡지 않습니다. 도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼칩니다. 충북·충남·세종은 동·리까지 있습니다. 다 고른 뒤 '저장'을 누릅니다.",
+                "콜수락지도" to "지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠합니다. 칠한 곳으로 가는 콜은 조건이 맞으면 자동 수락합니다. 칠하지 않은 곳은 조건이 맞아도 상세 창만 띄워 두고 수락은 직접 누릅니다. 다만 비선호지역이고 설정 금액 이상이면 자동 수락합니다. 지도를 볼 때만 인터넷을 씁니다.",
                 "선호도착지" to "출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다립니다. 수락은 직접 누릅니다. 잡을 수 있는 콜이 여럿이면 자동 수락할 콜을 먼저, 그 안에서 콜 우선순위(금액 등)대로 고릅니다. 다만 맨 앞이 비선호지역으로 가는 콜이면 선호도착지 콜을 잡습니다. (예: 선호도착지 12,000원, 일반 20,000원 → 20,000원)",
                 "선호도착지 추가 거리" to "선호도착지 콜은 최대 출발지 거리보다 '추가 거리'만큼 더 멀어도 잡습니다. 금액은 다른 콜과 같게 판단합니다(구간 할인 그대로). 비워 두면 쓰지 않습니다. (예: 최대 3km, 추가 0.5km → 선호도착지 콜은 3.5km까지)",
             ),
@@ -381,21 +423,20 @@ class MainActivity : Activity() {
                 "자동 닫기" to "안 맞는 콜과 창만 띄워 두는 콜은 정한 시간(기본 3초) 보여 준 뒤 닫습니다. 직접 다른 콜로 바꿔 열면 시간을 처음부터 다시 셉니다.",
                 "귀가지원콜" to "귀가지원콜 창은 알아보기만 하고 아무것도 누르지 않습니다. 수락·거절은 직접 누릅니다.",
                 "본 콜" to "상세에서 본 콜은 5분 동안 다시 열지 않습니다. 금액이 오르면 다시 엽니다.",
-                "수락 뒤" to "수락하면 찾기를 멈춥니다(⏸). 운행이 끝나면 대기 상태가 되고, 다시 시작은 ▶를 직접 누릅니다.",
+                "수락 뒤" to "수락하면 찾기를 멈추고 플로팅 메뉴에 '운행 중'이 표시됩니다. 접었다 펴도 계속 보입니다. 운행이 끝나면 대기 상태가 되고, 다시 시작은 ▶를 직접 누릅니다.",
                 "플로팅 메뉴 위치 초기화" to "메뉴가 화면 밖으로 숨었을 때 누르면 처음 자리(오른쪽 위쪽)로 돌아옵니다. 저장을 누르지 않아도 바로 적용됩니다.",
-                "설정 공유" to "콜수락지도·지역·요금 등 설정 전체를 파일 하나로 주고받습니다. PC에서 칠한 칸 파일도 가져올 수 있습니다.",
+                "설정 공유" to "메인 화면 맨 아래 단추입니다. 콜수락지도·지역·요금 등 설정 전체를 파일 하나로 주고받습니다. PC에서 칠한 칸 파일도 가져올 수 있습니다.",
             ),
             "창만 띄워 두는 콜 (수락은 직접)" to listOf(
                 "기본요금 이하" to "금액이 기본요금(예: 12,000원) 이하면 상세 창만 띄워 두고 기다립니다.",
-                "군·읍·면 도착" to "도착지가 군·읍·면(리 포함)이고 2만원보다 적으면 상세 창만 띄워 두고 기다립니다.",
                 "제휴 + 경유" to "제휴와 경유가 둘 다 있는 콜은 상세 창만 띄워 두고 기다립니다.",
-                "오픈콜·제휴콜 수동 수락" to "제휴콜은 '제휴' 표시나 '도착지를 확인해주세요!' 창이 뜨는 콜입니다. 적용에 체크하면 그 콜도 상세 창을 열어 조건을 봅니다. 조건이 맞아도 수락은 누르지 않고, 자동 닫기 시간(기본 3초) 뒤 닫습니다. 체크를 끄면 일반 콜과 같이 자동 수락합니다.",
+                "오픈콜·제휴콜 수동 수락" to "제휴콜은 '제휴' 표시나 '도착지를 확인해주세요!' 창이 뜨는 콜입니다. 적용에 체크하면 그 콜도 상세 창을 열어 조건을 봅니다. 조건이 맞아도 수락은 누르지 않고, 자동 닫기 시간(기본 3초) 뒤 닫습니다. 체크를 끄면 일반 콜과 같이 자동 수락합니다. 메인 화면의 '오픈콜 수동'·'제휴콜 수동' 박스와 같은 값입니다.",
             ),
             "탈출모드" to listOf(
                 "잡는 콜" to "빨갛게 칠한 지역만 수락합니다.",
                 "켤 때" to "구간 할인·시외 할증·업단가가 꺼집니다. 탈출모드를 끄면 켜기 전 체크로 돌아갑니다.",
                 "금액" to "기본 시간까지는 기본요금, 그 뒤로 1분당 300원씩 더한 금액 이상이면 잡습니다. 추가 요금·업단가·시외 할증·비선호지역은 보지 않습니다. (예: 5분 12,000원이면 30분 운행은 12,000원 + 25분 × 300원 = 19,500원 이상)",
-                "지키는 것" to "최대 출발지 거리와 운행 제외 지역은 그대로 지켭니다.",
+                "지키는 것" to "최대 출발지 거리는 그대로 지킵니다.",
                 "끝날 때" to "콜수락지도에 칠한 곳으로 가는 콜을 수락하면(바로콜이든 직접이든) 저절로 꺼지고, 켜기 전 설정으로 돌아갑니다.",
             ),
         )
@@ -419,8 +460,8 @@ class MainActivity : Activity() {
     private fun commonCard() = card().apply {
         val c = cfg
         addView(hbox().apply {
-            addView(label("기본설정", 17f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
-            addView(label("변경", 14f, Palette.ACCENT, BOLD))
+            addView(label("기본설정 변경", 17f, Palette.ACCENT, HEAVY), lp(0, WRAP, 1f))
+            addView(label("›", 20f, Palette.ACCENT, HEAVY))
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
@@ -435,7 +476,6 @@ class MainActivity : Activity() {
             "수동 수락" to listOfNotNull("오픈콜".takeIf { c.manualOpen }, "제휴콜".takeIf { c.manualAffiliate }).joinToString(", ").ifEmpty { "없음" },
             "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
             "콜 우선순위" to Ranking.label(c),
-            "운행 제외 지역" to "${c.noGo.size}곳",
             "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
             "시내로 보기" to Text.words(c.city).joinToString(", ").ifEmpty { "없음" },
             "귀환모드" to "${c.fixedAreas.count { it.enabled }}개 사용",
@@ -448,9 +488,21 @@ class MainActivity : Activity() {
                 addView(label(v, 13f, Palette.TEXT, BOLD).apply { gravity = Gravity.END }, lp(0, WRAP, 1f))
             }, lp(MATCH, WRAP))
         }
+        // 계산 예 (선우 12-17): 할인·할증 수치를 넣었을 때 금액이 어떻게 바뀌는지.
+        addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
+        addView(label("계산 예", 13f, Palette.TEXT2).apply { setPadding(0, dp(8), 0, dp(2)) })
+        c.fareExamples().forEach { addView(label(it, 12f, Palette.TEXT, MEDIUM).apply { setPadding(0, dp(2), 0, dp(2)) }) }
         isClickable = true
         background = pressable(roundRect(Palette.CARD, dp(22).toFloat()))
         setOnClickListener { editCommon() }
+    }
+
+    /** 설정 공유하기 / 가져오기: 메인 맨 아래 (선우 12-17). 지도·지역·요금 등 설정 전체를 파일 하나로. */
+    private fun shareCard() = card().apply {
+        addView(hbox(8).apply {
+            addView(pillButton("설정 공유하기", Palette.ACCENT, Palette.CARD, heightDp = 48) { shareSettings() }, lp(0, WRAP, 1f))
+            addView(pillButton("설정 가져오기", Palette.CARD, Palette.TEXT, heightDp = 48) { pickSettingsFile() }, lp(0, WRAP, 1f))
+        }, lp(MATCH, WRAP))
     }
 
     /** 고정 금액 지역 한 줄. onChange: 고치거나 지운 뒤 다시 그리기. */
@@ -638,7 +690,7 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle("설정을 바꾸시겠습니까?")
-            .setMessage("지금 설정을 파일의 설정으로 모두 바꿉니다 (칸·지역·요금 포함). 테스트 모드는 그대로입니다.")
+            .setMessage("지금 설정을 파일의 설정으로 모두 바꿉니다 (칸·지역·요금 포함). 수동 수락 모드는 그대로입니다.")
             .setPositiveButton("바꾸기") { _, _ ->
                 SettingsFile.apply(this, got)
                 render()
@@ -686,48 +738,7 @@ class MainActivity : Activity() {
         android.widget.Toast.makeText(this, "플로팅 메뉴 위치를 초기화했습니다", android.widget.Toast.LENGTH_SHORT).show()
     }
 
-    /** 지역 설정 탭: 운행 제외 지역, 비선호지역. */
-    /** 지역 체크 목록들 (다시 그려도 체크한 것이 남게 화면에 하나씩만 둔다). */
-    private val trees = HashMap<String, CheckTree>()
-    private val treeSave = HashMap<String, android.widget.TextView>()
-    private val treeSaved = HashMap<String, () -> List<String>>()
-
-    private fun showTreeSave(key: String, extraDirty: Boolean = false) {
-        val b = treeSave[key] ?: return
-        val t = trees[key] ?: return
-        val n = t.tokens().size
-        val dirty = extraDirty || t.tokens().toSet() != treeSaved[key]?.invoke()?.toSet()
-        b.text = if (dirty) "저장 (${n}곳)" else "저장됨 (${n}곳)"
-        b.alpha = if (dirty) 1f else 0.5f
-    }
-
-    /** 제목·설명·체크 목록·저장 버튼. [extra]는 목록과 저장 버튼 사이에 넣을 칸(비선호 금액). */
-    private fun treeSection(key: String, title: String, desc: String, current: () -> List<String>,
-                            extra: View? = null, extraDirty: () -> Boolean = { false }, onSave: (List<String>) -> Unit) {
-        treeSaved[key] = current
-        content.addView(header(title))
-        val tree = trees[key] ?: CheckTree(this, Korea.detailed(this), current()) { showTreeSave(key, extraDirty()) }.also { trees[key] = it }
-        (tree.view.parent as? android.view.ViewGroup)?.removeView(tree.view)
-        content.addView(card().apply {
-            addView(tree.view, lp(MATCH, WRAP))
-            if (extra != null) {
-                (extra.parent as? android.view.ViewGroup)?.removeView(extra)
-                addView(extra, lp(MATCH, WRAP).apply { topMargin = dp(10) })
-            }
-        })
-        val saveBtn = pillButton("저장", Palette.ACCENT, Palette.CARD, heightDp = 52) {
-            val t = trees[key] ?: return@pillButton
-            onSave(t.tokens())
-            save()
-            Toast.makeText(this, "$title ${t.tokens().size}곳 저장", Toast.LENGTH_SHORT).show()
-            showTreeSave(key)
-        }
-        treeSave[key] = saveBtn.getChildAt(saveBtn.childCount - 1) as android.widget.TextView
-        content.addView(saveBtn)
-        showTreeSave(key, extraDirty())
-    }
-
-    /** 지역 설정 탭: 운행 제외 지역, 비선호지역. 모두 바로 체크하고 저장. */
+    /** 지역 설정 탭: 콜수락지도. */
     private fun areaTab() {
         val c = cfg
         content.addView(header("콜수락지도"))
@@ -735,17 +746,6 @@ class MainActivity : Activity() {
             Palette.CARD, Palette.TEXT, heightDp = 52) {
             startActivity(android.content.Intent(this, GridActivity::class.java))
         })
-        // 설정 공유하기 / 가져오기 (선우: 칸 파일 버튼 대신, 지도·지역·요금 등 설정 전체를 파일 하나로)
-        content.addView(hbox(8).apply {
-            addView(pillButton("설정 공유하기", Palette.ACCENT, Palette.CARD, heightDp = 48) { shareSettings() }, lp(0, WRAP, 1f))
-            addView(pillButton("설정 가져오기", Palette.CARD, Palette.TEXT, heightDp = 48) { pickSettingsFile() }, lp(0, WRAP, 1f))
-        }, lp(MATCH, WRAP).apply { topMargin = dp(8) })
-        content.addView(View(this), lp(MATCH, dp(12)))
-        treeSection("noGo", "운행 제외 지역",
-            "체크한 지역으로 가는 콜은 안 잡습니다. 나머지 지역은 모두 기본요금·추가 요금(운행 시간)으로 판단합니다. " +
-                "도를 체크하면 그 안 전부가 체크되고, ▸를 누르면 펼칩니다. 충북·충남·세종은 동·리까지 있습니다. 다 고른 뒤 '저장'을 누르십시오.",
-            { c.noGo }) { c.noGo.clear(); c.noGo += it }
-        content.addView(View(this), lp(MATCH, dp(12)))
     }
 
     /** 비선호지역 한 칸: 지역명(쉼표로 여러 개, 길게 눌러 복사·붙여넣기) + 금액 + 삭제. */
@@ -891,7 +891,35 @@ class MainActivity : Activity() {
         fun onOf(trip: Triple<EditText, EditText, EditText>) = discountOn[trip]?.isChecked ?: true
         // 겹치는 구간은 더해짐 (선우): 줄 아래에 실제 적용 '6~14분 800원 · 15~20분 1,600원'
         val discountPlan = label("", 13f, Palette.ACCENT, BOLD).apply { setPadding(dp(2), dp(6), 0, 0); setLineSpacing(0f, 1.3f) }
+        // 계산 예 (선우 12-17): 수치를 바꾸면 바로 '기본 + 추가 + 업단가 − 구간 할인 = 금액'이 바뀐다.
+        val fareView = label("", 12f, Palette.TEXT, MEDIUM).apply { setPadding(dp(2), dp(10), 0, 0); setLineSpacing(0f, 1.3f) }
+        fun drawFare() {
+            val t = Config.defaults()
+            t.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
+            t.baseMinutes = baseMinField.longValue(0, 0, 10_000).toDouble()
+            t.stepMinutes = stepMinField.longValue(0, 0, 10_000) + stepSecField.longValue(0, 0, 59) / 60.0
+            t.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
+            t.stepDownOn = stepDownOn
+            t.upOn = upOn
+            t.ruralFareOn = ruralFareOn
+            t.ruralFare = ruralFareField.longValue(Config.RURAL_FARE.toLong(), 0, 100_000).toInt()
+            t.upFare = upFareField.longValue(Config.UP_FARE.toLong(), 0, 100_000).toInt()
+            t.discounts.clear()
+            discountRows.forEach { trip ->
+                val (f, e, p) = trip
+                val a = f.longValue(0, 0, 10_000).toInt(); val b = e.longValue(0, 0, 10_000).toInt()
+                t.discounts += Discount(minOf(a, b), maxOf(a, b), p.longValue(0, 0, 100_000_000).toInt(), onOf(trip))
+            }
+            fareView.text = "계산 예\n" + t.fareExamples().joinToString("\n")
+        }
+        fun watchFare(e: EditText) = e.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { drawFare() }
+        })
+        listOf(basePrice, baseMinField, stepMinField, stepSecField, stepPrice, ruralFareField, upFareField).forEach { watchFare(it) }
         fun drawSums() {
+            drawFare()
             val list = discountRows.map { trip ->
                 val (f, t, p) = trip
                 val a = f.longValue(0, 0, 10_000).toInt(); val b = t.longValue(0, 0, 10_000).toInt()
@@ -1067,7 +1095,7 @@ class MainActivity : Activity() {
                     addView(stepPrice, lp(0, WRAP, 1f).apply { marginStart = dp(6) })
                     addView(unitLabel("원"))
                 }, lp(MATCH, WRAP))
-                addView(excludeRow("구간 할인 설정", stepDownOn, null, "") { stepDownOn = it; if (it) upBox?.isChecked = false }
+                addView(excludeRow("구간 할인 설정", stepDownOn, null, "") { stepDownOn = it; if (it) upBox?.isChecked = false; drawFare() }
                     .also { stepBox = it.getChildAt(1) as? CheckBox }, lp(MATCH, WRAP))
                 addView(discountBox, lp(MATCH, WRAP))
                 addView(discountPlan, lp(MATCH, WRAP))
@@ -1076,9 +1104,10 @@ class MainActivity : Activity() {
                     val from = last?.second?.longValue(0, 0, 10_000)?.toInt() ?: 6
                     addDiscountRow(Discount(from, from + 5, 800))
                 })
-                addView(fareRow(excludeRow("시외 할증", ruralFareOn, null, "") { ruralFareOn = it }, ruralFareField), lp(MATCH, WRAP))
-                addView(fareRow(excludeRow("업단가", upOn, null, "") { upOn = it; stepBox?.isChecked = !it }, upFareField)
+                addView(fareRow(excludeRow("시외 할증", ruralFareOn, null, "") { ruralFareOn = it; drawFare() }, ruralFareField), lp(MATCH, WRAP))
+                addView(fareRow(excludeRow("업단가", upOn, null, "") { upOn = it; stepBox?.isChecked = !it; drawFare() }, upFareField)
                     .also { r -> upBox = (0 until r.childCount).map { r.getChildAt(it) }.filterIsInstance<CheckBox>().firstOrNull() }, lp(MATCH, WRAP))
+                addView(fareView, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("3. 귀환모드", 0xFFE8F2E4.toInt(), "+ 추가", { editFixed(null) { drawFixed() } }) {
                 addView(fixedBox, lp(MATCH, WRAP))
@@ -1227,7 +1256,10 @@ class MainActivity : Activity() {
     // endregion
 }
 
-/** 메인 동그라미 색 (선우 12-12): 테스트 모드는 녹색 바탕, 작동 중이면 바깥 링을 조금 진하게. */
+/** 앱을 켠 뒤 시작 화면을 이미 보였는지 (화면을 다시 만들 때 또 보이지 않게). */
+private var splashShown = false
+
+/** 메인 동그라미 색 (선우 12-12): 수동 수락 모드는 녹색 바탕, 작동 중이면 바깥 링을 조금 진하게. */
 private const val TEST_GREEN = 0xFF1E9E5A.toInt()
 private const val TEST_SOFT = 0xFFDDF3E6.toInt()
 private const val TEST_GLOW = 0xFF6FD19B.toInt()
