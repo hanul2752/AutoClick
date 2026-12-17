@@ -291,6 +291,11 @@ class Config(
             c.city = o.optString("city", "")
             c.returnOn = o.optBoolean("returnOn", true)
             c.stepDownOn = o.optBoolean("stepDownOn", true)
+            // 탈출모드를 없앴다: 탈출모드가 켜진 채 저장된 설정은 켜기 전 값(구간 할인·할증, 시외 할증)으로 되돌려 읽는다.
+            if (o.optBoolean("escapeOn", false)) runCatching { JSONObject(o.optString("escapeSaved", "")) }.getOrNull()?.let { back ->
+                c.stepDownOn = back.optBoolean("stepDownOn", c.stepDownOn)
+                c.ruralFareOn = back.optBoolean("ruralFareOn", c.ruralFareOn)
+            }
             c.ruralFare = o.optInt("ruralFare", RURAL_FARE).coerceIn(0, 100_000)
             // v15 (선우 12-18, 기준표 개편): 예전 구간 할인 줄은 옛 계산 기준이라 뜻이 달라 비우고, 시외 할증 단가는 새 기본(100원)으로 한 번 맞춘다.
             // 업단가·추가 요금(2분마다 800원) 값은 없어져 읽지 않고 버린다.
