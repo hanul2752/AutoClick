@@ -535,16 +535,30 @@ class MainActivity : Activity() {
             addView(hbox(8).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(pillButton((if (on) "● " else "") + name + (if (changed) " · 수정됨" else ""), if (on) Palette.ACCENT else Palette.CARD, if (on) Palette.CARD else Palette.TEXT, heightDp = 48) {
-                    if (Presets.apply(this@MainActivity, name)) {
-                        render()
-                        Toast.makeText(this@MainActivity, "'$name' 설정으로 바꿨습니다", Toast.LENGTH_SHORT).show()
-                    } else Toast.makeText(this@MainActivity, "불러오지 못했습니다", Toast.LENGTH_SHORT).show()
+                    val load = {
+                        if (Presets.apply(this@MainActivity, name)) {
+                            render()
+                            Toast.makeText(this@MainActivity, "'$name' 설정으로 바꿨습니다", Toast.LENGTH_SHORT).show()
+                        } else Toast.makeText(this@MainActivity, "불러오지 못했습니다", Toast.LENGTH_SHORT).show()
+                    }
+                    // 활성 프리셋을 고친 뒤 저장 안 했으면 불러올 때 그 수정이 사라지므로 한 번 묻는다
+                    val lost = active.isNotEmpty() && !Presets.matches(context, active, cfg)
+                    if (lost) confirmAction("저장하지 않은 수정이 사라집니다. '$name'(으)로 바꾸시겠습니까?", "바꾸기") { load() } else load()
                 }.apply { setOnLongClickListener { presetMenu(name); true } }, lp(0, dp(48), 1f))
                 // 바로 저장 (선우): 이름을 다시 넣지 않고 지금 설정을 이 프리셋에 바로 덮어쓴다
-                addView(pillButton("저장", if (changed) Palette.ACCENT else Palette.SOFT, if (changed) Palette.CARD else Palette.ACCENT, heightDp = 48) { savePreset(name) }, lp(dp(72), dp(48)))
+                addView(pillButton("저장", if (changed) Palette.ACCENT else Palette.SOFT, if (changed) Palette.CARD else Palette.ACCENT, heightDp = 48) { confirmAction("지금 설정을 '$name'에 덮어쓰시겠습니까?", "저장") { savePreset(name) } }, lp(dp(72), dp(48)))
             }, lp(MATCH, dp(48)).apply { topMargin = dp(8) })
         }
         addView(pillButton("+ 지금 설정 저장", Palette.SOFT, Palette.ACCENT, heightDp = 44) { askPresetName("") { n -> savePreset(n) } }, lp(MATCH, dp(44)).apply { topMargin = dp(10) })
+    }
+
+    /** 실수로 누르기 쉬운 버튼 앞에서 다시 묻는 창 (선우). */
+    private fun confirmAction(title: String, ok: String, onOk: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setPositiveButton(ok) { _, _ -> onOk() }
+            .setNegativeButton("취소", null)
+            .showTinted()
     }
 
     private fun savePreset(name: String) {
@@ -557,9 +571,10 @@ class MainActivity : Activity() {
     /** 이름 입력 창. */
     private fun askPresetName(initial: String, rename: Boolean = false, onName: (String) -> Unit) {
         val field = textField(initial, "예: 낮 근무, 야간")
+        val frame = FrameLayout(this).apply { setPadding(dp(22), dp(8), dp(22), 0); addView(field) }
         AlertDialog.Builder(this)
             .setTitle("프리셋 이름")
-            .setView(FrameLayout(this).apply { setPadding(dp(22), dp(8), dp(22), 0); addView(field) })
+            .setView(frame)
             .setPositiveButton("저장") { _, _ ->
                 val n = field.text.toString().trim()
                 if (n.isEmpty()) { Toast.makeText(this, "이름을 넣어 주세요", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
@@ -570,7 +585,7 @@ class MainActivity : Activity() {
                 } else onName(n)
             }
             .setNegativeButton("취소", null)
-            .showTinted()
+            .showGuarded(frame)
     }
 
     private fun presetMenu(name: String) {
@@ -578,7 +593,7 @@ class MainActivity : Activity() {
             .setTitle(name)
             .setItems(arrayOf("지금 설정으로 덮어쓰기", "이름 바꾸기", "삭제")) { _, i ->
                 when (i) {
-                    0 -> savePreset(name)
+                    0 -> confirmAction("지금 설정을 '$name'에 덮어쓰시겠습니까?", "덮어쓰기") { savePreset(name) }
                     1 -> askPresetName(name, rename = true) { n -> if (Presets.rename(this, name, n)) render() else Toast.makeText(this, "이름을 바꾸지 못했습니다", Toast.LENGTH_SHORT).show() }
                     else -> AlertDialog.Builder(this).setTitle("'$name'을(를) 삭제하시겠습니까?")
                         .setPositiveButton("삭제") { _, _ -> Presets.delete(this, name); render() }
@@ -670,7 +685,7 @@ class MainActivity : Activity() {
                 .setNegativeButton("취소", null)
                 .showTinted()
         }
-        b.showTinted()
+        b.showGuarded(box)
     }
 
     private fun logCard() = card().apply {
@@ -798,16 +813,43 @@ class MainActivity : Activity() {
             Toast.makeText(this, "바로콜 설정 파일이 아닙니다", Toast.LENGTH_LONG).show()
             return
         }
+        askImportPreset(got, text?.let { SettingsFile.parseMapSets(it) })
+    }
+
+    /**
+     * 설정 파일 가져오기 (선우): 지금 설정을 덮어쓰지 않고, 이름을 정해 새 프리셋으로 넣는다.
+     * 넣고 나면 '바로 적용할까요?'를 묻는다 (아니오면 지금 설정 유지).
+     */
+    private fun askImportPreset(got: Config, mapSets: org.json.JSONObject?) {
+        val field = textField("", "프리셋 이름 (예: 친구 설정)")
+        val frame = vbox(4).apply {
+            setPadding(dp(22), dp(8), dp(22), 0)
+            addView(label("파일의 설정을 새 프리셋으로 넣습니다. 넣은 뒤 바로 적용할지 물어봅니다.", 13f, Palette.TEXT2))
+            addView(field, lp(MATCH, WRAP))
+        }
         AlertDialog.Builder(this)
-            .setTitle("설정을 바꾸시겠습니까?")
-            .setMessage("지금 설정을 파일의 설정으로 모두 바꿉니다 (칸·지역·요금 포함). 지도 세팅은 지금 것에 더합니다. 수동 수락 모드는 그대로입니다.")
-            .setPositiveButton("바꾸기") { _, _ ->
-                SettingsFile.apply(this, got, text?.let { SettingsFile.parseMapSets(it) })
-                render()
-                Toast.makeText(this, "설정을 가져왔습니다", Toast.LENGTH_SHORT).show()
+            .setTitle("설정 가져오기")
+            .setView(ScrollView(this).apply { addView(frame) })
+            .setPositiveButton("가져오기") { _, _ ->
+                val n = field.text.toString().trim()
+                if (n.isEmpty()) { Toast.makeText(this, "이름을 넣어 주세요", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+                val go = {
+                    Presets.addImported(this, n, got, mapSets)
+                    render()
+                    // 가져온 뒤 바로 적용할지 묻는다. 아니오면 지금 설정 그대로.
+                    AlertDialog.Builder(this)
+                        .setTitle("'$n' 프리셋으로 가져왔습니다")
+                        .setMessage("이 프리셋으로 지금 바로 적용하시겠습니까?\n아니오를 누르면 지금 설정을 그대로 두고, 프리셋 버튼을 눌러 나중에 적용할 수 있습니다.")
+                        .setPositiveButton("예") { _, _ ->
+                            if (Presets.apply(this, n)) { render(); Toast.makeText(this, "'$n' 설정으로 바꿨습니다", Toast.LENGTH_SHORT).show() }
+                        }
+                        .setNegativeButton("아니오", null)
+                        .showTinted()
+                }
+                if (n in Presets.names(this)) confirmAction("'$n' 프리셋을 가져온 설정으로 덮어쓰시겠습니까?", "덮어쓰기") { go() } else go()
             }
             .setNegativeButton("취소", null)
-            .showTinted()
+            .showGuarded(frame)
     }
 
     /** 기록(설정·판정·화면 글자)을 파일 하나로 만들어 카톡·메일 등으로 보낸다. */
@@ -874,7 +916,7 @@ class MainActivity : Activity() {
                 addView(label("삭제", 14f, Palette.TEXT2, BOLD).apply {
                     minHeight = dp(44); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(4), 0)
                     isClickable = true
-                    setOnClickListener { (this@apply.parent?.parent as? View)?.let { box.removeView(it) } }
+                    setOnClickListener { confirmAction("이 비선호지역 칸을 지우시겠습니까?", "삭제") { (this@apply.parent?.parent as? View)?.let { box.removeView(it) } } }
                 })
             }, lp(MATCH, WRAP))
             addView(pf, lp(MATCH, WRAP))
@@ -1257,7 +1299,7 @@ class MainActivity : Activity() {
                 render()
             }
             .setNegativeButton("취소", null)
-            .showTinted()
+            .showGuarded(box)
     }
 
     private fun pickLink(text: String, onClick: () -> Unit) = label(text, 14f, Palette.ACCENT, BOLD).apply {

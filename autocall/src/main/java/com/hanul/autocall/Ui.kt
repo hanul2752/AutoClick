@@ -16,10 +16,13 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -328,6 +331,54 @@ fun AlertDialog.tint(): AlertDialog {
 }
 
 fun AlertDialog.Builder.showTinted(): AlertDialog = show().tint()
+
+/** 입력 창의 지금 상태(글자·체크·줄 수)를 한 줄로. 열 때와 달라졌는지 비교하는 데 쓴다. */
+private fun View.formState(sb: StringBuilder = StringBuilder()): String {
+    when (this) {
+        is CompoundButton -> sb.append(isChecked).append('|')
+        is TextView -> sb.append(text).append('|')
+    }
+    if (this is ViewGroup) { sb.append(childCount).append('['); for (i in 0 until childCount) getChildAt(i).formState(sb); sb.append(']') }
+    return sb.toString()
+}
+
+/**
+ * 입력 창 보호 (선우): 바깥을 누르거나 뒤로가기로 닫을 때, 입력을 고쳤으면 "저장하지 않고 닫을까요?"를 묻는다.
+ * 고친 게 없으면 바로 닫힌다. 취소·저장 버튼은 그대로.
+ */
+fun AlertDialog.Builder.showGuarded(root: View): AlertDialog {
+    val d = create()
+    d.show()
+    d.tint()
+    val start = root.formState()
+    val win = d.window ?: return d
+    val cb = win.callback
+    fun guard() {
+        AlertDialog.Builder(d.context)
+            .setTitle("저장하지 않고 닫을까요?")
+            .setMessage("고친 내용이 사라집니다.")
+            .setPositiveButton("닫기") { _, _ -> d.dismiss() }
+            .setNegativeButton("계속 수정", null)
+            .showTinted()
+    }
+    win.callback = object : android.view.Window.Callback by cb {
+        override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+            if (e.keyCode == KeyEvent.KEYCODE_BACK && root.formState() != start) {
+                if (e.action == KeyEvent.ACTION_UP) guard()
+                return true
+            }
+            return cb.dispatchKeyEvent(e)
+        }
+        override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+            val v = win.decorView
+            val outside = e.action == MotionEvent.ACTION_OUTSIDE ||
+                (e.action == MotionEvent.ACTION_DOWN && (e.x < 0 || e.y < 0 || e.x > v.width || e.y > v.height))
+            if (outside && root.formState() != start) { if (e.action == MotionEvent.ACTION_OUTSIDE || e.action == MotionEvent.ACTION_DOWN) guard(); return true }
+            return cb.dispatchTouchEvent(e)
+        }
+    }
+    return d
+}
 
 /** 시간 단위. */
 enum class TimeUnitChoice(val label: String, val ms: Long) {
