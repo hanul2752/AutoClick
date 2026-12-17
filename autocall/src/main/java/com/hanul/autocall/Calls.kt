@@ -196,7 +196,8 @@ object CallReader {
     fun acceptButton(s: Snapshot): Node? {
         s.button("수락")?.let { return it }
         // 티맵 '콜수락'은 여기서 빼고 tmapAccept(하나뿐일 때만)로 본다: 카카오 상세와 티맵 목록이 함께 보여도 카카오 버튼을 고르게.
-        fun ok(t: String) = Text.norm(t).let { it.length in 3..10 && it.endsWith("수락") && !it.contains("자동") && it != "콜수락" }
+        // 티맵 부스터 콜 상세의 '(15) 부스터 콜 수락'은 카운트다운 숫자가 붙어 조금 길다 (선우 6번).
+        fun ok(t: String) = Text.norm(t).let { (it.length in 3..10 || (it.contains("부스터") && it.length in 3..16)) && it.endsWith("수락") && !it.contains("자동") && it != "콜수락" }
         s.nodes.filter { it.clickable && ok(it.all) }.distinctBy { it.bounds }.singleOrNull()?.let { return it }
         return s.nodes.filter { !it.clickable && ok(it.text) }.distinctBy { it.bounds }.singleOrNull()
     }
@@ -864,7 +865,13 @@ object Judge {
     }
 
     /** 제휴콜: '제휴' 글자, 또는 '도착지를 확인해주세요!' 창 (선우 12-12: 이 문구가 뜨면 제휴콜). */
-    fun affiliate(c: Call) = Text.norm(c.full).let { it.contains("제휴") || it.contains("도착지를확인해주세요") }
+    fun affiliate(c: Call) = AFFILIATE.containsMatchIn(c.full) || Text.norm(c.full).contains("도착지를확인해주세요")
+
+    /**
+     * '제휴'·'제휴콜' 글자. 다른 한글에 붙은 글자(예: 법인 이름 안의 '제휴')는 제휴콜이 아니다 (선우 18번: 법인콜을 제휴로 오인).
+     * 콜 종류 구분은 의미 없고, 제휴·오픈콜 글자가 없으면 모두 일반 콜로 본다.
+     */
+    private val AFFILIATE = Regex("(?<![가-힣])제휴(?:콜)?(?![가-힣])")
     fun via(c: Call) = Text.norm(c.full).contains("경유")
 
     /** 조건이 맞아도 수락하지 않고 열기만 할 이유: 제휴+경유 콜. */

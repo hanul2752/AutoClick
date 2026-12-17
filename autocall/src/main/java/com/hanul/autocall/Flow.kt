@@ -45,7 +45,14 @@ object Flow {
 
     /** 상세의 닫기 버튼: 티맵은 그 앱의 '거절'·'닫기', 카카오는 '닫기'. */
     fun close(s: Snapshot, accept: Node?, tmap: Boolean): Node? =
-        if (tmap) s.only(accept?.pkg).let { it.button("거절") ?: it.button("닫기") } else s.button("닫기")
+        if (tmap) s.only(accept?.pkg).let { if (booster(accept)) it.button("닫기") else it.button("거절") ?: it.button("닫기") } else s.button("닫기")
+
+    /**
+     * 티맵 부스터 콜 상세: 수락 버튼이 '부스터 콜 수락' (앞에 카운트다운 숫자가 붙을 수 있음, 선우 12-17 6번).
+     * 부스터 콜은 '거절'이 진짜 거절이라 절대 누르지 않는다. '닫기'가 없으면 뒤로 가기로 닫는다 (Engine.closeDetail).
+     * 일반 티맵 상세('거절'·'닫기')는 예전 그대로.
+     */
+    fun booster(accept: Node?): Boolean = accept != null && Text.norm(accept.all).contains("부스터")
 
     /** 팝업(넘기기·확인)의 두 버튼. 둘 다 보여야 팝업. */
     fun popupButtons(s: Snapshot): Pair<Node, Node>? {
