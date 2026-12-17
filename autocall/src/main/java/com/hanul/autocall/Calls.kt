@@ -796,9 +796,12 @@ object Judge {
     /** 도착지가 가리키는 지역(동·읍·면·리 등)의 윗단계 중에 [words]의 지역이 있는지. 어느 지역인지 못 정하면 false. */
     private fun inTree(context: android.content.Context?, dest: String, words: List<String>): Boolean {
         val roots = (if (context != null) Regions.roots(context) else Regions.loaded()) ?: return false
+        // 지역으로 읽히는 글자가 하나도 없으면(혁신도시 등) 도착지 지역을 찾을 필요 없다. 글자→지역은 기억해 둔다.
+        val regions = words.mapNotNull { Regions.findCached(roots, it) }
+        if (regions.isEmpty()) return false
         val r = Regions.place(context, dest) ?: return false
         val chain = generateSequence(r) { it.parent }.toList()
-        return words.any { w -> Regions.find(roots, w)?.let { it in chain } == true }
+        return regions.any { it in chain }
     }
 
     /**

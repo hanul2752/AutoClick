@@ -33,7 +33,7 @@ object Regions {
             val lines = runCatching {
                 context.assets.open("regions.tsv").bufferedReader().readLines()
             }.getOrDefault(emptyList())
-            return build(lines).also { roots = it; index = null; fullIndex = null }
+            return build(lines).also { roots = it; index = null; fullIndex = null; found.clear() }
         }
     }
 
@@ -53,8 +53,14 @@ object Regions {
         s2
     }
 
+    /** [find] 결과 기억 (귀환모드 판정이 콜마다 같은 글자를 나무 전체에서 다시 찾지 않게). 값이 null이면 못 찾음. */
+    private val found = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<Region>>()
+
+    fun findCached(roots: List<Region>, word: String): Region? =
+        found.getOrPut(word) { java.util.Optional.ofNullable(find(roots, word)) }.orElse(null)
+
     /** 테스트용: 지역 자료를 직접 넣는다. */
-    fun use(list: List<Region>) { roots = list; index = null; fullIndex = null }
+    fun use(list: List<Region>) { roots = list; index = null; fullIndex = null; found.clear() }
 
     /** 이미 읽어 둔 지역 자료 (없으면 null). */
     fun loaded(): List<Region>? = roots
