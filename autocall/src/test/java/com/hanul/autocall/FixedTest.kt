@@ -55,4 +55,24 @@ class FixedTest {
         assertEquals(Verdict.GRAB, g2("진천군 진천읍 교성리"))
         assertEquals(Verdict.SKIP, g2("진천군 덕산읍 두촌리"))
     }
+
+    @Test fun nameWithoutSiGunAndMetro() {
+        Regions.use(Regions.build(java.io.File("src/main/assets/regions.tsv").readLines()))
+        fun g(places: String, dest: String): Verdict {
+            val c = Config.defaults().apply { fixedAreas += FixedArea(name = "x", places = places, price = 30000) }
+            return Judge.judge(null, Call(2.0, 60, 30000, "출발", dest, dest), c, true).verdict
+        }
+        // 시·군 글자 없이: '청주'·'진천'·'증평'도 '청주시'처럼
+        assertEquals(Verdict.GRAB, g("청주", "청원구 오창읍 여천리"))
+        assertEquals(Verdict.GRAB, g("청주", "청주시 흥덕구 봉명동"))
+        assertEquals(Verdict.GRAB, g("진천", "진천군 덕산읍 두촌리"))
+        assertEquals(Verdict.GRAB, g("증평", "증평군 증평읍 사곡리"))
+        assertEquals(Verdict.SKIP, g("청주", "충주시 연수동"))
+        // 대전은 '대전'·'대전시'·'대전광역시' 어느 쪽이든 (도착지에 대전이 보일 때)
+        for (w in listOf("대전", "대전시", "대전광역시")) {
+            assertEquals(w, Verdict.GRAB, g(w, "대전 서구 둔산동"))
+            assertEquals(w, Verdict.GRAB, g(w, "대전광역시 유성구 봉명동"))
+            assertEquals(w, Verdict.SKIP, g(w, "청주시 흥덕구 봉명동"))
+        }
+    }
 }

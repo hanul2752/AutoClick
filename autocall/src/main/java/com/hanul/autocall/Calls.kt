@@ -791,6 +791,8 @@ object Judge {
         return out
     }
 
+    private val METRO_SUFFIX = Regex("(특별자치시|특별시|광역시)$")
+
     /** 도착지가 가리키는 지역(동·읍·면·리 등)의 윗단계 중에 [words]의 지역이 있는지. 어느 지역인지 못 정하면 false. */
     private fun inTree(context: android.content.Context?, dest: String, words: List<String>): Boolean {
         val roots = (if (context != null) Regions.roots(context) else Regions.loaded()) ?: return false
@@ -813,7 +815,9 @@ object Judge {
         // 지역 이름 하나로 그 안의 모든 구·동·읍·면·리가 잡힌다 (선우): 글자가 도착지에 있으면 그대로 맞고,
         // 도착지에 윗단계(시·구)가 안 보이면 지역 목록에서 도착지의 동·읍·면·리를 찾아 그 윗단계들과 비교한다.
         // 도착지가 어느 지역인지 못 정하면(같은 이름이 여러 곳) 글자 비교만 쓴다.
-        fun hit(a: FixedArea, d: String) = place(d, Text.words(a.places)) != null || inTree(context, d, Text.words(a.places))
+        // '대전광역시'·'세종특별자치시'처럼 쓴 이름은 '대전시'로 보고, '청주'·'대전'처럼 시·군 글자 없이 쓴 이름도 같게 맞는다.
+        fun words(a: FixedArea) = Text.words(a.places).map { it.replace(METRO_SUFFIX, "시") }
+        fun hit(a: FixedArea, d: String) = place(d, words(a)) != null || inTree(context, d, words(a))
         val a = on.firstOrNull { hit(it, c.dest) && eligible(it, c.dest) }
             ?: withDong(context, c.dest).takeIf { it != c.dest }?.let { d -> on.firstOrNull { hit(it, d) && eligible(it, c.dest) } }
             ?: return null
