@@ -27,6 +27,24 @@ object CellBook {
             dongs.forEach { d -> d.cells.keys.forEach { m.getOrPut(it) { mutableSetOf() } += d.sigungu } }
             m
         }
+        /** 칸 → 그 칸에 건물이 가장 많은 동·리 (인접동 규칙: 내 위치 칸의 동). */
+        val owner: Map<String, Dong> by lazy {
+            val best = HashMap<String, Int>(); val m = HashMap<String, Dong>()
+            dongs.forEach { d -> d.cells.forEach { (c, n) -> if (n > (best[c] ?: 0)) { best[c] = n; m[c] = d } } }
+            m
+        }
+        /** 동·리 → 칸이 맞닿은(여덟 방향) 동·리들. 한 번 셈. */
+        private val adjacent = HashMap<Dong, Set<Dong>>()
+        fun adjacentOf(d: Dong): Set<Dong> = synchronized(adjacent) {
+            adjacent.getOrPut(d) {
+                val out = HashSet<Dong>()
+                for (c in d.cells.keys) {
+                    val (r, k) = c.split(':').map { it.toInt() }
+                    for (dr in -1..1) for (dk in -1..1) owner["${r + dr}:${k + dk}"]?.let { if (it !== d) out += it }
+                }
+                out
+            }
+        }
         /** 건물 이름 찾기용 (이름 글자 앞 두 글자로 묶음). 12,000개를 콜마다 다 훑지 않게. */
         val nameIndex: Substrings<Pair<String, Hit>> by lazy { Substrings(names) { it.first } }
         /** 칠한 칸 → 칠한 칸이 있는 시·군 (칠한 칸이 바뀔 때만 다시 셈). */
@@ -112,6 +130,25 @@ object CellBook {
         val painted = all.filterKeys { it in cells }.values.sum()
         val top = inA.maxByOrNull { it.cells.values.sum() }!!
         return DongShare(Dong(top.sigungu, top.name, all), painted.toDouble() / total)
+    }
+
+    /** 도착지(또는 내 위치)가 있는 칸과 동·리. */
+    class Spot(val cell: String, val dong: Dong?)
+
+    /** 도착지가 있는 칸과 동·리: 번지·건물 이름으로 칸을 찾으면 그 칸, 동·리 이름만 나오면 그 동·리에서 건물이 가장 많은 칸. 모르면 null. */
+    fun spot(context: Context?, dest: String): Spot? {
+        if (dest.isBlank()) return null
+        val t = table(context)
+        if (t.empty) return null
+        find(t, dest)?.let { h -> return Spot(h.cell, t.owner[h.cell]) }
+        dongShare(t, dest, emptySet())?.let { s -> return Spot(s.dong.cells.maxByOrNull { it.value }!!.key, s.dong) }
+        return null
+    }
+
+    /** 칸 이름의 가운데 (위도, 경도). */
+    fun center(cell: String): Pair<Double, Double> {
+        val (r, c) = cell.split(':').map { it.toInt() }
+        return (Grid.LAT0 + (r + 0.5) * Grid.DLAT) to (Grid.LON0 + (c + 0.5) * Grid.DLON)
     }
 
     /** 기록용: 동·리 이름으로 칸을 판단했으면 그 동·리에 칠한 칸이 있는지. */
