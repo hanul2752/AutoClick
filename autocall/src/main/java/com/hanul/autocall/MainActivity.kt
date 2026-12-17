@@ -395,9 +395,9 @@ class MainActivity : Activity() {
             ),
             "요금설정" to listOf(
                 "기본요금" to "금액이 기본요금(예: 12,000원) 이하인 콜은 상세 창만 띄워 두고 수락은 직접 합니다. 구간 할인을 해도 이 금액 밑으로는 내려가지 않습니다.",
-                "구간 할인·할증 설정" to "운행 시간이 구간 안이면 기준표 금액에서 할인은 빼고 할증은 더합니다. '+ 구간 추가'로 구간을 더 넣으면(앞 구간 끝 다음 분부터 시작해 겹치지 않습니다) 종류 버튼을 누르면 할인(녹색)과 할증(빨강)이 바뀝니다. 겹치는 시간은 금액이 모두 합산됩니다. (예: 6~20분 할인 800원, 15~20분 할인 800원 → 6~14분 할인 800원, 15~20분 할인 1,600원) 줄 끝 적용 체크를 끄면 그 줄은 쓰지 않습니다. 줄을 길게 누르면 확인 후 지울 수 있습니다.",
+                "구간 할인·할증 설정" to "운행 시간이 구간 안이면 기준표 금액에서 할인은 빼고 할증은 더합니다. '+ 구간 추가'로 구간을 더 넣으면(앞 구간 끝 다음 분부터 시작해 겹치지 않습니다) 종류 버튼을 누르면 할인(녹색)과 할증(빨강)이 바뀝니다. 겹치는 시간은 금액이 모두 합산됩니다. (예: 6~20분 할인 -800원, 15~20분 할인 -800원 → 6~14분 -800원, 15~20분 -1,600원) 줄 끝 적용 체크를 끄면 그 줄은 쓰지 않습니다. 줄을 길게 누르면 확인 후 지울 수 있습니다.",
                 "구간 조정 안 하는 콜" to "시외 콜(출발이나 도착이 군·읍·면·리)과 비선호지역 콜은 구간 할인·할증을 하지 않습니다. 시외 할증을 꺼 두어도 같습니다.",
-                "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 기준표 금액에 총 운행 시간 1분당 정한 금액(기본 100원)을 더합니다.",
+                "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 기준표 금액에 총 운행 시간 1분당 정한 금액(기본 +100원)을 더합니다.",
                 "비선호지역" to "칸마다 지역명(쉼표로 여러 개)과 금액을 넣습니다. 정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액(기준표 + 시외 할증)보다 적으면 잡지 않습니다. 계산 금액이 더 크면 계산 금액을 쓰고, 여러 칸에 들면 가장 큰 금액을 씁니다.",
                 "인접동" to "도착지가 칠한 곳이고 출발지 동과 같거나 맞닿은 동이면, 기준표 금액보다 낮아도 '금액' 이상이면 자동 수락합니다. 금액 0은 안 씀입니다. 비선호지역과 칠하지 않은 곳, 출발이나 도착에 군·읍·면·리가 있는 콜은 쓰지 않고 기존 최저 요금을 따릅니다.",
                 "시내로 보기" to "면·리지만 시내 바로 옆인 곳(예: 가마리)을 넣습니다. 도착지(출발지)가 그 지역의 칠한 칸에 맞으면 시내 동처럼 판단합니다. 비선호지역·군·읍·면 대기·시외 할증을 보지 않고 구간 할인·할증을 합니다. 번지 없이 '가마리'만 나오면 평소대로 판단합니다.",
@@ -505,11 +505,11 @@ class MainActivity : Activity() {
                 addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
                 addView(line(
                     cell("${r.minutes}", 2f),
-                    cell("기준 %,d".format(r.base) + (if (r.adjust != 0) "\n구간 ${if (r.adjust > 0) "할증 +" else "할인 −"}%,d".format(Math.abs(r.adjust)) else ""), 5f),
+                    cell("기준 %,d".format(r.base) + (if (r.adjust != 0) "\n구간 ${if (r.adjust > 0) "할증 +" else "할인 -"}%,d".format(Math.abs(r.adjust)) else ""), 5f),
                     cell("%,d원".format(r.fare), 3f, if (r.adjust != 0) Palette.ACCENT else Palette.TEXT, BOLD, end = true),
                 ))
                 r.ruralFare?.let {
-                    addView(line(cell("", 2f), cell("시외", 5f, Palette.TEXT2), cell("%,d원".format(it), 3f, Palette.TEXT2, end = true)))
+                    addView(line(cell("", 2f), cell("시외", 5f, Palette.TEXT2), cell("+%,d원".format(it), 3f, Palette.TEXT2, end = true)))
                 }
             }
         }
@@ -942,7 +942,7 @@ class MainActivity : Activity() {
     /** 체크 줄에 '1분 [150]원' 칸을 이름과 체크 사이에 끼운다: '시외 할증  1분 [150]원  ☑' (선우 12-12). */
     private fun fareRow(row: LinearLayout, field: EditText): LinearLayout = row.apply {
         compact(field)
-        addView(label("1분", 16f, Palette.TEXT, BOLD), 1)
+        addView(label("1분 +", 16f, Palette.TEXT, BOLD), 1)
         addView(field, 2, lp(dp(72), WRAP).apply { marginStart = dp(6); marginEnd = dp(4) })
         addView(label("원", 16f, Palette.TEXT, BOLD), 3)
     }
@@ -1085,7 +1085,7 @@ class MainActivity : Activity() {
             val askDelete = View.OnLongClickListener {
                 AlertDialog.Builder(this)
                     .setTitle("구간 할인·할증 설정")
-                    .setMessage("${f.text}~${t.text}분 ${if (plusOf(trip)) "할증" else "할인"} ${p.text}원 구간을 지우시겠습니까?")
+                    .setMessage("${f.text}~${t.text}분 ${if (plusOf(trip)) "할증 +" else "할인 -"}${p.text}원 구간을 지우시겠습니까?")
                     .setPositiveButton("지우기") { _, _ ->
                         discountRows.remove(trip)
                         discountOn.remove(trip)

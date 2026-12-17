@@ -667,7 +667,7 @@ object Judge {
         val adj = if (dis != null || farPlace(context, c, cfg) != null) 0 else cfg.bandAdjust(c.minutes)
         val lim = if (adj != 0) maxOf(calc + adj, cfg.basePrice) else calc
         val need = maxOf(lim, dis?.price ?: 0)
-        val plus = far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: ""
+        val plus = far?.let { (r, v) -> " 시외 할증 '$r' +%,d원".format(v) } ?: ""
         val bandName = if (adj > 0) "구간 할증" else "구간 할인"
         val downText = if (adj != 0) " ($bandName %,d원)".format(lim) else ""
         // 선호도착지 금액 (선우): 계산 금액보다 낮아도 이 금액 이상이면 수락.
@@ -759,7 +759,7 @@ object Judge {
         val base = cfg.needPrice(c.minutes)
         if (base != null) out += "· 기준표 운행 ${c.minutes}분: ${won(base)}"
         val far = ruralFare(context, c, cfg)
-        if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${cfg.ruralFare}원 = ${won(far.second)} 더함"
+        if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${cfg.ruralFare}원 = +${won(far.second)}"
         val calc = base?.plus(far?.second ?: 0)
         if (c.dest.isNotBlank() && city(context, c.dest, cfg)) out += "✓ 시내로 보기: 칠한 칸이라 시내처럼 (비선호·군·읍·면 대기·시외 할증 없음)"
         val farDest = farPlace(context, c, cfg)
@@ -767,7 +767,7 @@ object Judge {
         val adj = if (dis != null || farDest != null) 0 else rawAdj
         if (calc != null && farDest != null && rawAdj != 0) out += "· 구간 할인·할증: 시외 '$farDest' 콜이라 안 함"
         val lim = if (calc == null) null else if (adj != 0) maxOf(calc + adj, cfg.basePrice) else calc
-        if (calc != null && lim != null && adj != 0) out += "· ${if (adj > 0) "구간 할증" else "구간 할인"} 운행 ${c.minutes}분 ${won(Math.abs(adj))}: 계산 ${won(calc)} → ${won(lim)} 이상"
+        if (calc != null && lim != null && adj != 0) out += "· ${if (adj > 0) "구간 할증" else "구간 할인"} 운행 ${c.minutes}분 ${if (adj > 0) "+" else "-"}${won(Math.abs(adj))}: 계산 ${won(calc)} → ${won(lim)} 이상"
         val need = lim?.let { maxOf(it, dis?.price ?: 0) }
         out += when {
             need == null -> "· 운행 시간 못 읽음 → 금액 계산 못 함"
