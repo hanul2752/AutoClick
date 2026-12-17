@@ -1128,7 +1128,8 @@ class MainActivity : Activity() {
                 addView(pickLink("+ 구간 추가") {
                     val last = discountRows.lastOrNull()
                     // 새 구간은 앞 구간 끝 다음 분부터 (끝 분도 구간에 들어가므로 같은 분이면 겹침, 선우)
-                    val from = last?.second?.longValue(0, 0, 10_000)?.toInt()?.plus(1) ?: 6
+                    // 앞 구간의 시작·끝을 거꾸로 넣었어도(20~6) 저장 때와 같게 큰 쪽을 끝으로 본다
+                    val from = last?.let { maxOf(it.first.longValue(0, 0, 10_000), it.second.longValue(0, 0, 10_000)).toInt() + 1 } ?: 6
                     addDiscountRow(Discount(from, from + 5, 800, plus = last?.let { plusOf(it) } ?: false))
                 })
                 addView(fareRow(excludeRow("시외 할증", ruralFareOn, null, "") { ruralFareOn = it }, ruralFareField), lp(MATCH, WRAP))
