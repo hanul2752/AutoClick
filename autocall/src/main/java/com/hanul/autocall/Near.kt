@@ -14,7 +14,7 @@ object Near {
      * 출발지에 동이 둘 묶여 보이면('봉명2.송정동') 어느 하나라도 맞으면 인접으로 본다 (선우 12-17).
      */
     fun reason(context: Context?, start: String, dest: String, cfg: Config): String? {
-        if (cfg.nearPrice <= 0) return null
+        if (!cfg.nearOn || cfg.nearPrice <= 0) return null
         val theirs = CellBook.spot(context, dest)?.dong ?: return null
         val t = CellBook.table(context)
         for (part in start.split('.').map { it.trim() }.filter { it.isNotEmpty() }) {

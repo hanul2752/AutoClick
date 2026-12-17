@@ -48,7 +48,7 @@ class StepDownTest {
         assertEquals(-1600, c.bandAdjust(12))
         assertEquals(-800, c.bandAdjust(15))
         assertEquals(0, c.bandAdjust(21))
-        assertEquals("10~14분 −1,600원 · 15~20분 −800원", Config.discountPlan(c.discounts).joinToString(" · ") { it.text() })
+        assertEquals("10~14분 -1,600원 · 15~20분 -800원", Config.discountPlan(c.discounts).joinToString(" · ") { it.text() })
         // 합이 0이면 줄에서 빠짐: 할인 800 + 할증 800
         val z = cfg(Discount(10, 20, 800), Discount(10, 20, 800, plus = true))
         assertEquals(0, z.bandAdjust(15)); assertEquals(emptyList<Discount>(), Config.discountPlan(z.discounts))
@@ -59,7 +59,7 @@ class StepDownTest {
         val c = cfg(Discount(6, 20, 800), Discount(15, 20, 800))
         assertEquals(-800, c.bandAdjust(14)); assertEquals(-1600, c.bandAdjust(15))
         assertEquals(-1600, c.bandAdjust(20)); assertEquals(0, c.bandAdjust(21)); assertEquals(0, c.bandAdjust(5))
-        assertEquals("6~14분 −800원 · 15~20분 −1,600원", Config.discountPlan(c.discounts).joinToString(" · ") { it.text() })
+        assertEquals("6~14분 -800원 · 15~20분 -1,600원", Config.discountPlan(c.discounts).joinToString(" · ") { it.text() })
         // 18분 기준 17,600원 → 16,000원 이상
         assertEquals(Verdict.GRAB, v(18, 16000, c))
         assertEquals(Verdict.SKIP, v(18, 15900, c))

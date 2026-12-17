@@ -667,7 +667,7 @@ object Judge {
         val adj = if (dis != null || farPlace(context, c, cfg) != null) 0 else cfg.bandAdjust(c.minutes)
         val lim = if (adj != 0) maxOf(calc + adj, cfg.basePrice) else calc
         val need = maxOf(lim, dis?.price ?: 0)
-        val plus = far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: ""
+        val plus = far?.let { (r, v) -> " 시외 할증 '$r' +%,d원".format(v) } ?: ""
         val bandName = if (adj > 0) "구간 할증" else "구간 할인"
         val downText = if (adj != 0) " ($bandName %,d원)".format(lim) else ""
         // 선호도착지 금액 (선우): 계산 금액보다 낮아도 이 금액 이상이면 수락.
@@ -704,7 +704,7 @@ object Judge {
 
     /** 인접동 규칙으로 잡는 콜이면 그 판정, 아니면 null (금액이 정한 금액 미만이거나 근처가 아님). */
     private fun nearGrab(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement? {
-        if (cfg.nearPrice <= 0 || c.price == null || c.price < cfg.nearPrice) return null
+        if (!cfg.nearOn || cfg.nearPrice <= 0 || c.price == null || c.price < cfg.nearPrice) return null
         // 동 지역에서만 (선우): 출발·도착 중 군·읍·면·리가 있는 콜(시외 할증 대상)은 쓰지 않는다.
         if (farPlace(context, c, cfg) != null) return null
         val why = Near.reason(context, c.start, c.dest, cfg) ?: return null
@@ -759,7 +759,7 @@ object Judge {
         val base = cfg.needPrice(c.minutes)
         if (base != null) out += "· 기준표 운행 ${c.minutes}분: ${won(base)}"
         val far = ruralFare(context, c, cfg)
-        if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${cfg.ruralFare}원 = ${won(far.second)} 더함"
+        if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${cfg.ruralFare}원 = +${won(far.second)}"
         val calc = base?.plus(far?.second ?: 0)
         if (c.dest.isNotBlank() && city(context, c.dest, cfg)) out += "✓ 시내로 보기: 칠한 칸이라 시내처럼 (비선호·군·읍·면 대기·시외 할증 없음)"
         val farDest = farPlace(context, c, cfg)
@@ -767,7 +767,7 @@ object Judge {
         val adj = if (dis != null || farDest != null) 0 else rawAdj
         if (calc != null && farDest != null && rawAdj != 0) out += "· 구간 할인·할증: 시외 '$farDest' 콜이라 안 함"
         val lim = if (calc == null) null else if (adj != 0) maxOf(calc + adj, cfg.basePrice) else calc
-        if (calc != null && lim != null && adj != 0) out += "· ${if (adj > 0) "구간 할증" else "구간 할인"} 운행 ${c.minutes}분 ${won(Math.abs(adj))}: 계산 ${won(calc)} → ${won(lim)} 이상"
+        if (calc != null && lim != null && adj != 0) out += "· ${if (adj > 0) "구간 할증" else "구간 할인"} 운행 ${c.minutes}분 ${if (adj > 0) "+" else "-"}${won(Math.abs(adj))}: 계산 ${won(calc)} → ${won(lim)} 이상"
         val need = lim?.let { maxOf(it, dis?.price ?: 0) }
         out += when {
             need == null -> "· 운행 시간 못 읽음 → 금액 계산 못 함"
@@ -776,7 +776,7 @@ object Judge {
             dis != null && c.price >= lim!! -> "· 운행 ${c.minutes}분 계산 금액은 넘음, 비선호 ${won(dis.price)} 미만 → 사용자 ${cfg.closeSec}초 판단"
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
         }
-        if (cfg.nearPrice > 0 && c.dest.isNotBlank()) {
+        if (cfg.nearOn && cfg.nearPrice > 0 && c.dest.isNotBlank()) {
             val why = Near.reason(context, c.start, c.dest, cfg)
             out += when {
                 farPlace(context, c, cfg) != null -> "· 인접동 규칙: 출발이나 도착에 군·읍·면·리가 있어 안 씀 (동 지역에서만)"
@@ -791,6 +791,19 @@ object Judge {
         return out
     }
 
+    private val METRO_SUFFIX = Regex("(특별자치시|특별시|광역시)$")
+
+    /** 도착지가 가리키는 지역(동·읍·면·리 등)의 윗단계 중에 [words]의 지역이 있는지. 어느 지역인지 못 정하면 false. */
+    private fun inTree(context: android.content.Context?, dest: String, words: List<String>): Boolean {
+        val roots = (if (context != null) Regions.roots(context) else Regions.loaded()) ?: return false
+        // 지역으로 읽히는 글자가 하나도 없으면(혁신도시 등) 도착지 지역을 찾을 필요 없다. 글자→지역은 기억해 둔다.
+        val regions = words.mapNotNull { Regions.findCached(roots, it) }
+        if (regions.isEmpty()) return false
+        val r = Regions.place(context, dest) ?: return false
+        val chain = generateSequence(r) { it.parent }.toList()
+        return regions.any { it in chain }
+    }
+
     /**
      * 고정 금액 지역에 드는 콜이면 (그 지역, 금액 이상이라 수락하는지). 안 들면 null.
      * 제휴·경유와 상관없이 금액만 본다. 금액이 모자라면 일반 판단으로 넘어간다.
@@ -802,8 +815,14 @@ object Judge {
         // 귀환모드 옵션: '콜수락지역만'이면 이 지역 안에서도 지도에 칠한 곳으로 가는 콜만 (칠한 칸이 하나도 없으면 지도를 안 쓰는 것이라 모두).
         // 맞지 않는 지역은 건너뛰고 뒤의 다른 지역을 본다 (앞의 '콜수락지역만' 칸이 뒤 칸을 가리지 않게).
         fun eligible(a: FixedArea, dest: String) = !a.paintedOnly || cfg.cells.isEmpty() || CellBook.judge(context, dest, cfg.cells) == ""
-        val a = on.firstOrNull { place(c.dest, Text.words(it.places)) != null && eligible(it, c.dest) }
-            ?: withDong(context, c.dest).takeIf { it != c.dest }?.let { d -> on.firstOrNull { place(d, Text.words(it.places)) != null && eligible(it, c.dest) } }
+        // 지역 이름 하나로 그 안의 모든 구·동·읍·면·리가 잡힌다 (선우): 글자가 도착지에 있으면 그대로 맞고,
+        // 도착지에 윗단계(시·구)가 안 보이면 지역 목록에서 도착지의 동·읍·면·리를 찾아 그 윗단계들과 비교한다.
+        // 도착지가 어느 지역인지 못 정하면(같은 이름이 여러 곳) 글자 비교만 쓴다.
+        // '대전광역시'·'세종특별자치시'처럼 쓴 이름은 '대전시'로 보고, '청주'·'대전'처럼 시·군 글자 없이 쓴 이름도 같게 맞는다.
+        fun words(a: FixedArea) = Text.words(a.places).map { it.replace(METRO_SUFFIX, "시") }
+        fun hit(a: FixedArea, d: String) = place(d, words(a)) != null || inTree(context, d, words(a))
+        val a = on.firstOrNull { hit(it, c.dest) && eligible(it, c.dest) }
+            ?: withDong(context, c.dest).takeIf { it != c.dest }?.let { d -> on.firstOrNull { hit(it, d) && eligible(it, c.dest) } }
             ?: return null
         return a to (c.price != null && c.price >= a.price)
     }

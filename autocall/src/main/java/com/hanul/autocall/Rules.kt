@@ -41,9 +41,9 @@ class FixedArea(
  * [on]: 줄마다 적용 체크 (선우, 12-11).
  */
 data class Discount(val from: Int, val to: Int, val price: Int, val on: Boolean = true, val plus: Boolean = false) {
-    /** 부호가 든 금액: 할증은 +, 할인은 −. */
+    /** 부호가 든 금액: 할증은 +, 할인은 -. */
     val signed: Int get() = if (plus) price else -price
-    fun text() = (if (from == to) "${from}분" else "${from}~${to}분") + " " + (if (plus) "+" else "−") + "%,d원".format(price)
+    fun text() = (if (from == to) "${from}분" else "${from}~${to}분") + " " + (if (plus) "+" else "-") + "%,d원".format(price)
 }
 
 /** 설정. */
@@ -101,10 +101,10 @@ class Config(
             val base = needPrice(m) ?: continue
             val adj = bandAdjust(m)
             val head = "기준 ${w(base)}"
-            out += "${m}분: $head" + (if (adj != 0) (if (adj > 0) " + 구간 할증 ${w(adj)}" else " − 구간 할인 ${w(-adj)}") else "") + " = ${w(cityNeed(m) ?: base)} 이상"
+            out += "${m}분: $head" + (if (adj != 0) (if (adj > 0) " 구간 할증 +${w(adj)}" else " 구간 할인 -${w(-adj)}") else "") + " = ${w(cityNeed(m) ?: base)} 이상"
             if (ruralFareOn) {
                 val far = ruralFare * m
-                out += "${m}분 시외: $head + 시외 할증 ${ruralFare}×${m}분 ${w(far)} = ${w(base + far)} 이상 (구간 조정 없음)"
+                out += "${m}분 시외: $head 시외 할증 ${ruralFare}×${m}분 +${w(far)} = ${w(base + far)} 이상 (구간 조정 없음)"
             }
         }
         return out
@@ -152,6 +152,8 @@ class Config(
      * [nearPrice] 0이면 규칙 꺼짐.
      */
     var nearPrice: Int = 0
+    /** 인접동 금액 '적용' 체크 (선우 12-17). 끄면 금액을 넣어 둬도 규칙을 쓰지 않는다. 기본 켜짐. */
+    var nearOn: Boolean = true
 
     /** 이 콜에 쓰는 최대 출발지 거리: 선호도착지면 둘 중 먼 쪽. */
     fun maxKmFor(preferred: Boolean): Double = if (preferred && preferKm > 0) maxStartKm + preferKm else maxStartKm
@@ -200,6 +202,7 @@ class Config(
         .put("stepDownOn", stepDownOn).put("ruralFare", ruralFare)
         .put("preferKm", preferKm).put("detailOn", detailOn)
         .put("nearPrice", nearPrice)
+        .put("nearOn", nearOn)
         .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price).put("on", it.on).put("plus", it.plus)) } })
 
     companion object {
@@ -280,6 +283,7 @@ class Config(
             c.preferKm = o.dbl("preferKm", 0.0).coerceIn(0.0, 1000.0)
             c.detailOn = o.optBoolean("detailOn", true)
             c.nearPrice = o.optInt("nearPrice", 0).coerceIn(0, 100_000_000)
+            c.nearOn = o.optBoolean("nearOn", true)
             // v14: 업데이트 때 한 번만 선우가 정한 청주 비선호지역 칸을 더한다 (이미 넣은 칸은 그대로).
             if (o.optInt("v", 0) < 14) addDefaultDislike(c)
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"
