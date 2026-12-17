@@ -535,16 +535,30 @@ class MainActivity : Activity() {
             addView(hbox(8).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(pillButton((if (on) "● " else "") + name + (if (changed) " · 수정됨" else ""), if (on) Palette.ACCENT else Palette.CARD, if (on) Palette.CARD else Palette.TEXT, heightDp = 48) {
-                    if (Presets.apply(this@MainActivity, name)) {
-                        render()
-                        Toast.makeText(this@MainActivity, "'$name' 설정으로 바꿨습니다", Toast.LENGTH_SHORT).show()
-                    } else Toast.makeText(this@MainActivity, "불러오지 못했습니다", Toast.LENGTH_SHORT).show()
+                    val load = {
+                        if (Presets.apply(this@MainActivity, name)) {
+                            render()
+                            Toast.makeText(this@MainActivity, "'$name' 설정으로 바꿨습니다", Toast.LENGTH_SHORT).show()
+                        } else Toast.makeText(this@MainActivity, "불러오지 못했습니다", Toast.LENGTH_SHORT).show()
+                    }
+                    // 활성 프리셋을 고친 뒤 저장 안 했으면 불러올 때 그 수정이 사라지므로 한 번 묻는다
+                    val lost = active.isNotEmpty() && !Presets.matches(context, active, cfg)
+                    if (lost) confirmAction("저장하지 않은 수정이 사라집니다. '$name'(으)로 바꾸시겠습니까?", "바꾸기") { load() } else load()
                 }.apply { setOnLongClickListener { presetMenu(name); true } }, lp(0, dp(48), 1f))
                 // 바로 저장 (선우): 이름을 다시 넣지 않고 지금 설정을 이 프리셋에 바로 덮어쓴다
-                addView(pillButton("저장", if (changed) Palette.ACCENT else Palette.SOFT, if (changed) Palette.CARD else Palette.ACCENT, heightDp = 48) { savePreset(name) }, lp(dp(72), dp(48)))
+                addView(pillButton("저장", if (changed) Palette.ACCENT else Palette.SOFT, if (changed) Palette.CARD else Palette.ACCENT, heightDp = 48) { confirmAction("지금 설정을 '$name'에 덮어쓰시겠습니까?", "저장") { savePreset(name) } }, lp(dp(72), dp(48)))
             }, lp(MATCH, dp(48)).apply { topMargin = dp(8) })
         }
         addView(pillButton("+ 지금 설정 저장", Palette.SOFT, Palette.ACCENT, heightDp = 44) { askPresetName("") { n -> savePreset(n) } }, lp(MATCH, dp(44)).apply { topMargin = dp(10) })
+    }
+
+    /** 실수로 누르기 쉬운 버튼 앞에서 다시 묻는 창 (선우). */
+    private fun confirmAction(title: String, ok: String, onOk: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setPositiveButton(ok) { _, _ -> onOk() }
+            .setNegativeButton("취소", null)
+            .showTinted()
     }
 
     private fun savePreset(name: String) {
@@ -578,7 +592,7 @@ class MainActivity : Activity() {
             .setTitle(name)
             .setItems(arrayOf("지금 설정으로 덮어쓰기", "이름 바꾸기", "삭제")) { _, i ->
                 when (i) {
-                    0 -> savePreset(name)
+                    0 -> confirmAction("지금 설정을 '$name'에 덮어쓰시겠습니까?", "덮어쓰기") { savePreset(name) }
                     1 -> askPresetName(name, rename = true) { n -> if (Presets.rename(this, name, n)) render() else Toast.makeText(this, "이름을 바꾸지 못했습니다", Toast.LENGTH_SHORT).show() }
                     else -> AlertDialog.Builder(this).setTitle("'$name'을(를) 삭제하시겠습니까?")
                         .setPositiveButton("삭제") { _, _ -> Presets.delete(this, name); render() }
@@ -874,7 +888,7 @@ class MainActivity : Activity() {
                 addView(label("삭제", 14f, Palette.TEXT2, BOLD).apply {
                     minHeight = dp(44); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(4), 0)
                     isClickable = true
-                    setOnClickListener { (this@apply.parent?.parent as? View)?.let { box.removeView(it) } }
+                    setOnClickListener { confirmAction("이 비선호지역 칸을 지우시겠습니까?", "삭제") { (this@apply.parent?.parent as? View)?.let { box.removeView(it) } } }
                 })
             }, lp(MATCH, WRAP))
             addView(pf, lp(MATCH, WRAP))
@@ -1144,7 +1158,7 @@ class MainActivity : Activity() {
                 addView(fieldLabel("새로고침"))
                 addView(appGroup, lp(MATCH, WRAP))
                 // 누르면 바로 적용 (저장 안 눌러도 됨, 선우 12-12)
-                addView(pillButton("플로팅 메뉴 위치 초기화", Palette.CARD, Palette.ACCENT, heightDp = 48) { resetMenuPos() }.apply {
+                addView(pillButton("플로팅 메뉴 위치 초기화", Palette.CARD, Palette.ACCENT, heightDp = 48) { confirmAction("플로팅 메뉴 위치를 처음 자리로 되돌리시겠습니까?", "초기화") { resetMenuPos() } }.apply {
                     background = pressable(roundRect(Palette.CARD, dp(24).toFloat(), dp(2), Palette.ACCENT))
                 }, lp(MATCH, dp(48)).apply { topMargin = dp(12) })
             }, lp(MATCH, WRAP))
