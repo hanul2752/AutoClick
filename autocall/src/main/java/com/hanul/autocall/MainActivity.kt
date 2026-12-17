@@ -888,7 +888,7 @@ class MainActivity : Activity() {
                 addView(label("삭제", 14f, Palette.TEXT2, BOLD).apply {
                     minHeight = dp(44); gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(4), 0)
                     isClickable = true
-                    setOnClickListener { confirmAction("이 비선호지역 칸을 지우시겠습니까?", "삭제") { (this@apply.parent?.parent as? View)?.let { box.removeView(it) } } }
+                    setOnClickListener { (this@apply.parent?.parent as? View)?.let { box.removeView(it) } }
                 })
             }, lp(MATCH, WRAP))
             addView(pf, lp(MATCH, WRAP))
