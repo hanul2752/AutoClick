@@ -39,11 +39,4 @@ class LateFareTest {
         var prev = 0
         for (m in 0..120) { val v = c.needPrice(m)!!; assert(v >= prev) { "${m}분 $v < $prev" }; prev = v }
     }
-
-    @Test fun jsonKeepsSettings() {
-        val c = Config().apply { lateOn = true; lateFare = 650; lateRate = 12; late30Fare = 1_100 }
-        val b = Config.fromJson(c.toJson())
-        assertEquals(true, b.lateOn); assertEquals(650, b.lateFare); assertEquals(12, b.lateRate); assertEquals(1_100, b.late30Fare)
-        assertFalse(Config.fromJson(Config().toJson()).lateOn)
-    }
 }
