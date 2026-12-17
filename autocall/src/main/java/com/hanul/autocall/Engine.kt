@@ -335,6 +335,23 @@ class Engine(
         }
     }
 
+    /** '넘기기'는 보이는데 팝업으로 못 알아본 화면을 마지막으로 기록한 때. */
+    private var unreadPopupAt = 0L
+
+    /** 팝업(넘기기+확인)으로 못 알아본 화면을 기록에 남긴다 (30초에 한 번, 누르기·판정은 안 바꿈). 12-17 21:40 '단독배정 확인' 버튼 글자를 몰랐다. */
+    private fun unreadPopup(s: Snapshot, pkgs: List<String>, now: Long) {
+        if (now - unreadPopupAt < UNREAD_CARD_MS) return
+        for (pkg in pkgs) {
+            if (CallApps.kind(pkg, s) != CallApps.Kind.KAKAO) continue
+            val app = s.only(pkg)
+            if (app.button("넘기기") == null || Flow.okButton(app) != null) continue
+            unreadPopupAt = now
+            Shot.take(service, "팝업못알아봄")
+            CallLog.addLater(ctx, "팝업⚠", "'넘기기' 버튼은 보이는데 확인 버튼 글자를 못 알아봄 (아래 화면 글자 확인용)", "", appWhere(pkg, app, "팝업?")) { app.dump() to "" }
+            return
+        }
+    }
+
     /** 마지막으로 찍은 단독배정 창 글자 (바뀔 때마다 찍기). */
     private var soloSig = ""
     private var soloLogAt = 0L
@@ -573,6 +590,8 @@ class Engine(
                 later(WAIT_POLL_MS)
                 return
             }
+            // 팝업에서 읽은 금액·거리를 목록 기억에 같이 둔다: 이어 뜨는 '도착지를 확인해주세요!' 창에는 금액·거리가 없다 (12-17 21:41 기록).
+            if (call.dest.isNotEmpty()) { lastList = listOf(call) + lastList; lastListAt = now }
             ok.pkg?.let { if (it != target) popupPkgs += it }
             val okAt = SystemClock.uptimeMillis()
             lastCallActAt = okAt
@@ -720,6 +739,7 @@ class Engine(
         if (cb == null) {
             cardKey = ""
             unreadCard(s, judgePkgs, now)
+            unreadPopup(s, judgePkgs, now)
         }
         val cands = mutableListOf<Pair<Call, Judgement>>()
         val readList = mutableListOf<Call>()

@@ -56,10 +56,13 @@ object Flow {
 
     /** 팝업(넘기기·확인)의 두 버튼. 둘 다 보여야 팝업. */
     fun popupButtons(s: Snapshot): Pair<Node, Node>? {
-        val ok = s.button("확인") ?: return null
+        val ok = okButton(s) ?: return null
         val pass = s.button("넘기기") ?: return null
         return ok to pass
     }
+
+    /** 팝업 확인 버튼: '확인', 또는 카카오 프로 단독배정 팝업의 '단독배정 확인' (12-17 21:40 기록: 못 알아봐 안 눌렀음). */
+    fun okButton(s: Snapshot): Node? = s.button("확인", "단독배정 확인")
 
     /**
      * 화면 한 장에서 할 일. [target]은 대상 앱(배정 화면을 보는 앱), [pkgs]는 콜카드·목록을 볼 앱들

@@ -313,8 +313,8 @@ object CallReader {
      * '도보 ○km' 줄부터 확인 버튼까지만 본다(뒤에 깔린 목록 제외).
      */
     fun popup(whole: Snapshot): Call {
-        val s = whole.sameWindow(whole.button("확인"))
-        val ok = s.button("확인")
+        val s = whole.sameWindow(Flow.okButton(whole))
+        val ok = Flow.okButton(s)
         val all0 = s.nodes.filter { it.text.isNotEmpty() }.sortedWith(compareBy<Node> { it.bounds.top }.thenBy { it.bounds.left })
         val walk0 = all0.lastOrNull { it.text.contains("도보") && KM.containsMatchIn(it.text) }
         // 도보 줄이 없어도 확인 아래에 주소와 금액이 있고 위에는 없으면 버튼이 위에 있는 팝업으로 본다.
@@ -332,7 +332,7 @@ object CallReader {
                 if (walk != null) t.filter { it.bounds.top >= walk.bounds.top } else t
             }
         }
-        texts = texts.filter { it.text != "넘기기" && it.text != "확인" }
+        texts = texts.filter { it.text != "넘기기" && it.text != "확인" && Text.norm(it.text) != "단독배정확인" }
         val all = texts.map { it.text }
         val addr = texts.filter { isAddress(it.text) }
         val destNode = addr.lastOrNull()
@@ -371,7 +371,7 @@ object CallReader {
     }
 
     /** 주소 다음 줄이어도 건물 이름이 아닌 표시 글자. */
-    private val BADGES = setOf("추천가", "추천", "실제수익", "제휴", "경유")
+    private val BADGES = setOf("추천가", "추천", "실제수익", "제휴", "경유", "콜밭도착")
 
     /**
      * 상세에 없는 값(금액·운행 시간·출발지 거리·출발지)을 콜을 연 화면(목록·팝업·콜카드)에서 읽은 값으로 채운다.
