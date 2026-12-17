@@ -21,10 +21,14 @@ class PreferTest {
     }
 
     @Test fun priceSameAsOthers() {
-        // 금액은 구간 할인 그대로: 운행 20분 계산 18,400원 → 17,600원 이상 수락
-        assertEquals(Verdict.GRAB, v(3.4, 20, 17_600, cfg()))
+        // 금액은 구간 할인·할증 그대로: 운행 20분 기준 18,400원, 할인 800원 → 17,600원 이상 수락
+        val c = cfg().apply { discounts += Discount(6, 23, 800) }
+        assertEquals(Verdict.GRAB, v(3.4, 20, 17_600, c))
         // 모자라면 예전처럼 열어 두고 직접
-        assertEquals(Verdict.OPEN, v(3.4, 20, 17_500, cfg()))
+        assertEquals(Verdict.OPEN, v(3.4, 20, 17_500, c))
+        // 줄이 없으면 기준표 18,400원
+        assertEquals(Verdict.GRAB, v(3.4, 20, 18_400, cfg()))
+        assertEquals(Verdict.OPEN, v(3.4, 20, 17_600, cfg()))
     }
 }
 
@@ -32,7 +36,7 @@ class PreferTest {
 class DiscountOnTest {
     @Test fun offRowIgnored() {
         val list = listOf(Discount(6, 20, 800), Discount(15, 20, 800, on = false))
-        assertEquals(800, Config.discountAt(list, 16))
+        assertEquals(-800, Config.discountAt(list, 16))
         assertEquals(listOf(Discount(6, 20, 800)), Config.discountPlan(list))
     }
 }

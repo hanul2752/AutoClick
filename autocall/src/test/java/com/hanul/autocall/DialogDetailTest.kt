@@ -32,9 +32,9 @@ class DialogDetailTest {
         assertEquals(22400, c.price)
         assertEquals("세종 조치원읍 침산리281-2", c.dest)
         assertTrue(c.full.contains("제휴"))
-        // 운행 25분 → 20,000원 이상 → 잡음. 기본 금액 15,000원이면 23,000원 필요 → 안 잡음
+        // 운행 25분 → 기준표 22,400원 이상 → 잡음. 조치원읍(시외)이라 시외 할증을 켜면 22,400 + 25분 × 100원 = 24,900원 필요 → 안 잡음
         assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults(), true).verdict)
-        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { basePrice = 15000 }, true).verdict)
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { ruralFareOn = true }, true).verdict)
     }
 
     @Test fun dumpKeepsWindow() {

@@ -39,10 +39,10 @@ class RuralTest {
     }
 
     @Test fun fare() {
-        // 시외 할증 켜면: 운행 10분 14,400원 + 10분 × 150원 = 15,900원 이상
+        // 시외 할증 켜면: 운행 10분 14,400원 + 10분 × 100원 = 15,400원 이상
         val c = Config.defaults().apply { tmapPractice = false; ruralFareOn = true; stepDownOn = false }
-        assertEquals(Verdict.SKIP, j("청주시 청원구 오창읍 양청리 1", 15800, c).verdict)
-        assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 15900, c).verdict)
+        assertEquals(Verdict.SKIP, j("청주시 청원구 오창읍 양청리 1", 15300, c).verdict)
+        assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 15400, c).verdict)
         assertEquals(Verdict.GRAB, j("청주시 청원구 오창읍 양청리 1", 20000, c).verdict)
         // 동 지역은 할증 없음
         assertEquals(Verdict.GRAB, j("청주시 상당구 용암동 1", 14400, c).verdict)
@@ -53,8 +53,8 @@ class RuralTest {
         // 출발지가 읍이고 도착지가 동이어도 할증 (양방향)
         val c = Config.defaults().apply { tmapPractice = false; ruralFareOn = true; stepDownOn = false }
         fun v(start: String, price: Int) = Judge.judge(null, Call(1.0, 10, price, start, "청주시 상당구 용암동 1", "청주시 상당구 용암동 1"), c, true).verdict
-        assertEquals(Verdict.SKIP, v("증평군 증평읍 초중리", 15800))
-        assertEquals(Verdict.GRAB, v("증평군 증평읍 초중리", 15900))
+        assertEquals(Verdict.SKIP, v("증평군 증평읍 초중리", 15300))
+        assertEquals(Verdict.GRAB, v("증평군 증평읍 초중리", 15400))
         assertEquals(Verdict.GRAB, v("청주시 상당구 금천동", 14400))
     }
 }

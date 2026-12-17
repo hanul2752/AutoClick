@@ -3,7 +3,7 @@ package com.hanul.autocall
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** 탈출모드: 동 도착만, 기본 금액 + 기본 시간 뒤 1분당 300원 (평소 단계·업단가·할증·비선호 무시). */
+/** 탈출모드: 동 도착만, 기본 금액 + 기본 시간 뒤 1분당 300원 (기준표·구간 조정·시외 할증·비선호 무시). */
 class EscapeTest {
     private fun cfg() = Config.defaults().apply { escapeOn = true }
     private fun v(c: Config, dest: String, price: Int, min: Int = 20) =
@@ -27,9 +27,10 @@ class EscapeTest {
         assertEquals("가경1동", Judge.dong(null, "청주시 흥덕구 가경1동"))
     }
 
-    @Test fun ignoresDislikeAndUp() {
+    @Test fun ignoresDislikeAndBands() {
         val c = cfg().apply {
-            upOn = true
+            ruralFareOn = true
+            discounts += Discount(6, 23, 800)
             dislikes += FixedArea(name = "용암동", places = "용암동", price = 20_000)
         }
         assertEquals(Verdict.GRAB, v(c, "청주시 상당구 용암동 1", 16_500))
