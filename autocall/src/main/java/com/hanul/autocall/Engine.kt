@@ -837,7 +837,7 @@ class Engine(
             // 상세를 본 순간 '본 콜'로 남긴다: 닫기 전에 다른 앱으로 가거나 직접 닫아도 5분 동안 다시 안 연다.
             markSeen(call, now)
             holdUntil = now + ms
-            record(j, call, s, "상세 → ${ms / 1000}초 뒤 닫음", pkg = pkg)
+            record(j, call, s, "상세 → 사용자 ${ms / 1000}초 판단 후 닫음", pkg = pkg)
             later(300)
             return
         }

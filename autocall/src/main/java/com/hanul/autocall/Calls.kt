@@ -491,7 +491,7 @@ object CallReader {
 }
 
 /** 판정 결과. MAYBE는 목록에서 '열어 봐야 알 수 있음'. */
-enum class Verdict(val label: String) { GRAB("잡기"), OPEN("열기만"), SKIP("안 잡음"), MAYBE("열어서 확인") }
+enum class Verdict(val label: String) { GRAB("잡기"), OPEN("사용자 판단"), SKIP("안 잡음"), MAYBE("열어서 확인") }
 
 /** 열기만 할 때 상세를 열어 두는 시간은 모두 자동 닫기 시간 (선우: 일괄 같게). */
 class Judgement(val verdict: Verdict, val reason: String)
@@ -548,7 +548,7 @@ object Judge {
         val where = when (cell) {
             "" -> "칠한 곳"
             "?" -> return if (final) Judgement(Verdict.SKIP, "탈출모드: 지도 칸을 몰라 안 잡음") else Judgement(Verdict.MAYBE, "탈출모드: 지도 칸을 모름")
-            CellBook.TOWN -> return if (final) Judgement(Verdict.OPEN, "탈출모드: 읍·면까지만 나옴 → ${cfg.closeSec}초 열어 두고 수락은 직접") else Judgement(Verdict.MAYBE, "탈출모드: 읍·면까지만 나옴")
+            CellBook.TOWN -> return if (final) Judgement(Verdict.OPEN, "탈출모드: 읍·면까지만 나옴 → 사용자 ${cfg.closeSec}초 판단") else Judgement(Verdict.MAYBE, "탈출모드: 읍·면까지만 나옴")
             null -> {
                 rural(context, c.dest)?.let { return Judgement(Verdict.SKIP, "탈출모드: 군·읍·면 '$it' 도착") }
                 val dong = dong(context, c.dest) ?: return if (final) Judgement(Verdict.SKIP, "탈출모드: 도착지가 동이 아님") else Judgement(Verdict.MAYBE, "탈출모드: 동인지 모름")
@@ -653,7 +653,7 @@ object Judge {
         // 오픈콜·제휴콜 수동 수락 (선우 12-12): 판정은 똑같이 하고, 잡을 콜이어도 수락은 누르지 않고 열어 둔다(자동 닫기 시간 뒤 닫음).
         // 귀환모드·탈출모드로 잡는 콜도 같다. 수락을 누르는 길은 GRAB 하나뿐이라 여기서 바꾸면 모든 길에 적용된다.
         val m = manual(c, cfg) ?: return j
-        return if (j.verdict == Verdict.GRAB) Judgement(Verdict.OPEN, "${j.reason} · $m 수동 수락 → ${cfg.closeSec}초 열어 두고 수락은 직접") else j
+        return if (j.verdict == Verdict.GRAB) Judgement(Verdict.OPEN, "${j.reason} · $m 수동 수락 → 사용자 ${cfg.closeSec}초 판단") else j
     }
 
     private fun judgeAll(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
@@ -698,15 +698,15 @@ object Judge {
         // 선호도착지 금액 (선우): 계산 금액보다 낮아도 이 금액 이상이면 수락.
         if (c.price < calc - down) {
             val why = "운행 ${c.minutes}분$plus → %,d원$downText 미만".format(calc)
-            // 선호도착지 열기(스위치): 출발지 거리는 맞고 금액만 모자라면 상세를 열어 두고 수락은 직접 (선우).
-            if (cfg.preferOpen && Ranking.preferred(c, cfg)) return Judgement(Verdict.OPEN, "$why · 선호도착지 → ${cfg.closeSec}초 열어 두고 수락은 직접")
+            // 선호도착지 열기(스위치): 출발지 거리는 맞고 금액만 모자라면 사용자 3초 판단 (선우).
+            if (cfg.preferOpen && Ranking.preferred(c, cfg)) return Judgement(Verdict.OPEN, "$why · 선호도착지 → 사용자 ${cfg.closeSec}초 판단")
             return Judgement(Verdict.SKIP, why)
         }
         // 비선호지역: 계산 금액은 넘지만 설정 금액(예: 2만원) 미만이면 수락하지 않고 상세를 열어 둔다 (선우).
         if (dis != null && c.price < dis.price) {
             val why = "운행 ${c.minutes}분$plus %,d원$downText 이상 · 비선호 '${dis.name}' %,d원 미만".format(calc, dis.price)
             return if (final || !(c.dest.endsWith("…") || c.dest.endsWith("...")))
-                Judgement(Verdict.OPEN, "$why → ${cfg.closeSec}초 열어 두고 수락은 직접")
+                Judgement(Verdict.OPEN, "$why → 사용자 ${cfg.closeSec}초 판단")
             else Judgement(Verdict.MAYBE, "도착지가 잘림")
         }
         // 목록에서 도착지가 잘렸으면 운행 제외 지역이 가려졌을 수 있어 열어서 본다.
@@ -716,12 +716,12 @@ object Judge {
             (dis?.takeIf { it.price > calc - down }?.let { " (비선호 '${it.name}' 설정 금액)" } ?: "")
         // 군·읍·면: 설정 금액 미만이면 조건이 맞아도 수락은 직접 (설정한 시간 열어 둠).
         ruralWait(context, c, cfg)?.let { r ->
-            return Judgement(Verdict.OPEN, "$label · 군·읍·면 '$r' %,d원 미만 → ${cfg.closeSec}초 열어 두고 수락은 직접".format(cfg.ruralPrice))
+            return Judgement(Verdict.OPEN, "$label · 군·읍·면 '$r' %,d원 미만 → 사용자 ${cfg.closeSec}초 판단".format(cfg.ruralPrice))
         }
         // 기본요금(최소 금액, 예: 12,000원) 이하 콜은 조건이 맞아도 수락은 직접 (선우).
-        lowPrice(c, cfg)?.let { return Judgement(Verdict.OPEN, "$label · $it → ${cfg.closeSec}초 열어 두고 수락은 직접") }
-        // 읍·면까지만 나온 도착지 (선우): 목록이면 상세를 열어 상세 주소로 보고, 상세도 읍·면까지만이면 열어 두고 수락은 직접.
-        if (cell == CellBook.TOWN) return if (final) Judgement(Verdict.OPEN, "$label · 읍·면까지만 나옴 → ${cfg.closeSec}초 열어 두고 수락은 직접")
+        lowPrice(c, cfg)?.let { return Judgement(Verdict.OPEN, "$label · $it → 사용자 ${cfg.closeSec}초 판단") }
+        // 읍·면까지만 나온 도착지 (선우): 목록이면 상세를 열어 상세 주소로 보고, 상세도 읍·면까지만이면 사용자 3초 판단.
+        if (cell == CellBook.TOWN) return if (final) Judgement(Verdict.OPEN, "$label · 읍·면까지만 나옴 → 사용자 ${cfg.closeSec}초 판단")
             else Judgement(Verdict.MAYBE, "$label · 읍·면까지만 나옴 → 상세 주소로 확인")
         val open = openWord(c)
         return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
@@ -736,7 +736,7 @@ object Judge {
         fun won(v: Int) = "%,d원".format(v)
         out += "읽음: 출발 ${c.startKm?.let { Text.km(it) + "km" } ?: "?"} · 운행 ${c.minutes?.let { "${it}분" } ?: "?"} · 금액 ${c.price?.let { won(it) } ?: "?"}"
         out += "도착지 글자: ${c.dest.ifBlank { "(못 읽음)" }}"
-        manual(c, cfg)?.let { out += "· $it 수동 수락 → 조건이 맞아도 ${cfg.closeSec}초 열어 두고 수락은 직접" }
+        manual(c, cfg)?.let { out += "· $it 수동 수락 → 조건이 맞아도 사용자 ${cfg.closeSec}초 판단" }
         val never = Text.containsAny(c.full, Text.words(cfg.activeNever))
         out += if (never != null) "✗ 콜 제외 단어 '$never' 있음" else "✓ 콜 제외 단어 없음"
         out += when {
@@ -769,14 +769,14 @@ object Judge {
                 null -> "· 지도 칸: 칠한 칸이 없는 지역 (또는 칸 자료 없음)"
                 "" -> "✓ 지도 칸: 칠한 칸(가는 곳)"
                 "?" -> "✗ 지도 칸을 몰라 안 잡음"
-                CellBook.TOWN -> "· 지도 칸: 읍·면까지만 나옴 → 조건이 맞으면 열어 두고 수락은 직접"
+                CellBook.TOWN -> "· 지도 칸: 읍·면까지만 나옴 → 조건이 맞으면 사용자 ${cfg.closeSec}초 판단"
                 else -> "✗ 지도 칸: 칠하지 않은 칸"
             }
         }
         val up = cfg.upFor(c.minutes)
         if (up > 0) out += "· 업단가: 운행 ${c.minutes}분 × ${cfg.upFare}원 = ${won(up)} 더함"
         val dis = if (c.dest.isBlank()) null else dislike(context, c.dest, cfg)
-        if (dis != null) out += "· 비선호지역 '${dis.name}' 설정 금액 ${won(dis.price)}: 이 금액 이상만 수락 (계산 금액은 넘고 이 금액 미만이면 ${cfg.closeSec}초 열어 두고 수락은 직접)"
+        if (dis != null) out += "· 비선호지역 '${dis.name}' 설정 금액 ${won(dis.price)}: 이 금액 이상만 수락 (계산 금액은 넘고 이 금액 미만이면 사용자 ${cfg.closeSec}초 판단)"
         val far = ruralFare(context, c, cfg)
         if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${cfg.ruralFare}원 = ${won(far.second)} 더함"
         val calc = cfg.needPrice(c.minutes)?.plus(up + (far?.second ?: 0))
@@ -790,17 +790,17 @@ object Judge {
             need == null -> "· 운행 시간 못 읽음 → 금액 계산 못 함"
             c.price == null -> "· 운행 ${c.minutes}분 → ${won(need)} 이상 필요 (금액 못 읽음)"
             c.price >= need -> "✓ 운행 ${c.minutes}분 → ${won(need)} 이상"
-            dis != null && c.price >= calc!! - down -> "· 운행 ${c.minutes}분 계산 금액은 넘음, 비선호 ${won(dis.price)} 미만 → 열어 두고 수락은 직접"
+            dis != null && c.price >= calc!! - down -> "· 운행 ${c.minutes}분 계산 금액은 넘음, 비선호 ${won(dis.price)} 미만 → 사용자 ${cfg.closeSec}초 판단"
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
         }
-        lowPrice(c, cfg)?.let { out += "· $it → 조건이 맞아도 ${cfg.closeSec}초 열어 두고 수락은 직접" }
+        lowPrice(c, cfg)?.let { out += "· $it → 조건이 맞아도 사용자 ${cfg.closeSec}초 판단" }
         if (cfg.ruralOn && c.dest.isNotBlank() && !city(context, c.dest, cfg)) rural(context, c.dest)?.let { r ->
-            out += if (c.price != null && c.price < cfg.ruralPrice) "· 군·읍·면 '$r': ${won(cfg.ruralPrice)} 미만 → 조건이 맞아도 ${cfg.closeSec}초 열어 두고 수락은 직접"
+            out += if (c.price != null && c.price < cfg.ruralPrice) "· 군·읍·면 '$r': ${won(cfg.ruralPrice)} 미만 → 조건이 맞아도 사용자 ${cfg.closeSec}초 판단"
             else "✓ 군·읍·면 '$r': ${won(cfg.ruralPrice)} 이상이라 보통대로"
         }
         // 수동 수락이 켜져 있으면 위 '제휴콜 수동 수락' 줄이 이미 있음. 꺼져 있을 때만 일반 콜처럼 자동 수락임을 적는다.
         if (affiliate(c) && !cfg.manualAffiliate) out += "· 제휴콜: 수동 수락 꺼짐 → 일반 콜과 같게 자동 수락"
-        openWord(c)?.let { out += "· '$it' → 조건이 맞아도 열기만 (자동 닫기 시간 뒤 닫음)" }
+        openWord(c)?.let { out += "· '$it' → 조건이 맞아도 사용자 ${cfg.closeSec}초 판단" }
         return out
     }
 
@@ -830,7 +830,7 @@ object Judge {
             return judge(context, withKm, cfg, final = true).takeIf { it.verdict != Verdict.GRAB }
         }
         // 목록엔 없던 '오픈콜'·'제휴'가 상세에서 보이면 수동 수락 (목록 판정은 잡기였음).
-        manual(detail, cfg)?.let { return Judgement(Verdict.OPEN, "$it 수동 수락 → ${cfg.closeSec}초 열어 두고 수락은 직접") }
+        manual(detail, cfg)?.let { return Judgement(Verdict.OPEN, "$it 수동 수락 → 사용자 ${cfg.closeSec}초 판단") }
         if (fixed(list, cfg, context)?.second == true) return null
         openWord(detail)?.let { return Judgement(Verdict.OPEN, "'$it' → 수락은 직접") }
         return null
