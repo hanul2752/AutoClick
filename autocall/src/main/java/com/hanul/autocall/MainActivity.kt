@@ -1247,13 +1247,17 @@ class MainActivity : Activity() {
         c.dislikes.forEach { addDislikeRow(dislikeBox, Text.words(it.places).joinToString(", "), it.price) }
         if (c.dislikes.isEmpty()) addDislikeRow(dislikeBox, "", 0)
         detailBody.addView(group("선호 · 비선호", areaColor) {
-            addView(this@MainActivity.fieldLabel("선호도착지 · 지역명 쉼표로 여러 개"))
-            addView(prefField, lp(MATCH, WRAP))
-            addView(pickLink("선호도착지 고르기 ›") { pick("선호도착지", prefField) })
-            addView(inlineRow("추가 거리 +", prefKm, "km", 72, 16f), lp(MATCH, WRAP))
+            // 선호(초록)와 비선호(빨강)는 제목 색으로 구분하고, 둘 다 흰 박스에 같은 모양으로 담는다 (선우).
+            addView(this@MainActivity.label("선호도착지", 18f, TEST_GREEN, HEAVY).apply { setPadding(dp(2), dp(10), 0, dp(4)) })
+            addView(card().apply {
+                addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
+                addView(prefField, lp(MATCH, WRAP))
+                addView(pickLink("선호도착지 고르기 ›") { pick("선호도착지", prefField) })
+                addView(inlineRow("추가 거리 +", prefKm, "km", 72, 16f), lp(MATCH, WRAP))
+            }, lp(MATCH, WRAP))
             addView(hbox(8).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(this@MainActivity.fieldLabel("비선호지역"), lp(0, WRAP, 1f))
+                addView(this@MainActivity.label("비선호지역", 18f, Palette.ACCENT, HEAVY).apply { setPadding(dp(2), dp(10), 0, dp(4)) }, lp(0, WRAP, 1f))
                 addView(pickLink("+ 칸 추가") { addDislikeRow(dislikeBox, "", 0) })
             }, lp(MATCH, WRAP))
             addView(dislikeBox, lp(MATCH, WRAP))
