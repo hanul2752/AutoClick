@@ -16,6 +16,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
+import android.widget.TextView
+import android.graphics.Typeface
 import android.widget.Toast
 
 /** 바로콜 첫 화면: 띄우기, 기본설정, 도착지 규칙 목록, 최근 기록. */
@@ -131,6 +133,7 @@ class MainActivity : Activity() {
                 if (CallService.instance == null) content.addView(serviceCard())
                 content.addView(startCard())
                 content.addView(commonCard())
+                content.addView(fareTableCard())
                 content.addView(lookCard())
                 content.addView(shareCard())
                 content.addView(logCard())
@@ -496,6 +499,54 @@ class MainActivity : Activity() {
         isClickable = true
         background = pressable(roundRect(Palette.CARD, dp(22).toFloat()))
         setOnClickListener { editCommon() }
+    }
+
+    /** 현재 요금표 보기 (선우 12-17): 5~40분 수락 최소 요금표. 계산은 Config.fareTable. */
+    private fun fareTableCard() = card().apply {
+        addView(hbox().apply {
+            addView(label("현재 요금표 보기", 17f, Palette.ACCENT, HEAVY), lp(0, WRAP, 1f))
+            addView(label("›", 20f, Palette.ACCENT, HEAVY))
+        }, lp(MATCH, WRAP))
+        isClickable = true
+        background = pressable(roundRect(Palette.CARD, dp(22).toFloat()))
+        setOnClickListener { showFareTable() }
+    }
+
+    private fun showFareTable() {
+        val rows = cfg.fareTable()
+        val rural = rows.any { it.ruralFare != null }
+        fun cell(text: String, w: Float, color: Int = Palette.TEXT, face: Typeface = Typeface.DEFAULT, end: Boolean = false) =
+            label(text, 12f, color, face).apply {
+                // 적용된 설정이 둘 이상이면 줄을 바꿔 여러 줄, 한 줄 안에서는 칸에 맞춰 글씨를 줄임
+                maxLines = text.count { it == '\n' } + 1
+                if (end) gravity = Gravity.END
+                // 칸보다 길면 글씨를 줄여 한 줄에 맞춘다.
+                setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP)
+            }.let { it to w }
+        fun line(a: Pair<TextView, Float>, b: Pair<TextView, Float>, c: Pair<TextView, Float>) = hbox(6).apply {
+            setPadding(0, dp(7), 0, dp(7))
+            listOf(a, b, c).forEach { (v, w) -> addView(v, lp(0, WRAP, w)) }
+        }
+        val box = vbox().apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(line(cell("운행 시간(분)", 2f, Palette.TEXT2), cell("적용된 설정", 5f, Palette.TEXT2), cell("요금", 3f, Palette.TEXT2, end = true)))
+            rows.forEach { r ->
+                addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
+                addView(line(
+                    cell("${r.minutes}", 2f),
+                    cell(r.setting, 5f),
+                    cell("%,d원".format(r.fare), 3f, if (r.setting.contains("할인")) Palette.ACCENT else Palette.TEXT, BOLD, end = true),
+                ))
+                r.ruralFare?.let {
+                    addView(line(cell("", 2f), cell("시외 (할인 없음)", 5f, Palette.TEXT2), cell("%,d원".format(it), 3f, Palette.TEXT2, end = true)))
+                }
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("현재 요금표")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("닫기", null)
+            .showTinted()
     }
 
     /** 설정 공유하기 / 가져오기: 메인 맨 아래 (선우 12-17). 지도·지역·요금 등 설정 전체를 파일 하나로. */

@@ -205,7 +205,9 @@ class Controller(private val service: CallService) {
                 bubbleText.maxLines = 1
                 bubbleText.setTextColor(Palette.ON_DARK)
             }
-            bubbleIcon.visibility = if (tripNow) View.GONE else View.VISIBLE
+            // 운행 중에도 바로콜 마크는 그대로 두고, 그 가운데에 글자만 얹는다 (선우 12-17). 마크 위에서 읽히게 글자에만 어두운 그림자.
+            bubbleText.setShadowLayer(if (tripNow) sdp(3).toFloat() else 0f, 0f, 0f, 0xFF000000.toInt())
+            bubbleIcon.visibility = View.VISIBLE
             bubbleIcon.shape = StateIcon.Shape.MARK
             bubbleIcon.blink = running
             bubbleIcon.color = Palette.ON_DARK

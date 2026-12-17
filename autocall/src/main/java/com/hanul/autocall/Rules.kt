@@ -108,6 +108,25 @@ class Config(
         return out
     }
 
+    /** 요금표 한 줄: 운행 [minutes]분, 적용된 설정 글자, 수락 최소 요금(원), 시외 콜 요금(시외 할증을 켰을 때만). */
+    data class FareRow(val minutes: Int, val setting: String, val fare: Int, val ruralFare: Int?)
+
+    /**
+     * 현재 요금표 (선우 12-17): [from]~[to]분 콜의 수락 최소 요금. 판정(Judge)과 같은 함수·같은 식을 쓴다:
+     * 계산 금액 = needPrice + upFor + (시외 할증), 구간 할인(stepDown)은 시외 콜에는 없음.
+     */
+    fun fareTable(from: Int = 5, to: Int = 40): List<FareRow> = (from..to).mapNotNull { m ->
+        val need = needPrice(m) ?: return@mapNotNull null
+        val extra = need - basePrice
+        val up = upFor(m)
+        val down = stepDown(m)
+        val parts = mutableListOf<String>()
+        parts += if (extra > 0) "추가 +%,d".format(extra) else "기본"
+        if (up > 0) parts += "업단가 +%,d".format(up)
+        if (down > 0) parts += "할인 −%,d".format(down)
+        FareRow(m, parts.joinToString("\n"), need + up - down, if (ruralFareOn) need + up + ruralFare * m else null)
+    }
+
     /** 새로고침을 누를 앱: kakao(카카오만), tmap(티맵만), both(둘 다, 0.2초 차이로). */
     var refreshApps: String = "kakao"
     /**

@@ -807,6 +807,46 @@ class Engine(
         val act = lastCallActAt
         btns.drop(1).forEachIndexed { i, b -> handler.postDelayed({ if (running && lastCallActAt == act) tap(b, check = false) }, 200L * (i + 1)) }
         onRefresh(btns.isNotEmpty())
+        if (btns.isEmpty()) noteHidden(s)
+    }
+
+    /** 새로고침 못 찾음을 마지막으로 기록한 때. */
+    private var hiddenNoteAt = 0L
+    private var hiddenSig = ""
+    private var hiddenLoggedAt = 0L
+
+    /**
+     * 찾는 중인데 새로고침 버튼을 못 찾으면 이유를 기록에 남긴다 (선우 12-17, 후보 C): 시스템이 '안 보임'으로 준 글자·좌표, 화면 크기, 앱 창 좌표.
+     * 기록만 하고 읽기·누르기는 바꾸지 않는다. 30초에 한 번만.
+     */
+    private fun noteHidden(s: Snapshot) {
+        val now = SystemClock.uptimeMillis()
+        if (hiddenNoteAt != 0L && now - hiddenNoteAt < HIDDEN_NOTE_MS) return
+        hiddenNoteAt = now
+        runCatching {
+            val pkgs = s.packages.filter { CallApps.isCallApp(it, s) }
+            if (pkgs.isEmpty()) return@runCatching // 콜 앱 화면이 아니면 남기지 않는다
+            val keys = listOf("새로고침", "출발지", "도착지", "실제수익", "수락", "확인", "넘기기", "콜 대기", "정렬옵션")
+            val hidden = pkgs.flatMap { pkg -> Snapshot.dumpAll(service, pkg).lines().filter { " (안 보임)" in it && keys.any { k -> k in it } } }
+            // 같은 모양이 계속이면 5분에 한 번만 (기록이 이것으로 차지 않게).
+            val sig = hidden.joinToString("|")
+            if (sig == hiddenSig && now - hiddenLoggedAt < 300_000L) return@runCatching
+            hiddenSig = sig
+            hiddenLoggedAt = now
+            val size = Screen.now(service)
+            val wins = runCatching {
+                service.windows.mapNotNull { w ->
+                    val pkg = w.root?.packageName?.toString() ?: return@mapNotNull null
+                    if (pkg !in pkgs) return@mapNotNull null
+                    val r = android.graphics.Rect().also { w.getBoundsInScreen(it) }
+                    "$pkg 창 @${r.left},${r.top},${r.right},${r.bottom}"
+                }
+            }.getOrDefault(emptyList())
+            val why = "찾는 중인데 새로고침 버튼을 못 찾음 · 화면 ${size.x}x${size.y} · 안 보임으로 잡힌 글자 ${hidden.size}줄"
+            CallLog.addLater(ctx, "화면", why, "", "화면") {
+                ("[앱 창 좌표]\n" + wins.joinToString("\n") + "\n[안 보임 글자 (새로고침·출발지·도착지·실제수익·수락·확인·넘기기 등)]\n" + hidden.joinToString("\n")) to ""
+            }
+        }
     }
 
     /** 새로고침 글자가 있는 앱(콜 앱). 카카오와 티맵이 같이 있으면 카카오. */
@@ -1132,6 +1172,8 @@ class Engine(
         private const val REFRESH_GUARD_MS = 1500L
         /** 콜카드가 밀려 들어오는 동안 새로고침을 미루는 최대 시간 (영영 안 들어오는 숨은 글자에 막히지 않게). */
         private const val CARD_ARRIVE_MS = 1500L
+        /** '새로고침 못 찾음' 기록은 이 시간(ms)에 한 번만. */
+        private const val HIDDEN_NOTE_MS = 30_000L
         /** 콜카드를 못 알아본 화면 기록 간격. */
         private const val UNREAD_CARD_MS = 30_000L
         /** 콜을 누른 뒤 상세 화면을 기다리며 다시 보는 간격. */
