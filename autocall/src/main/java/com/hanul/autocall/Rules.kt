@@ -146,17 +146,11 @@ class Config(
     var preferKm: Double = 0.0
 
     /**
-     * 인접동 규칙 (선우 12-17, 22번): 도착지가 칠한 곳이고 내 위치 근처(내가 있는 동·맞닿은 동, 또는 어림 거리 안)이면
+     * 인접동 규칙 (선우 12-17, 22번): 도착지가 칠한 곳이고 출발지 동과 같거나 맞닿은 동이면
      * 계산 금액보다 낮아도 [nearPrice]원 이상이면 자동 수락. 비선호지역·안 칠한 곳은 쓰지 않음(기존 최저 요금).
      * [nearPrice] 0이면 규칙 꺼짐.
      */
     var nearPrice: Int = 0
-    /** 어림 거리 반경(km). 0이면 거리 방식 안 씀 (동 방식만). */
-    var nearKm: Double = 0.0
-    /** 도로 비율: 어림 도로 거리 = 직선거리 × 이 값. 0(비움)이면 거리 방식 안 씀. 기본값은 정하지 않음 (근거 자료 없음). */
-    var nearRatio: Double = 0.0
-    /** 어림 거리는 운행 시간이 이 분 이내인 콜에만 쓴다 (3~4km 안만 보려고). 동 방식은 시간과 상관없음. */
-    var nearMin: Int = 10
 
     /** 이 콜에 쓰는 최대 출발지 거리: 선호도착지면 둘 중 먼 쪽. */
     fun maxKmFor(preferred: Boolean): Double = if (preferred && preferKm > 0) maxStartKm + preferKm else maxStartKm
@@ -208,7 +202,7 @@ class Config(
         .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
         .put("stepDownOn", stepDownOn).put("ruralFare", ruralFare).put("upFare", upFare)
         .put("preferKm", preferKm).put("detailOn", detailOn)
-        .put("nearPrice", nearPrice).put("nearKm", nearKm).put("nearRatio", nearRatio).put("nearMin", nearMin)
+        .put("nearPrice", nearPrice)
         .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price).put("on", it.on)) } })
 
     companion object {
@@ -295,9 +289,6 @@ class Config(
             c.preferKm = o.dbl("preferKm", 0.0).coerceIn(0.0, 1000.0)
             c.detailOn = o.optBoolean("detailOn", true)
             c.nearPrice = o.optInt("nearPrice", 0).coerceIn(0, 100_000_000)
-            c.nearKm = o.dbl("nearKm", 0.0).coerceIn(0.0, 1000.0)
-            c.nearRatio = o.dbl("nearRatio", 0.0).coerceIn(0.0, 100.0)
-            c.nearMin = o.optInt("nearMin", 10).coerceIn(0, 10_000)
             // v14: 업데이트 때 한 번만 선우가 정한 청주 비선호지역 칸을 더한다 (이미 넣은 칸은 그대로).
             if (o.optInt("v", 0) < 14) addDefaultDislike(c)
             c.refreshApps = o.optString("refreshApps", "kakao").takeIf { it in listOf("kakao", "tmap", "both") } ?: "kakao"

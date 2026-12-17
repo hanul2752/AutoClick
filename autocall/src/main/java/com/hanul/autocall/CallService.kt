@@ -12,6 +12,8 @@ import android.widget.Toast
 class CallService : AccessibilityService() {
 
     companion object {
+        /** 바로콜이 누른 직후 이 시간(ms) 안에 오는 클릭 알림은 바로콜 자신의 누름으로 본다. */
+        private const val OWN_TAP_MS = 700L
         var instance: CallService? = null
             private set
 
@@ -65,7 +67,12 @@ class CallService : AccessibilityService() {
             event.packageName?.toString()?.takeIf { it != packageName }?.let { Press.seen(it, event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) }
         }
         when (event?.eventType) {
-            AccessibilityEvent.TYPE_VIEW_CLICKED -> onClicked(event)
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> {
+                // 바로콜이 누른 게 아닌 클릭 = 사용자가 직접 누름: 새로고침 터치가 막 뜨는 상세의 '수락'에 맞지 않게 잠깐 미룬다 (선우 12-17).
+                val pkg = event.packageName?.toString()
+                if (pkg != null && pkg != packageName && android.os.SystemClock.uptimeMillis() - ownTapAt > OWN_TAP_MS && engine?.watches(pkg) == true) engine?.noteUserTouch()
+                onClicked(event)
+            }
             // 상단에 뜬 콜 알림: 찾는 중이면 눌러서 상세에서 판정한다.
             AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> {
                 val pkg = event.packageName?.toString() ?: return
@@ -85,6 +92,8 @@ class CallService : AccessibilityService() {
     }
 
     private var lastDoneAsk = 0L
+    /** 바로콜이 마지막으로 직접 누른 때 (이 직후의 클릭 알림은 바로콜 자신의 것). */
+    @Volatile private var ownTapAt = 0L
     private var lastStartSeen = 0L
 
     /** 운행 중: 콜 앱에서 '운행 시작'을 누른 뒤 '운행 완료'를 누를 때까지. 이동안 새로고침을 멈추고 메뉴에 '운행 중'을 보인다. */
@@ -145,7 +154,8 @@ class CallService : AccessibilityService() {
                 val was = running
                 if (was) engine?.stop()
                 CallLog.add(this, "수락", "수락 누름 → " + (if (was) "찾기 멈춤, " else "") + "운행 중(⏸)", "", "화면", "")
-                if (watchPkg == null && pkg == prefs.callApp) watchTrip(pkg, assigned = false) else setTrip(true)
+                // 카카오든 티맵이든 어느 앱에서 수락해도 그 앱을 지켜본다: 배정되면 운행 중, 수락이 안 됐으면 콜 찾기를 다시 시작 (선우 12-17).
+                if (watchPkg != pkg) watchTrip(pkg, assigned = false) else setTrip(true)
             }
             null -> Unit
         }
@@ -275,7 +285,7 @@ class CallService : AccessibilityService() {
                 controller?.setRunning(false)
                 changed()
             },
-            onTap = { x, y -> tapMark.show(x, y) },
+            onTap = { x, y -> ownTapAt = android.os.SystemClock.uptimeMillis(); tapMark.show(x, y) },
             startTarget = startTarget,
             onCallApp = { pkg -> if (prefs.callApp != pkg) prefs.callApp = pkg },
             onWatch = { pkg, assigned -> watchTrip(pkg, assigned) },
