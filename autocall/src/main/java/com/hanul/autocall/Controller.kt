@@ -200,7 +200,7 @@ class Controller(private val service: CallService) {
             val tripNow = !running && trip
             bubbleText.visibility = if (tripNow) View.VISIBLE else View.GONE
             if (tripNow) {
-                bubbleText.text = "운행 중"
+                bubbleText.text = "운행중"
                 bubbleText.textSize = 12f * sc
                 bubbleText.maxLines = 1
                 bubbleText.setTextColor(Palette.ON_DARK)
