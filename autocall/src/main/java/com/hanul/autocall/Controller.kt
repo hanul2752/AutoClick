@@ -236,12 +236,12 @@ class Controller(private val service: CallService) {
 
     private fun build() {
         val dark = Palette.DARK
-        pill.background = roundRect(dark, sdp(28).toFloat())
-        pill.setPadding(sdp(6), sdp(8), sdp(6), sdp(8))
+        pill.background = roundRect(dark, sdp(24).toFloat())
+        pill.setPadding(sdp(4), sdp(6), sdp(4), sdp(6))
         pill.elevation = sdp(10).toFloat()
         pill.gravity = Gravity.CENTER_HORIZONTAL
         // 마크는 접힌 동그라미와 같은 크기 (선우): 안쪽 반지름이 둘 다 (54/2 - 7)dp = 20dp.
-        playIcon = StateIcon(ctx, (sdp(52) - sdp(54)) / 2f + sdp(3).toFloat() + sdp(4).toFloat()).apply {
+        playIcon = StateIcon(ctx, sdp(5).toFloat()).apply {
             shape = StateIcon.Shape.MARK
             color = Palette.CARD
         }
@@ -254,14 +254,14 @@ class Controller(private val service: CallService) {
         }
         // 작동 중이면 버튼 둘레에 도는 테두리.
         val playBox = FrameLayout(ctx)
-        playBox.addView(play, FrameLayout.LayoutParams(sdp(52), sdp(52), Gravity.CENTER))
+        playBox.addView(play, FrameLayout.LayoutParams(sdp(42), sdp(42), Gravity.CENTER))
         playSpin = Spinner(ctx, sdp(3).toFloat(), Palette.ON_DARK)
-        playBox.addView(playSpin, FrameLayout.LayoutParams(sdp(62), sdp(62), Gravity.CENTER))
-        pill.addView(playBox, lp(sdp(62), sdp(62)))
-        count = ctx.label("", 11f * sc, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
-        pill.addView(count, lp(sdp(52), WRAP).apply { topMargin = sdp(4) })
-        pill.addView(iconButton(R.drawable.ic_settings, "바로콜 설정 화면", pad = 6) { openApp() })
-        pill.addView(iconButton(R.drawable.ic_close, "닫기", pad = 3) { service.closeController(quit = true) })
+        playBox.addView(playSpin, FrameLayout.LayoutParams(sdp(50), sdp(50), Gravity.CENTER))
+        pill.addView(playBox, lp(sdp(50), sdp(50)))
+        count = ctx.label("", 10f * sc, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
+        pill.addView(count, lp(sdp(44), WRAP).apply { topMargin = sdp(2) })
+        pill.addView(iconButton(R.drawable.ic_settings, "바로콜 설정 화면", pad = 5) { openApp() })
+        pill.addView(iconButton(R.drawable.ic_close, "닫기", pad = 2) { service.closeController(quit = true) })
 
         // 접힌 동그라미는 빨간 바탕으로 잘 보이게 (선우). 모양·테두리는 흰색.
         bubble.background = oval(Palette.RED)
@@ -309,7 +309,7 @@ class Controller(private val service: CallService) {
         runCatching { service.startActivity(i) }
     }
 
-    /** [pad]: 48dp 칸 안 여백. 작을수록 그림이 크다 (세 그림 모두 ✕ 크기에 맞춤, 선우 12-12). */
+    /** [pad]: 40dp 칸 안 여백. 작을수록 그림이 크다 (세 그림 모두 ✕ 크기에 맞춤, 선우 12-12). */
     private fun iconButton(res: Int, desc: String, pad: Int = 12, onClick: () -> Unit) = ImageView(ctx).apply {
         setImageResource(res)
         imageTintList = android.content.res.ColorStateList.valueOf(Palette.ON_DARK)
@@ -318,7 +318,7 @@ class Controller(private val service: CallService) {
         background = pressable(oval(0), onDark = true)
         contentDescription = desc
         setOnClickListener { onClick() }
-        layoutParams = lp(sdp(48), sdp(48)).apply { topMargin = sdp(2) }
+        layoutParams = lp(sdp(40), sdp(40)).apply { topMargin = sdp(1) }
     }
 
     private fun setCollapsed(value: Boolean) {
