@@ -703,6 +703,8 @@ object Judge {
         // 선호도착지 금액 (선우): 계산 금액보다 낮아도 이 금액 이상이면 수락.
         if (c.price < calc - down) {
             val why = "운행 ${c.minutes}분$plus → %,d원$downText 미만".format(calc)
+            // 인접동 규칙 (선우 22번): 칠한 곳 + 내 위치 근처면 계산 금액보다 낮아도 정한 금액 이상이면 수락. 비선호지역·안 칠한 곳은 쓰지 않음.
+            if (cell == "" && dis == null) nearGrab(context, c, cfg, final)?.let { return it }
             // 선호도착지 열기(스위치): 출발지 거리는 맞고 금액만 모자라면 상세를 사용자 3초 판단 (선우).
             if (cfg.preferOpen && Ranking.preferred(c, cfg)) return Judgement(Verdict.OPEN, "$why · 선호도착지 → 사용자 ${cfg.closeSec}초 판단")
             return Judgement(Verdict.SKIP, why)
@@ -726,6 +728,17 @@ object Judge {
         // 읍·면까지만 나온 도착지 (선우): 목록이면 상세를 열어 상세 주소로 보고, 상세도 읍·면까지만이면 사용자 3초 판단.
         if (cell == CellBook.TOWN) return if (final) Judgement(Verdict.OPEN, "$label · 읍·면까지만 나옴 → 사용자 ${cfg.closeSec}초 판단")
             else Judgement(Verdict.MAYBE, "$label · 읍·면까지만 나옴 → 상세 주소로 확인")
+        val open = openWord(c)
+        return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
+    }
+
+    /** 인접동 규칙으로 잡는 콜이면 그 판정, 아니면 null (금액이 정한 금액 미만이거나 근처가 아님). */
+    private fun nearGrab(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement? {
+        if (cfg.nearPrice <= 0 || c.price == null || c.price < cfg.nearPrice) return null
+        val why = Near.reason(context, c.dest, c.minutes, cfg) ?: return null
+        val label = "인접동 규칙: $why · %,d원 이상".format(cfg.nearPrice)
+        if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
+        lowPrice(c, cfg)?.let { return Judgement(Verdict.OPEN, "$label · $it → ${cfg.closeSec}초 열어 두고 수락은 직접") }
         val open = openWord(c)
         return if (open != null) Judgement(Verdict.OPEN, "$label + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, label)
     }
@@ -788,6 +801,14 @@ object Judge {
             c.price >= need -> "✓ 운행 ${c.minutes}분 → ${won(need)} 이상"
             dis != null && c.price >= calc!! - down -> "· 운행 ${c.minutes}분 계산 금액은 넘음, 비선호 ${won(dis.price)} 미만 → 사용자 ${cfg.closeSec}초 판단"
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
+        }
+        if (cfg.nearPrice > 0 && c.dest.isNotBlank()) {
+            val why = Near.reason(context, c.dest, c.minutes, cfg)
+            out += when {
+                Near.here == null -> "· 인접동 규칙: 내 위치를 아직 모름 (위치 권한·위치 켜짐 확인)"
+                why == null -> "· 인접동 규칙: 도착지가 내 위치 근처가 아님 (또는 도착지 칸을 모름)"
+                else -> "· 인접동 규칙: $why → 칠한 곳이면 ${won(cfg.nearPrice)} 이상 수락"
+            }
         }
         lowPrice(c, cfg)?.let { out += "· $it → 조건이 맞아도 사용자 ${cfg.closeSec}초 판단" }
         // 수동 수락이 켜져 있으면 위 '제휴콜 수동 수락' 줄이 이미 있음. 꺼져 있을 때만 일반 콜처럼 자동 수락임을 적는다.
