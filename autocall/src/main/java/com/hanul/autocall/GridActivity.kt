@@ -53,6 +53,10 @@ class GridActivity : Activity() {
         @JavascriptInterface
         fun dongs(): String = runCatching { assets.open("dongs.tsv").bufferedReader().use { it.readText() } }.getOrDefault("")
 
+        /** 실제 행정동 경계 (assets/adm.json, 통계청 SGIS·vuski/admdongkor). */
+        @JavascriptInterface
+        fun adm(): String = runCatching { assets.open("adm.json").bufferedReader().use { it.readText() } }.getOrDefault("[]")
+
         /** 이름 붙여 저장한 지도 세팅 {이름: [칸...]} ([MapSets]). */
         @JavascriptInterface
         fun sets(): String = MapSets.json(this@GridActivity)

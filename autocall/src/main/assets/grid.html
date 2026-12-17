@@ -12,7 +12,7 @@ html,body{margin:0;height:100%;background:#F5F2EC;color:#24211D;font:15px/1.4 sy
 button{flex:1;font:inherit;font-size:14px;white-space:nowrap;font-weight:700;border:0;border-radius:999px;min-height:44px;background:#fff;color:#24211D;box-shadow:0 1px 2px #0002}
 button.on{background:#24211D;color:#fff}
 button.edit.on{background:#E00000}
-label.dong{flex:1;white-space:nowrap;font-size:14px;display:none;align-items:center;justify-content:center;gap:6px;font-weight:700;background:#fff;border-radius:999px;min-height:44px;box-shadow:0 1px 2px #0002}
+label.dong{flex:1;white-space:nowrap;font-size:13px;display:none;align-items:center;justify-content:center;gap:6px;font-weight:700;background:#fff;border-radius:999px;min-height:44px;box-shadow:0 1px 2px #0002}
 label.dong input{width:20px;height:20px;accent-color:#E00000}
 .dl{background:none;border:0;box-shadow:none;color:#000;font-weight:800;font-size:12px;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;pointer-events:none}
 #sets{position:absolute;left:10px;right:10px;bottom:120px;z-index:1100;background:#fff;border-radius:16px;padding:10px;box-shadow:0 2px 8px #0004;display:none;max-height:55%;overflow:auto}
@@ -40,6 +40,7 @@ button.save.done{opacity:.5}
 <div id="bar">
   <div class="row">
     <button id="edit" class="edit">편집모드</button>
+    <label class="dong" id="admBox"><input type="checkbox" id="admChk" checked>행정동 경계</label>
     <label class="dong" id="dongBox"><input type="checkbox" id="dongChk" checked>동·리 단위</label>
     <button id="loc">현재위치</button>
     <button id="setBtn">지도 세팅</button>
@@ -57,7 +58,7 @@ const cellOf=(lat,lon)=>Math.floor((lat-LAT0)/DLAT)+':'+Math.floor((lon-LON0)/DL
 const boundsOf=id=>{const [r,c]=id.split(':').map(Number);return [[LAT0+r*DLAT,LON0+c*DLON],[LAT0+(r+1)*DLAT,LON0+(c+1)*DLON]]};
 
 let saved=new Set(), cells=new Set();
-let editing=false, dongMode=true;
+let editing=false, dongMode=true, admMode=true;
 try{ (JSON.parse(window.Android?Android.load():'[]')||[]).forEach(id=>{saved.add(id);cells.add(id)}) }catch(e){}
 
 const map=L.map('map',{zoomControl:false,attributionControl:true,tap:true}).setView([36.635,127.47],13);
@@ -72,7 +73,7 @@ cells.forEach(draw);
 function grid(){
   lines.clearLayers();
   const z=map.getZoom(); document.getElementById('hint').style.display=z<12?'block':'none';
-  if(z<12||!editing||dongMode) return;
+  if(z<12||!editing||(dongMode&&!admMode&&owner.size)) return;
   const b=map.getBounds(), st={color:'#333333',weight:1,opacity:.3,interactive:false};
   const r0=Math.floor((b.getSouth()-LAT0)/DLAT), r1=Math.ceil((b.getNorth()-LAT0)/DLAT);
   const c0=Math.floor((b.getWest()-LON0)/DLON), c1=Math.ceil((b.getEast()-LON0)/DLON);
@@ -97,6 +98,12 @@ function set(id,on){ if(on){ if(!cells.has(id)){cells.add(id);draw(id)} } else i
 map.on('click',e=>{
   if(!editing||map.getZoom()<12)return;
   const id=cellOf(e.latlng.lat,e.latlng.lng);
+  if(admMode&&adm.length){
+    const a=admAt(e.latlng.lat,e.latlng.lng);
+    if(!a){ tip('이 곳은 행정동 경계 밖이에요. 행정동 경계를 끄고 칠하세요'); return }
+    const all=admCells(a); const on=all.length>0&&all.every(c=>cells.has(c));
+    all.forEach(c=>set(c,!on)); show(); return;
+  }
   if(dongMode){
     const d=owner.get(id);
     if(!d){ tip('이 칸은 동·리 정보가 없어요. 동·리 단위를 끄고 칸으로 칠하세요'); return }
@@ -119,10 +126,38 @@ try{
   });
 }catch(e){}
 const nameOf=key=>key.split('|')[1];
+// ---- 실제 행정동 경계 (assets/adm.json: 통계청 SGIS 행정동 경계, vuski/admdongkor 가공, CC BY 4.0 / 공공누리 1유형) ----
+let adm=[];
+try{ adm=JSON.parse(window.Android?Android.adm():'[]')||[] }catch(e){}
+adm.forEach(a=>{ let x0=999,y0=999,x1=-999,y1=-999,sx=0,sy=0,n=0; a.p.forEach(r=>r.forEach(q=>{ if(q[0]<x0)x0=q[0]; if(q[0]>x1)x1=q[0]; if(q[1]<y0)y0=q[1]; if(q[1]>y1)y1=q[1]; sx+=q[0]; sy+=q[1]; n++ })); a.b=[x0,y0,x1,y1]; a.c=[sy/n,sx/n] });
+const inRing=(r,x,y)=>{ let o=false; for(let i=0,j=r.length-1;i<r.length;j=i++){ const xi=r[i][0],yi=r[i][1],xj=r[j][0],yj=r[j][1]; if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)o=!o } return o };
+const admIn=(a,lat,lon)=>lon>=a.b[0]&&lon<=a.b[2]&&lat>=a.b[1]&&lat<=a.b[3]&&a.p.some(r=>inRing(r,lon,lat));
+const admAt=(lat,lon)=>adm.find(a=>admIn(a,lat,lon));
+// 경계 안에 칸 한가운데가 드는 칸들 (한 번 셈)
+function admCells(a){
+  if(a.cl) return a.cl;
+  const out=[], r0=Math.floor((a.b[1]-LAT0)/DLAT), r1=Math.floor((a.b[3]-LAT0)/DLAT), c0=Math.floor((a.b[0]-LON0)/DLON), c1=Math.floor((a.b[2]-LON0)/DLON);
+  for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){ if(admIn(a,LAT0+(r+.5)*DLAT,LON0+(c+.5)*DLON)) out.push(r+':'+c) }
+  return a.cl=out;
+}
+const admLines=L.layerGroup().addTo(map), admLabels=L.layerGroup().addTo(map);
+const admR=L.canvas({padding:.3});
+function drawAdm(){
+  admLines.clearLayers(); admLabels.clearLayers();
+  const z=map.getZoom(); if(!admMode||z<10||!adm.length)return;
+  const b=map.getBounds(), W=b.getWest(),E=b.getEast(),S=b.getSouth(),N=b.getNorth();
+  adm.forEach(a=>{
+    if(a.b[2]<W||a.b[0]>E||a.b[3]<S||a.b[1]>N)return;
+    const ll=a.p.map(r=>r.map(q=>[q[1],q[0]]));
+    L.polyline(ll.map(r=>r.concat([r[0]])),{renderer:admR,color:'#C8461F',weight:2,opacity:.95,interactive:false}).addTo(admLines);
+    if(z>=12&&a.c[0]>S&&a.c[0]<N&&a.c[1]>W&&a.c[1]<E) L.marker(a.c,{interactive:false,icon:L.divIcon({className:'dl',html:a.n,iconSize:[0,0]})}).addTo(admLabels);
+  });
+}
+map.on('moveend zoomend',drawAdm);
 const edges=L.layerGroup().addTo(map), labels=L.layerGroup().addTo(map);
 function drawEdges(){
   edges.clearLayers(); labels.clearLayers();
-  const z=map.getZoom(); if(z<12||!owner.size)return;
+  const z=map.getZoom(); if(z<12||!owner.size||admMode)return;
   const b=map.getBounds(), line=[];
   const r0=Math.floor((b.getSouth()-LAT0)/DLAT), r1=Math.ceil((b.getNorth()-LAT0)/DLAT);
   const c0=Math.floor((b.getWest()-LON0)/DLON), c1=Math.ceil((b.getEast()-LON0)/DLON);
@@ -145,13 +180,15 @@ let tipT=0;
 function tip(t){ const e=document.getElementById('tip'); e.textContent=t; e.style.display='block'; clearTimeout(tipT); tipT=setTimeout(()=>{e.style.display=editing?'none':'block'; e.textContent='편집모드를 켜면 칠할 수 있어요'},3500) }
 function mode(){
   const e=document.getElementById('edit'); e.classList.toggle('on',editing); e.textContent=editing?'편집모드 켬':'편집모드';
-  document.getElementById('dongBox').style.display=editing?'flex':'none';
+  document.getElementById('dongBox').style.display=editing&&!admMode?'flex':'none';
+  document.getElementById('admBox').style.display=editing?'flex':'none';
   document.getElementById('tip').style.display=editing?'none':'block';
   grid();
 }
 document.getElementById('edit').onclick=()=>{ editing=!editing; mode() };
 document.getElementById('dongChk').onchange=e=>{ dongMode=e.target.checked; grid() };
-mode();
+document.getElementById('admChk').onchange=e=>{ admMode=e.target.checked; mode(); drawEdges(); drawAdm() };
+mode(); drawAdm();
 
 // ---- 현재위치 ----
 let me=null;
