@@ -14,7 +14,7 @@ class FareTableTest {
         assertEquals("기본", t.first { it.minutes == 5 }.setting)
         // 6분: 추가 800 − 할인 800
         assertEquals(12_000, t.first { it.minutes == 6 }.fare)
-        assertEquals("추가 +800 · 할인 −800", t.first { it.minutes == 6 }.setting)
+        assertEquals("추가 +800\n할인 −800", t.first { it.minutes == 6 }.setting)
         assertEquals(12_000 + 18 * 800, t.first { it.minutes == 40 }.fare)
         assertNull(t.first().ruralFare)
     }

@@ -124,7 +124,7 @@ class Config(
         parts += if (extra > 0) "추가 +%,d".format(extra) else "기본"
         if (up > 0) parts += "업단가 +%,d".format(up)
         if (down > 0) parts += "할인 −%,d".format(down)
-        FareRow(m, parts.joinToString(" · "), need + up - down, if (ruralFareOn) need + up + ruralFare * m else null)
+        FareRow(m, parts.joinToString("\n"), need + up - down, if (ruralFareOn) need + up + ruralFare * m else null)
     }
 
     /** 새로고침을 누를 앱: kakao(카카오만), tmap(티맵만), both(둘 다, 0.2초 차이로). */

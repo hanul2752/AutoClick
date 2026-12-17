@@ -517,7 +517,8 @@ class MainActivity : Activity() {
         val rural = rows.any { it.ruralFare != null }
         fun cell(text: String, w: Float, color: Int = Palette.TEXT, face: Typeface = Typeface.DEFAULT, end: Boolean = false) =
             label(text, 12f, color, face).apply {
-                isSingleLine = true
+                // 적용된 설정이 둘 이상이면 줄을 바꿔 여러 줄, 한 줄 안에서는 칸에 맞춰 글씨를 줄임
+                maxLines = text.count { it == '\n' } + 1
                 if (end) gravity = Gravity.END
                 // 칸보다 길면 글씨를 줄여 한 줄에 맞춘다.
                 setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP)
