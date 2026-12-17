@@ -145,7 +145,8 @@ class CallService : AccessibilityService() {
                 val was = running
                 if (was) engine?.stop()
                 CallLog.add(this, "수락", "수락 누름 → " + (if (was) "찾기 멈춤, " else "") + "운행 중(⏸)", "", "화면", "")
-                if (watchPkg == null && pkg == prefs.callApp) watchTrip(pkg, assigned = false) else setTrip(true)
+                // 카카오든 티맵이든 어느 앱에서 수락해도 그 앱을 지켜본다: 배정되면 운행 중, 수락이 안 됐으면 콜 찾기를 다시 시작 (선우 12-17).
+                if (watchPkg != pkg) watchTrip(pkg, assigned = false) else setTrip(true)
             }
             null -> Unit
         }
