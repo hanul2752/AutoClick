@@ -968,6 +968,9 @@ class MainActivity : Activity() {
     private fun lookCard() = card().apply {
         val p = Prefs.of(context)
         addView(label("플로팅 메뉴 설정", 17f, Palette.TEXT, HEAVY))
+        // 견본 둘(누르는 자리 동그라미 · 떠 있는 메뉴 마크)은 위에 한 줄로 나란히, 적당히 띄워서 (선우): 세로 공간을 줄임.
+        val sampleRow = hbox().apply { gravity = Gravity.CENTER_VERTICAL or Gravity.CENTER_HORIZONTAL }
+        addView(sampleRow, lp(MATCH, WRAP).apply { topMargin = dp(8) })
         val sample = android.view.View(context)
         fun paint() {
             val m = dp(p.markerDp)
@@ -977,10 +980,10 @@ class MainActivity : Activity() {
                 setLayerInset(1, inset, inset, inset, inset)
             }
             sample.alpha = Prefs.alphaFor(p.markerTransparency)
-            sample.layoutParams = LinearLayout.LayoutParams(m, m).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8) }
+            sample.layoutParams = LinearLayout.LayoutParams(m, m).apply { gravity = Gravity.CENTER_VERTICAL }
         }
         paint()
-        addView(sample)
+        sampleRow.addView(sample)
         val reload = Runnable { CallService.instance?.reloadController() }
         fun later() { removeCallbacks(reload); postDelayed(reload, 400) }
         addView(fieldLabel("누르는 자리 동그라미 크기"))
@@ -1004,7 +1007,7 @@ class MainActivity : Activity() {
         addView(slider(Prefs.SCALE_MIN, Prefs.SCALE_MAX, p.controllerScale, { "$it%" }) { p.controllerScale = it; paintMenu(); later() }, lp(MATCH, WRAP))
         addView(fieldLabel("떠 있는 메뉴 투명도"))
         addView(slider(0, 100, p.controllerTransparency, { "$it%" }) { p.controllerTransparency = it; paintMenu(); later() }, lp(MATCH, WRAP))
-        addView(menuBox, lp(MATCH, dp(54 * Prefs.SCALE_MAX / 100f)).apply { topMargin = dp(4) })
+        sampleRow.addView(menuBox, lp(dp(54 * Prefs.SCALE_MAX / 100f), dp(54 * Prefs.SCALE_MAX / 100f)).apply { marginStart = dp(36) })
     }
 
     private fun aboutCard() = card().apply {
