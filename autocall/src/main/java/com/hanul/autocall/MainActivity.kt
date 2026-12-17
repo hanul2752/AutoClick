@@ -31,7 +31,7 @@ class MainActivity : Activity() {
 
     private lateinit var scroll: ScrollView
     private lateinit var tabBar: LinearLayout
-    /** 0 홈, 1 지역 설정 */
+    /** 0 홈, 1 자동수락지역(누르면 지도 화면이 바로 열림), 2 상세설명 */
     private var tab = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -147,7 +147,7 @@ class MainActivity : Activity() {
 
     private fun renderTabs() {
         tabBar.removeAllViews()
-        val items = listOf("●" to "홈", "☰" to "지역 설정", "💡" to "상세설명")
+        val items = listOf("●" to "홈", "☰" to "자동수락지역", "💡" to "상세설명")
         items.forEachIndexed { i, (icon, name) ->
             val color = if (i == tab) Palette.ACCENT else Palette.TEXT2
             tabBar.addView(vbox().apply {
@@ -158,7 +158,9 @@ class MainActivity : Activity() {
                 addView(label(icon, 18f, color, BOLD).apply { gravity = Gravity.CENTER })
                 addView(label(name, 12f, color, if (i == tab) HEAVY else MEDIUM).apply { gravity = Gravity.CENTER })
                 setOnClickListener {
-                    if (tab != i) { tab = i; render(); scroll.scrollTo(0, 0) }
+                    // 자동수락지역은 누르면 바로 지도가 열린다 (선우).
+                    if (i == 1) startActivity(android.content.Intent(this@MainActivity, GridActivity::class.java))
+                    else if (tab != i) { tab = i; render(); scroll.scrollTo(0, 0) }
                 }
             }, lp(0, WRAP, 1f))
         }
@@ -399,7 +401,7 @@ class MainActivity : Activity() {
                 "최대 출발지 거리" to "콜을 잡는 최대 거리입니다. 모든 콜에 적용됩니다(귀환모드 포함).",
                 "귀환모드" to "도착지에 넣은 글자(예: 청주시)가 있고 정한 금액 이상이면, 다른 조건은 보지 않고 출발지 거리만 보고 수락합니다.",
                 "콜 제외 단어" to "해당 단어가 있으면 콜을 제외합니다. '탁송'·'예약'은 설정과 상관없이 늘 제외합니다.",
-                "콜수락지도" to "지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠합니다. 칠한 곳으로 가는 콜은 조건이 맞으면 자동 수락합니다. 칠하지 않은 곳은 조건이 맞아도 상세 창만 띄워 두고 수락은 직접 누릅니다. 다만 비선호지역이고 설정 금액 이상이면 자동 수락합니다. 지도를 볼 때만 인터넷을 씁니다.",
+                "콜수락지도" to "지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠합니다. 칠한 곳으로 가는 콜은 조건이 맞으면 자동 수락합니다. 칠하지 않은 곳은 조건이 맞아도 상세 창만 띄워 두고 수락은 직접 누릅니다. 다만 비선호지역이고 설정 금액 이상이면 자동 수락합니다. 아래 '편집모드'를 켜야만 칠할 수 있습니다. '동·리 단위'를 켜면 동·리를 한 번 눌러 걸친 칸을 모두 칠하거나 지우고, 끄면 칸 하나씩 고칩니다. '지도 세팅'에서 이름을 붙여 여러 개 저장하고 불러옵니다. '현재위치'는 내 위치로 지도를 옮깁니다. 지도를 볼 때만 인터넷을 씁니다.",
                 "선호도착지" to "출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다립니다. 수락은 직접 누릅니다. 잡을 수 있는 콜이 여럿이면 자동 수락할 콜을 먼저, 그 안에서 콜 우선순위(금액 등)대로 고릅니다. 다만 맨 앞이 비선호지역으로 가는 콜이면 선호도착지 콜을 잡습니다. (예: 선호도착지 12,000원, 일반 20,000원 → 20,000원)",
                 "선호도착지 추가 거리" to "선호도착지 콜은 최대 출발지 거리보다 '추가 거리'만큼 더 멀어도 잡습니다. 금액은 다른 콜과 같게 판단합니다(구간 할인 그대로). 비워 두면 쓰지 않습니다. (예: 최대 3km, 추가 0.5km → 선호도착지 콜은 3.5km까지)",
             ),
