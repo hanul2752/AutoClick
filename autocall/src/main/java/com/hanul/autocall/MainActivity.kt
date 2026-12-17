@@ -1158,7 +1158,7 @@ class MainActivity : Activity() {
                 addView(fieldLabel("새로고침"))
                 addView(appGroup, lp(MATCH, WRAP))
                 // 누르면 바로 적용 (저장 안 눌러도 됨, 선우 12-12)
-                addView(pillButton("플로팅 메뉴 위치 초기화", Palette.CARD, Palette.ACCENT, heightDp = 48) { confirmAction("플로팅 메뉴 위치를 처음 자리로 되돌리시겠습니까?", "초기화") { resetMenuPos() } }.apply {
+                addView(pillButton("플로팅 메뉴 위치 초기화", Palette.CARD, Palette.ACCENT, heightDp = 48) { resetMenuPos() }.apply {
                     background = pressable(roundRect(Palette.CARD, dp(24).toFloat(), dp(2), Palette.ACCENT))
                 }, lp(MATCH, dp(48)).apply { topMargin = dp(12) })
             }, lp(MATCH, WRAP))
