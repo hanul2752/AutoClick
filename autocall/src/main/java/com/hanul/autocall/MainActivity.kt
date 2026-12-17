@@ -1150,14 +1150,15 @@ class MainActivity : Activity() {
             } else if (v is android.view.ViewGroup) for (i in 0 until v.childCount) whiten(v.getChildAt(i))
         }
         whiten(box)
-        // 기본 설정(요금설정) / 상세 설정(귀환모드·선호/비선호·시내로 보기, 전체 스위치) / 앱 동작 으로 나눔 (선우 12-11). 항목·체크·스위치는 그대로, 자리만 옮김.
+        // 기본 설정(요금설정·귀환모드) / 상세 설정(선호/비선호·시내로 보기, 전체 스위치) / 앱 동작 으로 나눔 (선우 12-11). 항목·체크·스위치는 그대로, 자리만 옮김.
         val groups = (0 until box.childCount).map { box.getChildAt(it) }
         box.removeAllViews()
         box.addView(label("기본 설정", 22f, Palette.TEXT, HEAVY).apply { setPadding(dp(4), dp(6), 0, 0) })
         box.addView(groups[0], lp(MATCH, WRAP))
+        // 귀환모드는 요금설정 바로 아래 (선우)
+        box.addView(groups[1], lp(MATCH, WRAP))
         var detailOn = c.detailOn
         val detailBody = vbox(10)
-        detailBody.addView(groups[1], lp(MATCH, WRAP))
         val detail = vbox(10).apply {
             setPadding(dp(10), dp(10), dp(10), dp(10))
             fun paint() {
