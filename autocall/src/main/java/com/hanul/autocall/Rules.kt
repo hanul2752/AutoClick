@@ -66,11 +66,40 @@ class Config(
     /** 운행 [minutes]분 콜의 최소 금액 (최소 수락 요금 + 시간에 따라 오른 금액). 시간을 모르면 null. */
     fun needPrice(minutes: Int?): Int? {
         if (minutes == null) return null
+        if (lateOn && minutes > LATE_FROM && baseMinutes < LATE_FROM) return lateNeed(minutes)
+        return stepNeed(minutes)
+    }
+
+    /** 기본 요금 + 단계 요금 (예전 계산 그대로). */
+    private fun stepNeed(minutes: Int): Int {
         if (minutes <= baseMinutes || stepMinutes <= 0) return basePrice
         // 소수 오차로 한 단계 더 올라가지 않게 조금 깎고 올림.
         val steps = Math.ceil((minutes - baseMinutes) / stepMinutes - 1e-9).toInt()
         return basePrice + steps * stepPrice
     }
+
+    /**
+     * 15분 이후 요금 (선우 12-17, 기본 꺼짐): 15분까지는 예전 계산 그대로, 그 뒤는 1분마다 [lateFare]원씩 완만하게 올린다.
+     * 20분 뒤부터는 그 단가에서 [lateRate]%를 깎고, 30분 뒤부터는 [late30Fare]원(0이면 깎은 단가 그대로). 100원 단위로 반올림.
+     */
+    private fun lateNeed(minutes: Int): Int {
+        val at15 = stepNeed(LATE_FROM).toDouble()
+        val cut = lateFare * (100 - lateRate.coerceIn(0, 100)) / 100.0
+        val at20 = at15 + (LATE_RATE_FROM - LATE_FROM) * lateFare.toDouble()
+        val at30 = at20 + (LATE_30 - LATE_RATE_FROM) * cut
+        val v = when {
+            minutes <= LATE_RATE_FROM -> at15 + (minutes - LATE_FROM) * lateFare
+            minutes <= LATE_30 -> at20 + (minutes - LATE_RATE_FROM) * cut
+            else -> at30 + (minutes - LATE_30) * (if (late30Fare > 0) late30Fare.toDouble() else cut)
+        }
+        return (Math.round(v / 100.0) * 100).toInt()
+    }
+
+    /** 15분 이후 요금 켜짐 (기본 꺼짐). 아래 값은 켰을 때 쓰는 값. */
+    var lateOn: Boolean = false
+    var lateFare: Int = LATE_FARE
+    var lateRate: Int = LATE_RATE
+    var late30Fare: Int = LATE_30_FARE
 
     /**
      * 구간 할인 (선우, 12-11): 운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락.
@@ -92,7 +121,7 @@ class Config(
     fun fareExamples(): List<String> {
         fun w(v: Int) = "%,d원".format(v)
         val out = mutableListOf<String>()
-        for (m in listOf(baseMinutes.toInt().coerceAtLeast(1), 10, 15, 20).distinct()) {
+        for (m in (listOf(baseMinutes.toInt().coerceAtLeast(1), 10, 15, 20) + (if (lateOn) listOf(25, 30, 40) else emptyList())).distinct()) {
             val need = needPrice(m) ?: continue
             val extra = need - basePrice
             val up = upFor(m)
@@ -208,6 +237,7 @@ class Config(
         .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
         .put("stepDownOn", stepDownOn).put("ruralFare", ruralFare).put("upFare", upFare)
         .put("preferKm", preferKm).put("detailOn", detailOn)
+        .put("lateOn", lateOn).put("lateFare", lateFare).put("lateRate", lateRate).put("late30Fare", late30Fare)
         .put("nearPrice", nearPrice).put("nearKm", nearKm).put("nearRatio", nearRatio).put("nearMin", nearMin)
         .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price).put("on", it.on)) } })
 
@@ -234,6 +264,12 @@ class Config(
         const val ESCAPE_FARE = 300
         /** 업단가: 운행 1분당 더하는 금액 (기본값). */
         const val UP_FARE = 150
+        const val LATE_FROM = 15
+        const val LATE_RATE_FROM = 20
+        const val LATE_30 = 30
+        const val LATE_FARE = 700
+        const val LATE_RATE = 10
+        const val LATE_30_FARE = 1_300
         /** 시외 할증: 운행 1분당 더하는 금액 (기본값). */
         const val RURAL_FARE = 150
         /** 새로고침 간격 (고정). */
@@ -292,6 +328,10 @@ class Config(
             // v13: 업데이트 때 한 번만 칸을 기본 칠하기(선우가 PC로 칠한 칸)로 바꾼다. 그 뒤 저장한 칸은 그대로.
             if (o.optInt("v", 0) < 13) { c.cells.clear(); c.cellsSaved = false }
             if (o.optInt("v", 0) >= 11) o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
+            c.lateOn = o.optBoolean("lateOn", false)
+            c.lateFare = o.optInt("lateFare", LATE_FARE).coerceIn(0, 100_000)
+            c.lateRate = o.optInt("lateRate", LATE_RATE).coerceIn(0, 100)
+            c.late30Fare = o.optInt("late30Fare", LATE_30_FARE).coerceIn(0, 100_000)
             c.preferKm = o.dbl("preferKm", 0.0).coerceIn(0.0, 1000.0)
             c.detailOn = o.optBoolean("detailOn", true)
             c.nearPrice = o.optInt("nearPrice", 0).coerceIn(0, 100_000_000)

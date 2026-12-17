@@ -408,6 +408,7 @@ class MainActivity : Activity() {
             "요금" to listOf(
                 "기본요금" to "기본 시간까지는 정한 기본요금 이상이면 잡습니다.",
                 "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더합니다. (예: 5분 12,000원, 이후 2분마다 800원 추가 → 8분 운행은 13,600원 이상)",
+                "15분 이후 요금" to "체크하면 운행 15분까지는 위 계산 그대로, 15분이 넘으면 1분마다 정한 금액(기본 700원)씩 올립니다. 20분이 넘으면 그 단가에서 할인율(기본 10%)만큼 깎고, 30분이 넘으면 30분 이후 단가(기본 1,300원, 0이면 깎은 단가 그대로)로 올립니다. 100원 단위로 반올림합니다. 구간 할인·업단가·시외 할증은 그대로 따로 적용합니다.",
                 "구간 할인 설정" to "운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락합니다. '+ 구간 추가'로 구간을 더 넣으면 겹치는 시간은 할인이 더해집니다. (예: 6~20분 800원, 15~20분 800원 → 6~14분 800원, 15~20분 1,600원 할인) 줄 끝 적용 체크를 끄면 그 줄은 쓰지 않습니다. 줄을 길게 누르면 지울 수 있습니다.",
                 "할인 안 하는 콜" to "시외 콜(출발이나 도착이 군·읍·면·리)과 비선호지역 콜은 구간 할인을 하지 않습니다. 시외 할증을 꺼 두어도 같습니다.",
                 "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 총 운행 시간 1분당 정한 금액(기본 150원)을 추가합니다.",
@@ -473,6 +474,7 @@ class MainActivity : Activity() {
             "시외 할증" to (if (c.ruralFareOn) "군·읍·면 출발·도착 1분당 +${c.ruralFare}원" else "적용 안 함"),
             "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
             "추가 요금" to "${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
+            "15분 이후" to (if (c.lateOn) "분당 +%,d원, 20분~ %d%% 할인, 30분~ %s".format(c.lateFare, c.lateRate, if (c.late30Fare > 0) "분당 +%,d원".format(c.late30Fare) else "같은 단가") else "안 함"),
             "구간 할인" to (if (c.stepDownOn && c.discounts.isNotEmpty()) Config.discountPlan(c.discounts).joinToString("\n") { it.text() + " 할인" }.ifEmpty { "안 함" } else "안 함"),
             "상세 설정" to if (c.detailOn) "켜짐" else "꺼짐",
             "새로고침" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
@@ -883,6 +885,11 @@ class MainActivity : Activity() {
         val stepSecField = numberField(stepTotal % 60)
         val stepPrice = numberField(c.stepPrice.toLong())
         var stepDownOn = c.stepDownOn
+        // 15분 이후 요금 (선우 12-17): 체크 + 15분 뒤 분당·20분 뒤 할인율·30분 뒤 분당
+        var lateOn = c.lateOn
+        val lateFareField = numberField(c.lateFare.toLong())
+        val lateRateField = numberField(c.lateRate.toLong())
+        val late30Field = numberField(c.late30Fare.toLong())
         // 구간 할인과 업단가는 함께 안 켜짐 (요금 모드, 선우 12-12): 하나를 켜면 다른 칸의 체크가 꺼진다.
         var stepBox: CheckBox? = null
         var upBox: CheckBox? = null
@@ -903,6 +910,10 @@ class MainActivity : Activity() {
             t.stepMinutes = stepMinField.longValue(0, 0, 10_000) + stepSecField.longValue(0, 0, 59) / 60.0
             t.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
             t.stepDownOn = stepDownOn
+            t.lateOn = lateOn
+            t.lateFare = lateFareField.longValue(Config.LATE_FARE.toLong(), 0, 100_000).toInt()
+            t.lateRate = lateRateField.longValue(Config.LATE_RATE.toLong(), 0, 100).toInt()
+            t.late30Fare = late30Field.longValue(Config.LATE_30_FARE.toLong(), 0, 100_000).toInt()
             t.upOn = upOn
             t.ruralFareOn = ruralFareOn
             t.ruralFare = ruralFareField.longValue(Config.RURAL_FARE.toLong(), 0, 100_000).toInt()
@@ -920,7 +931,7 @@ class MainActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) { drawFare() }
         })
-        listOf(basePrice, baseMinField, stepMinField, stepSecField, stepPrice, ruralFareField, upFareField).forEach { watchFare(it) }
+        listOf(basePrice, baseMinField, stepMinField, stepSecField, stepPrice, ruralFareField, upFareField, lateFareField, lateRateField, late30Field).forEach { watchFare(it) }
         fun drawSums() {
             drawFare()
             val list = discountRows.map { trip ->
@@ -1098,6 +1109,10 @@ class MainActivity : Activity() {
                     addView(stepPrice, lp(0, WRAP, 1f).apply { marginStart = dp(6) })
                     addView(unitLabel("원"))
                 }, lp(MATCH, WRAP))
+                addView(excludeRow("15분 이후 요금", lateOn, null, "") { lateOn = it; drawFare() }, lp(MATCH, WRAP))
+                addView(inlineRow("15분 이후 분당", lateFareField, "원", 72), lp(MATCH, WRAP))
+                addView(inlineRow("할인율 (20분~)", lateRateField, "%", 72), lp(MATCH, WRAP))
+                addView(inlineRow("30분 이후 분당", late30Field, "원", 72), lp(MATCH, WRAP))
                 addView(excludeRow("구간 할인 설정", stepDownOn, null, "") { stepDownOn = it; if (it) upBox?.isChecked = false; drawFare() }
                     .also { stepBox = it.getChildAt(1) as? CheckBox }, lp(MATCH, WRAP))
                 addView(discountBox, lp(MATCH, WRAP))
@@ -1228,6 +1243,10 @@ class MainActivity : Activity() {
                 c.stepMinutes = stepMinField.longValue(0, 0, 10_000) + stepSecField.longValue(0, 0, 59) / 60.0
                 c.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
                 c.stepDownOn = stepDownOn
+                c.lateOn = lateOn
+                c.lateFare = lateFareField.longValue(Config.LATE_FARE.toLong(), 0, 100_000).toInt()
+                c.lateRate = lateRateField.longValue(Config.LATE_RATE.toLong(), 0, 100).toInt()
+                c.late30Fare = late30Field.longValue(Config.LATE_30_FARE.toLong(), 0, 100_000).toInt()
                 c.detailOn = detailOn
                 c.preferKm = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
                 c.preferred = prefField.text.toString().trim()
