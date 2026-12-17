@@ -246,11 +246,21 @@ class CallService : AccessibilityService() {
         reloadController()
     }
 
-    fun closeController() {
+    /**
+     * 메뉴를 닫는다. [quit]이면(플로팅 메뉴의 ✕) 앱을 끝낸 것처럼: 찾기·운행 지켜보기를 멈추고 앱 화면(최근 앱 목록 포함)을 닫는다.
+     * 다음에 앱을 열면 로딩 화면이 다시 나온다 (선우 12-17). 접근성 서비스는 시스템이 유지하므로 프로세스는 남는다.
+     */
+    fun closeController(quit: Boolean = false) {
         prefs.controllerOn = false
         engine?.stop()
+        // 배정 화면이 아직 떠 있어도 다시 지켜보지 않게 (stopAll과 같음).
+        if (quit) { stoppedOnAssigned = true; stopWatch(); if (onTrip) setTrip(false) }
         controller?.dismiss()
         controller = null
+        if (quit) {
+            resetSplash()
+            runCatching { getSystemService(android.app.ActivityManager::class.java).appTasks.forEach { it.finishAndRemoveTask() } }
+        }
         changed()
     }
 

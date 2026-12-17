@@ -65,7 +65,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** 시작 화면: 번개가 반짝이는 큰 마크 + 도는 테두리. 화면을 누르면 바로 걷지 않는다(3초 고정). */
+    /** 시작 화면: 번개가 반짝이는 큰 마크 (접힌 플로팅 메뉴의 찾는 중 마크와 같은 효과, 도는 테두리 없음, 선우 12-17). 화면을 누르면 바로 걷지 않는다(3초 고정). */
     private fun splashView() = FrameLayout(this).apply {
         setBackgroundColor(Palette.BG)
         isClickable = true
@@ -78,7 +78,6 @@ class MainActivity : Activity() {
                 markBg = Palette.ACCENT
                 blink = true
             }, FrameLayout.LayoutParams(MATCH, MATCH))
-            addView(Spinner(context, dp(6).toFloat(), Palette.ON_DARK).apply { spin(true) }, FrameLayout.LayoutParams(MATCH, MATCH))
         }
         addView(vbox(16).apply {
             gravity = Gravity.CENTER
@@ -1266,6 +1265,9 @@ class MainActivity : Activity() {
 
 /** 앱을 켠 뒤 시작 화면을 이미 보였는지 (화면을 다시 만들 때 또 보이지 않게). */
 private var splashShown = false
+
+/** 앱을 끝낸 뒤 다시 열면 시작 화면이 또 나오게 한다 (플로팅 메뉴 ✕). */
+fun resetSplash() { splashShown = false }
 
 /** 메인 동그라미 색 (선우 12-12): 수동 수락 모드는 녹색 바탕, 작동 중이면 바깥 링을 조금 진하게. */
 private const val TEST_GREEN = 0xFF1E9E5A.toInt()
