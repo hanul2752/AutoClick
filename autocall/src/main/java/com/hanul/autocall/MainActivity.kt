@@ -571,9 +571,10 @@ class MainActivity : Activity() {
     /** 이름 입력 창. */
     private fun askPresetName(initial: String, rename: Boolean = false, onName: (String) -> Unit) {
         val field = textField(initial, "예: 낮 근무, 야간")
+        val frame = FrameLayout(this).apply { setPadding(dp(22), dp(8), dp(22), 0); addView(field) }
         AlertDialog.Builder(this)
             .setTitle("프리셋 이름")
-            .setView(FrameLayout(this).apply { setPadding(dp(22), dp(8), dp(22), 0); addView(field) })
+            .setView(frame)
             .setPositiveButton("저장") { _, _ ->
                 val n = field.text.toString().trim()
                 if (n.isEmpty()) { Toast.makeText(this, "이름을 넣어 주세요", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
@@ -584,7 +585,7 @@ class MainActivity : Activity() {
                 } else onName(n)
             }
             .setNegativeButton("취소", null)
-            .showTinted()
+            .showGuarded(frame)
     }
 
     private fun presetMenu(name: String) {
@@ -684,7 +685,7 @@ class MainActivity : Activity() {
                 .setNegativeButton("취소", null)
                 .showTinted()
         }
-        b.showTinted()
+        b.showGuarded(box)
     }
 
     private fun logCard() = card().apply {
@@ -1271,7 +1272,7 @@ class MainActivity : Activity() {
                 render()
             }
             .setNegativeButton("취소", null)
-            .showTinted()
+            .showGuarded(box)
     }
 
     private fun pickLink(text: String, onClick: () -> Unit) = label(text, 14f, Palette.ACCENT, BOLD).apply {
