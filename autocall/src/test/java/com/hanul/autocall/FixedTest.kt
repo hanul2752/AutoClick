@@ -37,4 +37,22 @@ class FixedTest {
 
     @Test fun disabled_normal() =
         assertEquals(Verdict.SKIP, v(call("세종 조치원읍", 30000), cfg().apply { fixedAreas[0].enabled = false }))
+
+    @Test fun regionNameCoversEverythingInside() {
+        // 지역 목록을 읽어 둔 상태: '청주시' 하나로 구·동·읍·면·리 모두 (도착지에 청주시가 안 보여도)
+        Regions.use(Regions.build(java.io.File("src/main/assets/regions.tsv").readLines()))
+        val c = Config.defaults().apply { fixedAreas += FixedArea(name = "청주", places = "청주시", price = 30000) }
+        fun g(dest: String) = Judge.judge(null, Call(2.0, 60, 30000, "출발", dest, dest), c, true).verdict
+        assertEquals(Verdict.GRAB, g("청주시 상당구 용암동"))
+        assertEquals(Verdict.GRAB, g("청원구 오창읍 여천리"))      // 윗단계 없이 읍·리만
+        assertEquals(Verdict.GRAB, g("흥덕구 강내면 사인리"))      // 구 아래 면
+        assertEquals(Verdict.GRAB, g("상당구 미원면"))
+        assertEquals(Verdict.SKIP, g("진천군 진천읍"))             // 다른 군
+        assertEquals(Verdict.SKIP, g("충주시 연수동"))
+        // '진천읍'만 넣으면 진천읍만 (덕산읍은 아님)
+        val c2 = Config.defaults().apply { fixedAreas += FixedArea(name = "진천읍", places = "진천읍", price = 30000) }
+        fun g2(dest: String) = Judge.judge(null, Call(2.0, 60, 30000, "출발", dest, dest), c2, true).verdict
+        assertEquals(Verdict.GRAB, g2("진천군 진천읍 교성리"))
+        assertEquals(Verdict.SKIP, g2("진천군 덕산읍 두촌리"))
+    }
 }

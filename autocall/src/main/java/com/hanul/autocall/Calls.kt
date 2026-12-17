@@ -791,6 +791,14 @@ object Judge {
         return out
     }
 
+    /** 도착지가 가리키는 지역(동·읍·면·리 등)의 윗단계 중에 [words]의 지역이 있는지. 어느 지역인지 못 정하면 false. */
+    private fun inTree(context: android.content.Context?, dest: String, words: List<String>): Boolean {
+        val roots = (if (context != null) Regions.roots(context) else Regions.loaded()) ?: return false
+        val r = Regions.place(context, dest) ?: return false
+        val chain = generateSequence(r) { it.parent }.toList()
+        return words.any { w -> Regions.find(roots, w)?.let { it in chain } == true }
+    }
+
     /**
      * 고정 금액 지역에 드는 콜이면 (그 지역, 금액 이상이라 수락하는지). 안 들면 null.
      * 제휴·경유와 상관없이 금액만 본다. 금액이 모자라면 일반 판단으로 넘어간다.
@@ -802,8 +810,12 @@ object Judge {
         // 귀환모드 옵션: '콜수락지역만'이면 이 지역 안에서도 지도에 칠한 곳으로 가는 콜만 (칠한 칸이 하나도 없으면 지도를 안 쓰는 것이라 모두).
         // 맞지 않는 지역은 건너뛰고 뒤의 다른 지역을 본다 (앞의 '콜수락지역만' 칸이 뒤 칸을 가리지 않게).
         fun eligible(a: FixedArea, dest: String) = !a.paintedOnly || cfg.cells.isEmpty() || CellBook.judge(context, dest, cfg.cells) == ""
-        val a = on.firstOrNull { place(c.dest, Text.words(it.places)) != null && eligible(it, c.dest) }
-            ?: withDong(context, c.dest).takeIf { it != c.dest }?.let { d -> on.firstOrNull { place(d, Text.words(it.places)) != null && eligible(it, c.dest) } }
+        // 지역 이름 하나로 그 안의 모든 구·동·읍·면·리가 잡힌다 (선우): 글자가 도착지에 있으면 그대로 맞고,
+        // 도착지에 윗단계(시·구)가 안 보이면 지역 목록에서 도착지의 동·읍·면·리를 찾아 그 윗단계들과 비교한다.
+        // 도착지가 어느 지역인지 못 정하면(같은 이름이 여러 곳) 글자 비교만 쓴다.
+        fun hit(a: FixedArea, d: String) = place(d, Text.words(a.places)) != null || inTree(context, d, Text.words(a.places))
+        val a = on.firstOrNull { hit(it, c.dest) && eligible(it, c.dest) }
+            ?: withDong(context, c.dest).takeIf { it != c.dest }?.let { d -> on.firstOrNull { hit(it, d) && eligible(it, c.dest) } }
             ?: return null
         return a to (c.price != null && c.price >= a.price)
     }
