@@ -692,9 +692,9 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle("설정을 바꾸시겠습니까?")
-            .setMessage("지금 설정을 파일의 설정으로 모두 바꿉니다 (칸·지역·요금 포함). 수동 수락 모드는 그대로입니다.")
+            .setMessage("지금 설정을 파일의 설정으로 모두 바꿉니다 (칸·지역·요금 포함). 지도 세팅은 지금 것에 더합니다. 수동 수락 모드는 그대로입니다.")
             .setPositiveButton("바꾸기") { _, _ ->
-                SettingsFile.apply(this, got)
+                SettingsFile.apply(this, got, text?.let { SettingsFile.parseMapSets(it) })
                 render()
                 Toast.makeText(this, "설정을 가져왔습니다", Toast.LENGTH_SHORT).show()
             }

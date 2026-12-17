@@ -7,7 +7,6 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.Toast
 import org.json.JSONArray
-import org.json.JSONObject
 
 /** 지도 칸 칠하기: 오픈스트리트맵 위 250m 칸을 눌러 가는 곳을 칠하고 저장한다 (지도를 볼 때만 인터넷). */
 class GridActivity : Activity() {
@@ -54,27 +53,15 @@ class GridActivity : Activity() {
         @JavascriptInterface
         fun dongs(): String = runCatching { assets.open("dongs.tsv").bufferedReader().use { it.readText() } }.getOrDefault("")
 
-        /** 이름 붙여 저장한 지도 세팅 {이름: [칸...]}. 설정(config)과 따로 폰에 저장한다. */
+        /** 이름 붙여 저장한 지도 세팅 {이름: [칸...]} ([MapSets]). */
         @JavascriptInterface
-        fun sets(): String = setsPrefs().getString("sets", "{}") ?: "{}"
+        fun sets(): String = MapSets.json(this@GridActivity)
 
         @JavascriptInterface
-        fun saveSet(name: String, json: String) {
-            runCatching {
-                val o = JSONObject(sets())
-                o.put(name, JSONArray(json))
-                setsPrefs().edit().putString("sets", o.toString()).apply()
-            }
-        }
+        fun saveSet(name: String, json: String) { runCatching { MapSets.save(this@GridActivity, name, JSONArray(json)) } }
 
         @JavascriptInterface
-        fun deleteSet(name: String) {
-            runCatching {
-                val o = JSONObject(sets())
-                o.remove(name)
-                setsPrefs().edit().putString("sets", o.toString()).apply()
-            }
-        }
+        fun deleteSet(name: String) { runCatching { MapSets.delete(this@GridActivity, name) } }
 
         /** 현재위치를 한 번 가져와 지도로 알린다 (권한이 없으면 먼저 묻는다). */
         @JavascriptInterface
@@ -83,8 +70,6 @@ class GridActivity : Activity() {
         @JavascriptInterface
         fun close() { runOnUiThread { finish() } }
     }
-
-    private fun setsPrefs() = getSharedPreferences("mapsets", MODE_PRIVATE)
 
     private fun js(code: String) = web.evaluateJavascript(code, null)
 
