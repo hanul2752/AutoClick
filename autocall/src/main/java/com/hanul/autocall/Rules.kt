@@ -18,9 +18,11 @@ class FixedArea(
     /** 지역 글자 (쉼표로 여러 개). */
     var places: String = "",
     var price: Int = 0,
+    /** 귀환모드 옵션: true면 이 지역 안에서도 콜수락지도에 칠한 곳으로 가는 콜만, false면 이 지역에 속한 모든 곳 (기본). */
+    var paintedOnly: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
-        .put("id", id).put("name", name).put("enabled", enabled).put("places", places).put("price", price)
+        .put("id", id).put("name", name).put("enabled", enabled).put("places", places).put("price", price).put("paintedOnly", paintedOnly)
 
     companion object {
         fun fromJson(o: JSONObject) = FixedArea(
@@ -29,6 +31,7 @@ class FixedArea(
             o.optBoolean("enabled", true),
             o.optString("places", ""),
             o.optInt("price", 0).coerceAtLeast(0),
+            o.optBoolean("paintedOnly", false),
         )
     }
 }
@@ -59,9 +62,9 @@ class Config(
     var order: String = "price,near",
     /** 테스트 모드: 잡을 콜이어도 '수락'은 누르지 않고 멈춘다 (기록만). */
     var practice: Boolean = true,
-    /** 기본요금: 이 금액 이하 콜은 수락은 직접, 구간 조정을 해도 이 금액 밑으로는 안 내려감, 탈출모드의 기본 금액. 기준표 5분 값과 같다. */
+    /** 기본요금: 이 금액 이하 콜은 수락은 직접, 구간 조정을 해도 이 금액 밑으로는 안 내려감, 기준표 5분 값과 같다. */
     var basePrice: Int = 12_000,
-    /** 분 단위 (화면에서는 분만 넣음). 탈출모드의 기본 시간. */
+    /** 분 단위 (화면에서는 분만 넣음). */
     var baseMinutes: Double = 5.0,
 ) {
     /** 운행 [minutes]분 콜의 기준 금액 (기준표, 선우 12-18). 시간을 모르면 null. */
@@ -134,18 +137,8 @@ class Config(
     /** 시외 할증: 도착지가 군·읍·면(리 포함)이면 운행 1분당 [RURAL_FARE]원을 필요한 금액에 더한다 (테스트용 스위치, 기본 꺼짐). */
     var ruralFareOn: Boolean = false
 
-    /** 탈출모드 (선우): 켜면 도착지가 '동'인 콜만, 금액은 기본 금액 + 기본 시간 뒤 1분당 [ESCAPE_FARE]원. 칠한 칸(시내) 콜을 수락하면 저절로 꺼짐. */
-    var escapeOn: Boolean = false
-
-    /** 탈출모드를 켤 때의 설정 (끌 때 되돌림, 선우). 비어 있으면 없음. */
-    var escapeSaved: String = ""
-
-    /** 탈출모드 금액: 기본 시간까지 기본 금액, 그 뒤 1분(남는 분 올림)마다 [ESCAPE_FARE]원. */
-    fun escapePrice(minutes: Int?): Int? {
-        if (minutes == null) return null
-        val over = Math.ceil(minutes - baseMinutes - 1e-9).toInt().coerceAtLeast(0)
-        return basePrice + over * ESCAPE_FARE
-    }
+    /** 귀환모드 스위치 (메인 화면). 끄면 귀환모드 지역은 쓰지 않고 일반 판정만 한다. */
+    var returnOn: Boolean = true
 
     /**
      * 선호도착지 추가 거리 (선우, 12-11): 선호도착지 콜은 최대 출발지 거리보다 [preferKm]km 더 멀어도 잡는다.
@@ -165,7 +158,7 @@ class Config(
 
     /**
      * 상세 설정 전체 스위치 (선우, 12-11). 끄면 귀환모드·콜 종류 제외·
-     * 콜 제외 단어·선호도착지·비선호지역을 쓰지 않는다. 기본 설정(1·2번)·5. 앱 동작은 그대로. 각 값은 기억해 둔다.
+     * 콜 제외 단어·선호도착지·비선호지역을 쓰지 않는다. 요금설정·앱 동작은 그대로. 각 값은 기억해 둔다.
      */
     var detailOn: Boolean = true
     /** 콜 제외 단어 (상세 설정이 켜졌을 때). '탁송'은 설정과 상관없이 늘 제외 (선우: 어떤 콜이든 탁송이면 무조건 제외). */
@@ -203,7 +196,7 @@ class Config(
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeOpen", manualOpen).put("excludeAffiliate", manualAffiliate)
         .put("tmapPractice", tmapPractice).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
-        .put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
+        .put("returnOn", returnOn)
         .put("stepDownOn", stepDownOn).put("ruralFare", ruralFare)
         .put("preferKm", preferKm).put("detailOn", detailOn)
         .put("nearPrice", nearPrice)
@@ -228,15 +221,13 @@ class Config(
             return out
         }
 
-        /** 탈출모드: 기본 시간 뒤 1분당 금액. */
-        const val ESCAPE_FARE = 300
         /** 시외 할증: 운행 1분당 더하는 금액 (기본값). */
         const val RURAL_FARE = 100
         /** 새로고침 간격 (고정). */
         const val REFRESH_MS = 3000L
         /** 콜 제외 단어 기본값. 예전 설정에도 한 번 넣어 준다 (지우면 다시 안 넣음). */
         const val DEFAULT_NEVER = "탁송"
-        /** 늘 제외하는 단어 (설정에서 지워도, 상세 설정을 꺼도, 귀환·탈출모드여도). 선우 12-12: 탁송·예약은 아예 안 잡음. */
+        /** 늘 제외하는 단어 (설정에서 지워도, 상세 설정을 꺼도, 귀환모드여도). 선우 12-12: 탁송·예약은 아예 안 잡음. */
         val ALWAYS_NEVER = listOf("탁송", "예약")
 
         fun addWord(list: String, w: String): String =
@@ -298,9 +289,13 @@ class Config(
             c.closeSec = o.optInt("closeSec", 3).coerceIn(1, 30)
             c.ruralFareOn = o.optBoolean("ruralFareOn", false)
             c.city = o.optString("city", "")
-            c.escapeOn = o.optBoolean("escapeOn", false)
-            c.escapeSaved = o.optString("escapeSaved", "")
+            c.returnOn = o.optBoolean("returnOn", true)
             c.stepDownOn = o.optBoolean("stepDownOn", true)
+            // 탈출모드를 없앴다: 탈출모드가 켜진 채 저장된 설정은 켜기 전 값(구간 할인·할증, 시외 할증)으로 되돌려 읽는다.
+            if (o.optBoolean("escapeOn", false)) runCatching { JSONObject(o.optString("escapeSaved", "")) }.getOrNull()?.let { back ->
+                c.stepDownOn = back.optBoolean("stepDownOn", c.stepDownOn)
+                c.ruralFareOn = back.optBoolean("ruralFareOn", c.ruralFareOn)
+            }
             c.ruralFare = o.optInt("ruralFare", RURAL_FARE).coerceIn(0, 100_000)
             // v15 (선우 12-18, 기준표 개편): 예전 구간 할인 줄은 옛 계산 기준이라 뜻이 달라 비우고, 시외 할증 단가는 새 기본(100원)으로 한 번 맞춘다.
             // 업단가·추가 요금(2분마다 800원) 값은 없어져 읽지 않고 버린다.
@@ -370,38 +365,6 @@ object ConfigStore {
     fun replace(context: Context, c: Config) {
         cache = c
         save(context)
-    }
-
-    /** 탈출모드 켜기: 지금 설정을 기억해 둔다. */
-    fun escapeStart(context: Context) {
-        val c = get(context)
-        if (c.escapeOn) return
-        c.escapeSaved = c.toJson().put("escapeOn", false).put("escapeSaved", "").toString()
-        c.escapeOn = true
-        // 탈출모드는 탈출 계산만 (선우 12-12): 구간 할인·할증과 시외 할증은 꺼 둔다. 끌 때 켜기 전 값으로 돌아온다.
-        c.stepDownOn = false
-        c.ruralFareOn = false
-        save(context)
-    }
-
-    /**
-     * 탈출모드 끄기: 켤 때 기억한 설정으로 되돌린다 (선우: 켠 뒤 바꾼 출발지 거리 등도 원래대로).
-     * 테스트 모드 두 스위치는 지금 값을 그대로 둔다. 구간 할인·할증과 시외 할증은 탈출 중 꺼 두었으니 켜기 전 값으로 (선우 12-12).
-     */
-    fun escapeEnd(context: Context) {
-        val c = get(context)
-        val back = c.escapeSaved.takeIf { it.isNotBlank() }?.let { runCatching { Config.fromJson(JSONObject(it)) }.getOrNull() }
-        if (back == null) {
-            c.escapeOn = false
-            c.escapeSaved = ""
-            save(context)
-            return
-        }
-        back.practice = c.practice
-        back.tmapPractice = c.tmapPractice
-        back.escapeOn = false
-        back.escapeSaved = ""
-        replace(context, back)
     }
 }
 

@@ -24,6 +24,7 @@ for f in d['features']:
         r = dp([(x,y) for x,y in poly[0]], TOL)   # 바깥 고리만
         if len(r) >= 4: rings.append([[round(x,5),round(y,5)] for x,y in r])
     nm = p['adm_nm'].split(' ')
+    if p['adm_nm']=='충청북도 음성군 대소면': nm[-1]='대소읍'  # 2026-03-25 승격
     res.append({"s": ' '.join(nm[1:-1]) if len(nm)>2 else '', "n": nm[-1], "p": rings})
 json.dump(res, open(out,'w'), ensure_ascii=False, separators=(',',':'))
 print(len(res))

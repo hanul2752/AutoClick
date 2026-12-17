@@ -129,10 +129,23 @@ const nameOf=key=>key.split('|')[1];
 // ---- 실제 행정동 경계 (assets/adm.json: 통계청 SGIS 행정동 경계, vuski/admdongkor 가공, CC BY 4.0 / 공공누리 1유형) ----
 let adm=[];
 try{ adm=JSON.parse(window.Android?Android.adm():'[]')||[] }catch(e){}
-adm.forEach(a=>{ let x0=999,y0=999,x1=-999,y1=-999,sx=0,sy=0,n=0; a.p.forEach(r=>r.forEach(q=>{ if(q[0]<x0)x0=q[0]; if(q[0]>x1)x1=q[0]; if(q[1]<y0)y0=q[1]; if(q[1]>y1)y1=q[1]; sx+=q[0]; sy+=q[1]; n++ })); a.b=[x0,y0,x1,y1]; a.c=[sy/n,sx/n] });
 const inRing=(r,x,y)=>{ let o=false; for(let i=0,j=r.length-1;i<r.length;j=i++){ const xi=r[i][0],yi=r[i][1],xj=r[j][0],yj=r[j][1]; if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)o=!o } return o };
+// 이름 놓을 곳: 경계 안의 점 (여러 조각·오목한 모양도 안쪽에 오도록, 가운데 가로줄에서 경계 안쪽으로 가장 긴 구간의 한가운데)
+function inside(a){
+  const hit=(la,lo)=>a.p.some(r=>inRing(r,lo,la));
+  if(hit(a.c[0],a.c[1])) return a.c;
+  let best=null, bl=0;
+  for(let k=1;k<=7;k++){
+    const la=a.b[1]+(a.b[3]-a.b[1])*k/8, xs=[];
+    a.p.forEach(r=>{ for(let i=0,j=r.length-1;i<r.length;j=i++){ const yi=r[i][1],yj=r[j][1]; if((yi>la)!==(yj>la)) xs.push(r[i][0]+(la-yi)*(r[j][0]-r[i][0])/(yj-yi)) } });
+    xs.sort((u,v)=>u-v);
+    for(let i=0;i+1<xs.length;i+=2){ const l=xs[i+1]-xs[i]; if(l>bl){bl=l;best=[la,(xs[i]+xs[i+1])/2]} }
+  }
+  return best||a.c;
+}
 const admIn=(a,lat,lon)=>lon>=a.b[0]&&lon<=a.b[2]&&lat>=a.b[1]&&lat<=a.b[3]&&a.p.some(r=>inRing(r,lon,lat));
 const admAt=(lat,lon)=>adm.find(a=>admIn(a,lat,lon));
+adm.forEach(a=>{ let x0=999,y0=999,x1=-999,y1=-999,sx=0,sy=0,n=0; a.p.forEach(r=>r.forEach(q=>{ if(q[0]<x0)x0=q[0]; if(q[0]>x1)x1=q[0]; if(q[1]<y0)y0=q[1]; if(q[1]>y1)y1=q[1]; sx+=q[0]; sy+=q[1]; n++ })); a.b=[x0,y0,x1,y1]; a.c=[sy/n,sx/n]; a.c=inside(a) });
 // 경계 안에 칸 한가운데가 드는 칸들 (한 번 셈)
 function admCells(a){
   if(a.cl) return a.cl;
