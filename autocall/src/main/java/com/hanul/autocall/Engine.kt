@@ -138,6 +138,11 @@ class Engine(
         onFinish()
     }
 
+    /** 사용자가 콜 앱에서 직접 눌렀다: 상세가 뜨는 동안 새로고침을 누르지 않게 미룬다 ([REFRESH_GUARD_MS], 바로콜 자신의 누름과 같은 보호). */
+    fun noteUserTouch() {
+        if (running) lastCallActAt = SystemClock.uptimeMillis()
+    }
+
     private fun refreshDelay(): Long {
         val cfg = ConfigStore.get(ctx)
         var d = cfg.refreshMs
