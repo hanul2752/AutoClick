@@ -27,9 +27,9 @@ class DongCellTest {
         assertEquals("", CellBook.judge(null, "충북 청주 서원구 수곡동", go.cells))
     }
 
-    @Test fun unpaintedDongSkips() {
+    @Test fun unpaintedDongOpens() {
         assertEquals("9:8", CellBook.judge(null, "충북 청주 서원구 장성동", go.cells))
-        assertEquals(Verdict.SKIP, v("충북 청주 서원구 장성동"))
+        assertEquals(Verdict.OPEN, v("충북 청주 서원구 장성동")) // 안 칠한 곳: 수락은 직접 (21번)
     }
 
     @Test fun partlyPaintedDongGrabs() {

@@ -43,14 +43,29 @@ class CellTest {
         assertEquals(Verdict.GRAB, v("청주시 상당구 상당로 100"))
     }
 
-    @Test fun unpaintedInSameCitySkips() {
-        assertEquals(Verdict.SKIP, v("충북 청주시 흥덕구 오송생명14로 217"))
-        assertEquals(Verdict.SKIP, v("충북 청주시 흥덕구 오송읍 오송역서한이다음노블리스아파트"))
+    /** 21번: 안 칠한 곳은 조건이 맞아도 수락은 직접 (열어 둠). 금액이 모자라면 그대로 안 잡음. */
+    @Test fun unpaintedInSameCityOpens() {
+        assertEquals(Verdict.OPEN, v("충북 청주시 흥덕구 오송생명14로 217"))
+        assertEquals(Verdict.OPEN, v("충북 청주시 흥덕구 오송읍 오송역서한이다음노블리스아파트"))
+        assertEquals(Verdict.SKIP, Judge.judge(null, Call(0.5, 20, 5_000, "", "충북 청주시 흥덕구 오송생명14로 217", ""), go, true).verdict)
     }
 
-    @Test fun unknownCellInCity_skipsOnDetail_opensOnList() {
-        assertEquals(Verdict.SKIP, v("청주시 흥덕구 가경동 어딘가"))
+    @Test fun unknownCellInCity_opensOnDetail_opensOnList() {
+        assertEquals(Verdict.OPEN, v("청주시 흥덕구 가경동 어딘가"))
         assertEquals(Verdict.MAYBE, v("청주시 흥덕구 가경동 어딘가", final = false))
+    }
+
+    /** 21번: 안 칠했지만 비선호지역이고 설정 금액 이상이면 자동 수락, 미만이면 열어 둠. */
+    @Test fun unpaintedDislikeGrabsAtSetPrice() {
+        val c = Config.defaults().apply { cells += listOf("130:217"); dislikes += FixedArea(name = "흥덕구", places = "흥덕구", price = 20_000) }
+        fun j(price: Int) = Judge.judge(null, Call(0.5, 20, price, "", "충북 청주시 흥덕구 오송생명14로 217", ""), c, true).verdict
+        assertEquals(Verdict.GRAB, j(20_000))
+        assertEquals(Verdict.OPEN, j(19_000))
+    }
+
+    /** 21번: 칠한 칸이 하나도 없는 시·군(대전 등)도 안 칠한 곳이라 수락은 직접. */
+    @Test fun cityWithoutPaintedCells_opens() {
+        assertEquals(Verdict.OPEN, v("대전시 유성구 봉명동"))
     }
 
     @Test fun townOnlyOpensForManual() {
@@ -61,20 +76,9 @@ class CellTest {
         assertEquals(Verdict.SKIP, Judge.judge(null, Call(0.5, 20, 5_000, "", "청주시 흥덕구 오송읍", ""), go, true).verdict)
     }
 
-    @Test fun paintedBeatsNoGo() {
-        // 칠한 칸(가는 곳)이면서 운행하지 않는 지역에도 걸리면 수락 (칠한 칸이 먼저)
-        val c = Config.defaults().apply { cells += listOf("130:217"); noGo += "충청북도 청주시 흥덕구" }
-        fun j(d: String) = Judge.judge(null, Call(0.5, 20, 30_000, "", d, d), c, true).verdict
-        assertEquals(Verdict.GRAB, j("충북 청주시 흥덕구 덕암로103번길 28"))
-        // 칠하지 않은 칸은 운행하지 않는 지역 그대로
-        assertEquals(Verdict.SKIP, j("충북 청주시 흥덕구 오송생명14로 217"))
-        // 칸을 모르는 주소도 운행하지 않는 지역 그대로
-        assertEquals(Verdict.SKIP, j("청주시 흥덕구 가경동 어딘가"))
-    }
-
-    @Test fun otherCityUnaffected() {
-        assertEquals(Verdict.GRAB, v("진천군 중앙로 1"))
-        assertEquals(Verdict.GRAB, v("세종 조치원읍"))
+    @Test fun otherCityUnpainted_opens() {
+        assertEquals(Verdict.OPEN, v("진천군 중앙로 1"))
+        assertEquals(Verdict.OPEN, v("세종 조치원읍"))
     }
 
     @Test fun noCellsNoLimit() {

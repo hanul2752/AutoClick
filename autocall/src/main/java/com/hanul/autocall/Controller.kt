@@ -196,19 +196,28 @@ class Controller(private val service: CallService) {
             bubbleText.maxLines = 1
             bubbleText.setTextColor(Palette.ON_DARK)
         } else {
-            bubbleText.visibility = View.GONE
-            bubbleIcon.visibility = View.VISIBLE
-            val shape = when {
-                running -> StateIcon.Shape.MARK
-                trip -> StateIcon.Shape.PAUSE
-                else -> StateIcon.Shape.MARK
+            // 운행 중이면 일시정지(⏸) 대신 '운행 중' 글자 (선우 12-17). 접었다 펴도 운행 중인 동안 계속 보인다.
+            val tripNow = !running && trip
+            bubbleText.visibility = if (tripNow) View.VISIBLE else View.GONE
+            if (tripNow) {
+                bubbleText.text = "운행 중"
+                bubbleText.textSize = 12f * sc
+                bubbleText.maxLines = 1
+                bubbleText.setTextColor(Palette.ON_DARK)
             }
-            bubbleIcon.shape = shape
+            bubbleIcon.visibility = if (tripNow) View.GONE else View.VISIBLE
+            bubbleIcon.shape = StateIcon.Shape.MARK
             bubbleIcon.blink = running
             bubbleIcon.color = Palette.ON_DARK
-            // 바로콜 마크는 아이콘만 (테두리 없이, 선우). ⏸일 때만 테두리.
-            bubbleSpin.visibility = if (shape == StateIcon.Shape.MARK) View.GONE else View.VISIBLE
+            // 바로콜 마크는 아이콘만 (테두리 없이, 선우).
+            bubbleSpin.visibility = View.GONE
         }
+        // 수동 수락 모드는 메인 화면과 같은 녹색 (선우 12-17).
+        val manual = ConfigStore.get(ctx).let { it.practice || it.tmapPractice }
+        bubble.background = oval(if (manual) MANUAL_GREEN else Palette.RED)
+        play.background = pressable(oval(if (manual) MANUAL_GREEN else Palette.ACCENT), onDark = true)
+        playIcon.markBg = if (manual) MANUAL_GREEN else Palette.RED
+        bubbleIcon.markBg = if (manual) MANUAL_GREEN else Palette.RED
         bubble.contentDescription = when {
             running && notFound -> "새로고침 못 찾음, 메뉴 펼치기"
             running -> "콜 찾는 중, 메뉴 펼치기"
@@ -250,7 +259,6 @@ class Controller(private val service: CallService) {
         count = ctx.label("", 11f * sc, Palette.ON_DARK, BOLD).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         pill.addView(count, lp(sdp(52), WRAP).apply { topMargin = sdp(4) })
         pill.addView(iconButton(R.drawable.ic_settings, "바로콜 설정 화면", pad = 6) { openApp() })
-        pill.addView(iconButton(R.drawable.ic_minimize, "접기", pad = 3) { setCollapsed(true) })
         pill.addView(iconButton(R.drawable.ic_close, "닫기", pad = 3) { service.closeController() })
 
         // 접힌 동그라미는 빨간 바탕으로 잘 보이게 (선우). 모양·테두리는 흰색.
@@ -266,7 +274,11 @@ class Controller(private val service: CallService) {
         bubble.addView(bubbleText, FrameLayout.LayoutParams(MATCH, MATCH))
         bubble.contentDescription = "메뉴 펼치기"
         // 동그라미를 누르면 펼치면서 완전히 멈춤 (일시 정지 아님, 선우 12-12).
-        bubble.setOnClickListener { service.stopAll(); setCollapsed(false) }
+        bubble.setOnClickListener {
+            // 운행 중에는 펼쳐도 '운행 중' 표시를 지우지 않는다 (선우 12-17).
+            if (!trip) service.stopAll()
+            setCollapsed(false)
+        }
 
         root.addView(pill, FrameLayout.LayoutParams(WRAP, WRAP))
         root.addView(bubble, FrameLayout.LayoutParams(sdp(54), sdp(54)))
@@ -468,5 +480,7 @@ class Controller(private val service: CallService) {
     private companion object {
         /** 운행 중 색 (녹색). */
         val TRIP_GREEN = 0xFF7DDB8A.toInt()
+        /** 수동 수락 모드 색 (메인 화면 마크와 같음). */
+        val MANUAL_GREEN = 0xFF1E9E5A.toInt()
     }
 }

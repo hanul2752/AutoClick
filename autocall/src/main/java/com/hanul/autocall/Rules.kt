@@ -85,6 +85,29 @@ class Config(
         return discountAt(discounts, minutes)
     }
 
+    /**
+     * 요금 설정이 어떻게 계산되는지 보여 주는 예 (선우 12-17): 운행 시간별로 '기본 + 추가 + 업단가 − 구간 할인 = 금액'.
+     * 시외 할증을 켜면 시외 콜(구간 할인 없음) 줄도 함께. 판정(Judge)과 같은 식이다.
+     */
+    fun fareExamples(): List<String> {
+        fun w(v: Int) = "%,d원".format(v)
+        val out = mutableListOf<String>()
+        for (m in listOf(baseMinutes.toInt().coerceAtLeast(1), 10, 15, 20).distinct()) {
+            val need = needPrice(m) ?: continue
+            val extra = need - basePrice
+            val up = upFor(m)
+            val down = stepDown(m)
+            val head = "기본 ${w(basePrice)}" + (if (extra > 0) " + 추가 ${w(extra)}" else "") +
+                (if (up > 0) " + 업단가 ${upFare}×${m}분 ${w(up)}" else "")
+            out += "${m}분: $head" + (if (down > 0) " − 구간 할인 ${w(down)}" else "") + " = ${w(need + up - down)} 이상"
+            if (ruralFareOn) {
+                val far = ruralFare * m
+                out += "${m}분 시외: $head + 시외 할증 ${ruralFare}×${m}분 ${w(far)} = ${w(need + up + far)} 이상 (할인 없음)"
+            }
+        }
+        return out
+    }
+
     /** 새로고침을 누를 앱: kakao(카카오만), tmap(티맵만), both(둘 다, 0.2초 차이로). */
     var refreshApps: String = "kakao"
     /**
@@ -99,9 +122,6 @@ class Config(
     var closeSec: Int = 3
     /** 시외 할증: 도착지가 군·읍·면(리 포함)이면 운행 1분당 [RURAL_FARE]원을 필요한 금액에 더한다 (테스트용 스위치, 기본 꺼짐). */
     var ruralFareOn: Boolean = false
-    /** 군·읍·면 대기 (항상, 고정 값 — 선우 선택): 도착지가 군·읍·면(리 포함)이고 [ruralPrice]원 미만이면 조건이 맞아도 수락하지 않고 자동 닫기 시간만큼 열어 둔다. */
-    val ruralOn: Boolean get() = true
-    val ruralPrice: Int get() = 20_000
 
     /** 업단가 (비·눈 올 때 카카오가 올려 주는 단가, 선우): 켜면 운행 1분당 [UP_FARE]원을 필요한 금액에 더한다. 운행 시간을 모르면 0. */
     var upOn: Boolean = false
@@ -149,8 +169,6 @@ class Config(
     /** 고정 금액 지역 목록. */
     val fixedAreas: MutableList<FixedArea> = mutableListOf()
 
-    /** 운행 제외 지역 (전국 칸 글자: '전라남도', '충청북도 청주시 청원구 오창읍'). 이 안으로 가는 콜은 안 잡음. */
-    val noGo: MutableList<String> = mutableListOf()
     /** 지도 칸(250m, [Grid])에서 칠한 칸 = 가는 곳. 칠한 칸이 있는 시·군은 칠한 칸으로 가는 콜만. */
     val cells: MutableSet<String> = linkedSetOf()
     /** 칸을 저장한 적이 있는지. 없으면 기본 칠하기(assets/default_cells.txt)를 넣는다. */
@@ -170,7 +188,6 @@ class Config(
         .put("practice", practice).put("preferred", preferred).put("order", order).put("city", city)
         .put("basePrice", basePrice).put("baseMinutes", baseMinutes).put("stepMinutes", stepMinutes).put("stepPrice", stepPrice)
         .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
-        .put("noGo", JSONArray().apply { noGo.forEach { put(it) } })
         .put("cells", JSONArray().apply { cells.forEach { put(it) } })
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeOpen", manualOpen).put("excludeAffiliate", manualAffiliate)
@@ -249,7 +266,6 @@ class Config(
                 stepPrice = o.optInt("stepPrice", 800).coerceAtLeast(0),
             )
             o.optJSONArray("fixed")?.let { f -> for (i in 0 until f.length()) c.fixedAreas += FixedArea.fromJson(f.getJSONObject(i)) }
-            o.optJSONArray("noGo")?.let { a -> for (i in 0 until a.length()) a.optString(i).trim().takeIf { it.isNotEmpty() }?.let { c.noGo += it } }
             c.cellsSaved = o.has("cells")
             // v12부터 칸이 250m. 예전(500m) 칸은 4칸으로 나눠 그대로 칠한다.
             val half = o.optInt("v", 0) < 12
