@@ -1103,7 +1103,7 @@ class MainActivity : Activity() {
             }
         val box = vbox(10).apply {
             setPadding(dp(16), dp(4), dp(16), dp(8))
-            addView(group("1. 요금설정", 0xFFE6EEF8.toInt()) {
+            addView(group("요금설정", 0xFFE6EEF8.toInt()) {
                 addView(inlineRow("최대 출발지 거리", km, "km", 72), lp(MATCH, WRAP))
                 // 기본요금: '[5]분까지 [12000]원' 한 줄 (선우)
                 addView(fieldLabel("기본요금"))
@@ -1126,10 +1126,10 @@ class MainActivity : Activity() {
                 // 인접동 규칙 (선우 22번): 칸은 같은 모양. 금액 0이면 꺼짐. 요금설정 안으로 옮김.
                 addView(inlineRow("인접동 금액", nearPrice, "원", 96, 16f), lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
-            addView(group("2. 귀환모드", 0xFFE8F2E4.toInt(), "+ 추가", { editFixed(null) { drawFixed() } }) {
+            addView(group("귀환모드", 0xFFE8F2E4.toInt(), "+ 추가", { editFixed(null) { drawFixed() } }) {
                 addView(fixedBox, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
-            addView(group("3. 앱 동작", 0xFFECEAE6.toInt()) {
+            addView(group("앱 동작", 0xFFECEAE6.toInt()) {
                 addView(inlineRow("자동 닫기", closeSec, "초", 72), lp(MATCH, WRAP))
                 addView(fieldLabel("새로고침"))
                 addView(appGroup, lp(MATCH, WRAP))
@@ -1150,7 +1150,7 @@ class MainActivity : Activity() {
             } else if (v is android.view.ViewGroup) for (i in 0 until v.childCount) whiten(v.getChildAt(i))
         }
         whiten(box)
-        // 기본 설정(1. 요금설정) / 상세 설정(2. 귀환모드·선호/비선호·시내로 보기, 전체 스위치) / 3. 앱 동작 으로 나눔 (선우 12-11). 항목·체크·스위치는 그대로, 자리만 옮김.
+        // 기본 설정(요금설정) / 상세 설정(귀환모드·선호/비선호·시내로 보기, 전체 스위치) / 앱 동작 으로 나눔 (선우 12-11). 항목·체크·스위치는 그대로, 자리만 옮김.
         val groups = (0 until box.childCount).map { box.getChildAt(it) }
         box.removeAllViews()
         box.addView(label("기본 설정", 22f, Palette.TEXT, HEAVY).apply { setPadding(dp(4), dp(6), 0, 0) })
@@ -1207,7 +1207,7 @@ class MainActivity : Activity() {
             addView(cityField, lp(MATCH, WRAP))
             addView(pickLink("시내로 보기 고르기 ›") { pick("시내로 보기", cityField) })
         }, lp(MATCH, WRAP))
-        // 3. 앱 동작은 상세 설정 밖, 늘 적용 (선우)
+        // 앱 동작은 상세 설정 밖, 늘 적용 (선우)
         box.addView(detail, lp(MATCH, WRAP).apply { topMargin = dp(6) })
         box.addView(groups[2], lp(MATCH, WRAP).apply { topMargin = dp(6) })
         AlertDialog.Builder(this)
