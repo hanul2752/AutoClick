@@ -796,7 +796,7 @@ object Judge {
      * 제휴·경유와 상관없이 금액만 본다. 금액이 모자라면 일반 판단으로 넘어간다.
      */
     fun fixed(c: Call, cfg: Config, context: android.content.Context? = null): Pair<FixedArea, Boolean>? {
-        if (c.dest.isBlank() || !cfg.detailOn || !cfg.returnOn) return null // 상세 설정·귀환모드 스위치가 꺼지면 귀환모드 안 씀
+        if (c.dest.isBlank() || !cfg.returnOn) return null // 메인 화면 귀환모드 박스가 꺼지면 귀환모드 안 씀 (상세 설정 체크와는 따로)
         val on = cfg.fixedAreas.filter { it.enabled && it.price > 0 }
         if (on.isEmpty()) return null
         // 귀환모드 옵션: '콜수락지역만'이면 이 지역 안에서도 지도에 칠한 곳으로 가는 콜만 (칠한 칸이 하나도 없으면 지도를 안 쓰는 것이라 모두).
