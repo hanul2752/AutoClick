@@ -984,18 +984,6 @@ class MainActivity : Activity() {
         fun onOf(trip: Triple<EditText, EditText, EditText>) = discountOn[trip]?.isChecked ?: true
         val discountPlus = mutableMapOf<Triple<EditText, EditText, EditText>, Boolean>()
         fun plusOf(trip: Triple<EditText, EditText, EditText>) = discountPlus[trip] ?: false
-        // 겹치는 구간은 더해짐 (선우): 줄 아래에 실제 적용 '6~14분 −800원 · 15~20분 −1,600원'
-        val discountPlan = label("", 13f, Palette.ACCENT, BOLD).apply { setPadding(dp(2), dp(6), 0, 0); setLineSpacing(0f, 1.3f) }
-        fun drawSums() {
-            val list = discountRows.map { trip ->
-                val (f, t, p) = trip
-                val a = f.longValue(0, 0, 10_000).toInt(); val b = t.longValue(0, 0, 10_000).toInt()
-                Discount(minOf(a, b), maxOf(a, b), p.longValue(0, 0, 100_000_000).toInt(), onOf(trip), plusOf(trip))
-            }
-            val plan = Config.discountPlan(list)
-            discountPlan.text = if (plan.isEmpty()) "" else "적용: " + plan.joinToString(" · ") { it.text() }
-            discountPlan.visibility = if (plan.isEmpty()) View.GONE else View.VISIBLE
-        }
         fun addDiscountRow(d: Discount) {
             val f = numberField(d.from.toLong()); val t = numberField(d.to.toLong()); val p = numberField(d.price.toLong())
             listOf(f, t, p).forEach {
@@ -1004,13 +992,6 @@ class MainActivity : Activity() {
             val trip = Triple(f, t, p)
             discountRows += trip
             discountPlus[trip] = d.plus
-            listOf(f, t, p).forEach { e ->
-                e.addTextChangedListener(object : android.text.TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                    override fun afterTextChanged(s: android.text.Editable?) { drawSums() }
-                })
-            }
             val row = hbox(6)
             row.gravity = Gravity.CENTER_VERTICAL
             row.addView(f, lp(0, WRAP, 1f))
@@ -1023,15 +1004,19 @@ class MainActivity : Activity() {
                 setPadding(dp(10), 0, dp(10), 0)
                 isClickable = true
             }
+            // 금액 앞 부호 (선우): 할인은 -, 할증은 +
+            val sign = label("", 16f, Palette.TEXT, HEAVY)
             fun paintKind() {
                 val plus = plusOf(trip)
                 kind.text = if (plus) "할증" else "할인"
+                sign.text = if (plus) "+" else "-"
                 kind.background = roundRect(if (plus) Palette.ACCENT else TEST_GREEN, dp(16).toFloat())
             }
             paintKind()
-            kind.setOnClickListener { discountPlus[trip] = !plusOf(trip); paintKind(); drawSums() }
+            kind.setOnClickListener { discountPlus[trip] = !plusOf(trip); paintKind() }
             row.addView(kind, lp(WRAP, dp(36)).apply { marginStart = dp(6) })
-            row.addView(p, lp(0, WRAP, 1.7f).apply { marginStart = dp(6) })
+            row.addView(sign, lp(WRAP, WRAP).apply { marginStart = dp(6) })
+            row.addView(p, lp(0, WRAP, 1.7f).apply { marginStart = dp(2) })
             row.addView(label("원", 15f, Palette.TEXT, BOLD))
             // 맨 끝 '적용' 체크: 끄면 그 줄은 계산에서 빠지고 흐리게 (선우)
             val onBox = CheckBox(this).apply {
@@ -1041,7 +1026,7 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, 0)
             }
             fun dim() { listOf(f, t, p, kind).forEach { it.alpha = if (onBox.isChecked) 1f else 0.45f } }
-            onBox.setOnCheckedChangeListener { _, _ -> dim(); drawSums() }
+            onBox.setOnCheckedChangeListener { _, _ -> dim() }
             discountOn[trip] = onBox
             dim()
             row.addView(onBox, lp(WRAP, dp(44)))
@@ -1055,7 +1040,6 @@ class MainActivity : Activity() {
                         discountOn.remove(trip)
                         discountPlus.remove(trip)
                         discountBox.removeView(row)
-                        drawSums()
                     }
                     .setNegativeButton("취소", null)
                     .showTinted()
@@ -1064,7 +1048,6 @@ class MainActivity : Activity() {
             row.setOnLongClickListener(askDelete)
             for (i in 0 until row.childCount) row.getChildAt(i).takeIf { it !== onBox }?.setOnLongClickListener(askDelete)
             discountBox.addView(row, lp(MATCH, WRAP))
-            drawSums()
         }
         c.discounts.forEach { addDiscountRow(it) }
         var refreshApps = c.refreshApps
@@ -1134,7 +1117,6 @@ class MainActivity : Activity() {
                 }, lp(MATCH, WRAP))
                 addView(excludeRow("구간 할인·할증 설정", stepDownOn, null, "") { stepDownOn = it }, lp(MATCH, WRAP))
                 addView(discountBox, lp(MATCH, WRAP))
-                addView(discountPlan, lp(MATCH, WRAP))
                 addView(pickLink("+ 구간 추가") {
                     val last = discountRows.lastOrNull()
                     val from = last?.second?.longValue(0, 0, 10_000)?.toInt() ?: 6
