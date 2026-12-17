@@ -85,6 +85,29 @@ class Config(
         return discountAt(discounts, minutes)
     }
 
+    /**
+     * 요금 설정이 어떻게 계산되는지 보여 주는 예 (선우 12-17): 운행 시간별로 '기본 + 추가 + 업단가 − 구간 할인 = 금액'.
+     * 시외 할증을 켜면 시외 콜(구간 할인 없음) 줄도 함께. 판정(Judge)과 같은 식이다.
+     */
+    fun fareExamples(): List<String> {
+        fun w(v: Int) = "%,d원".format(v)
+        val out = mutableListOf<String>()
+        for (m in listOf(baseMinutes.toInt().coerceAtLeast(1), 10, 15, 20).distinct()) {
+            val need = needPrice(m) ?: continue
+            val extra = need - basePrice
+            val up = upFor(m)
+            val down = stepDown(m)
+            val head = "기본 ${w(basePrice)}" + (if (extra > 0) " + 추가 ${w(extra)}" else "") +
+                (if (up > 0) " + 업단가 ${upFare}×${m}분 ${w(up)}" else "")
+            out += "${m}분: $head" + (if (down > 0) " − 구간 할인 ${w(down)}" else "") + " = ${w(need + up - down)} 이상"
+            if (ruralFareOn) {
+                val far = ruralFare * m
+                out += "${m}분 시외: $head + 시외 할증 ${ruralFare}×${m}분 ${w(far)} = ${w(need + up + far)} 이상 (할인 없음)"
+            }
+        }
+        return out
+    }
+
     /** 새로고침을 누를 앱: kakao(카카오만), tmap(티맵만), both(둘 다, 0.2초 차이로). */
     var refreshApps: String = "kakao"
     /**

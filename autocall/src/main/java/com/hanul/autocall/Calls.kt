@@ -838,7 +838,7 @@ object Judge {
 
     /** 수동 수락으로 고른 콜 종류 (오픈콜·제휴콜): 열어서 판정만 하고 수락은 직접. 아니면 null. */
     fun manual(c: Call, cfg: Config): String? {
-        if (!cfg.detailOn) return null // 상세 설정 꺼짐
+        // 오픈콜·제휴콜 수동은 메인 화면 박스라 '상세 설정' 스위치와 상관없이 적용 (선우 12-17).
         val t = Text.norm(c.full)
         return when {
             cfg.manualOpen && t.contains("오픈콜") -> "오픈콜"

@@ -21,7 +21,8 @@ class DetailOffTest {
         // 꺼짐: 다 안 씀 → 보통 계산 (10분 14,400원 − 할인 800 = 13,600원)
         // '탁송'은 상세 설정을 꺼도 무조건 제외 (선우 12-11)
         assertEquals(Verdict.SKIP, Judge.judge(null, call(d, 14_400, "탁송"), c, true).verdict)
-        assertEquals(Verdict.GRAB, Judge.judge(null, call(d, 14_400, "오픈콜"), c, true).verdict)
+        // 오픈콜·제휴콜 수동 수락은 메인 화면 박스라 상세 설정을 꺼도 적용 (선우 12-17)
+        assertEquals(Verdict.OPEN, Judge.judge(null, call(d, 14_400, "오픈콜"), c, true).verdict)
         assertEquals(Verdict.SKIP, Judge.judge(null, call(d, 10_000), f, true).verdict)
     }
 
