@@ -813,16 +813,45 @@ class MainActivity : Activity() {
             Toast.makeText(this, "바로콜 설정 파일이 아닙니다", Toast.LENGTH_LONG).show()
             return
         }
+        askImportPreset(got, text?.let { SettingsFile.parseMapSets(it) })
+    }
+
+    /**
+     * 설정 파일 가져오기 (선우): 지금 설정을 덮어쓰지 않고, 이름을 정해 새 프리셋으로 넣는다.
+     * '바로 적용'을 체크하면 넣은 뒤 그 프리셋으로 바꾼다 (기본은 끔: 지금 설정 유지).
+     */
+    private fun askImportPreset(got: Config, mapSets: org.json.JSONObject?) {
+        val field = textField("", "프리셋 이름 (예: 친구 설정)")
+        val applyBox = CheckBox(this).apply {
+            text = "가져온 뒤 바로 적용"
+            isChecked = false
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setTextColor(Palette.TEXT)
+            buttonTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
+            minHeight = dp(44)
+        }
+        val frame = vbox(4).apply {
+            setPadding(dp(22), dp(8), dp(22), 0)
+            addView(label("파일의 설정을 새 프리셋으로 넣습니다. 지금 설정은 그대로 두고, 프리셋 버튼을 눌러야 바뀝니다.", 13f, Palette.TEXT2))
+            addView(field, lp(MATCH, WRAP))
+            addView(applyBox, lp(MATCH, WRAP))
+        }
         AlertDialog.Builder(this)
-            .setTitle("설정을 바꾸시겠습니까?")
-            .setMessage("지금 설정을 파일의 설정으로 모두 바꿉니다 (칸·지역·요금 포함). 지도 세팅은 지금 것에 더합니다. 수동 수락 모드는 그대로입니다.")
-            .setPositiveButton("바꾸기") { _, _ ->
-                SettingsFile.apply(this, got, text?.let { SettingsFile.parseMapSets(it) })
-                render()
-                Toast.makeText(this, "설정을 가져왔습니다", Toast.LENGTH_SHORT).show()
+            .setTitle("설정 가져오기")
+            .setView(ScrollView(this).apply { addView(frame) })
+            .setPositiveButton("가져오기") { _, _ ->
+                val n = field.text.toString().trim()
+                if (n.isEmpty()) { Toast.makeText(this, "이름을 넣어 주세요", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+                val go = {
+                    Presets.addImported(this, n, got, mapSets)
+                    if (applyBox.isChecked && Presets.apply(this, n)) Toast.makeText(this, "'$n'(으)로 가져와 바로 적용했습니다", Toast.LENGTH_SHORT).show()
+                    else Toast.makeText(this, "'$n' 프리셋으로 가져왔습니다 (지금 설정은 그대로)", Toast.LENGTH_SHORT).show()
+                    render()
+                }
+                if (n in Presets.names(this)) confirmAction("'$n' 프리셋을 가져온 설정으로 덮어쓰시겠습니까?", "덮어쓰기") { go() } else go()
             }
             .setNegativeButton("취소", null)
-            .showTinted()
+            .showGuarded(frame)
     }
 
     /** 기록(설정·판정·화면 글자)을 파일 하나로 만들어 카톡·메일 등으로 보낸다. */

@@ -32,6 +32,18 @@ object Presets {
         return true
     }
 
+    /**
+     * 설정 파일에서 가져온 설정을 이름 붙여 새 프리셋으로만 넣는다 (선우). 지금 설정·활성 프리셋은 건드리지 않는다.
+     * 담기는 범위는 save와 같다: 설정 전체(칠한 칸 포함, 수동 수락 스위치 제외) + 지도 세팅(파일에 든 것, 없으면 빈 것).
+     * 같은 이름이 있으면 덮어쓴다. 빈 이름은 false.
+     */
+    fun addImported(c: Context, name: String, got: Config, mapSets: JSONObject?): Boolean {
+        val n = name.trim()
+        if (n.isEmpty()) return false
+        write(c, all(c).put(n, JSONObject().put("config", body(got)).put("mapSets", mapSets ?: JSONObject())))
+        return true
+    }
+
     fun delete(c: Context, name: String) {
         write(c, all(c).also { it.remove(name) })
         if (prefs(c).getString("active", "") == name) setActive(c, "")
