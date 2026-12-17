@@ -40,6 +40,13 @@ class NearTest {
         assertEquals(Verdict.SKIP, v("청주시 흥덕구 복대동", 13_600, start = "청주시 흥덕구 봉명동").verdict)
     }
 
+    @Test fun twoDongsInStart_anyOneCounts() {
+        // 출발지가 '봉명2.송정동'처럼 동 둘로 보이면 어느 하나라도 맞으면 인접 (봉명동은 가경동과 맞닿음)
+        assertEquals(Verdict.GRAB, v("청주시 흥덕구 가경동", 13_600, start = "송정동.봉명동").verdict)
+        assertEquals(Verdict.GRAB, v("청주시 흥덕구 가경동", 13_600, start = "봉명동.송정동").verdict)
+        assertEquals(Verdict.SKIP, v("청주시 흥덕구 복대동", 13_600, start = "송정동.봉명동").verdict)
+    }
+
     @Test fun adjacentEvenWhenLongTrip() {
         // 퇴근길 막힘으로 운행 시간이 길어도 인접동이면 적용 (A안)
         assertEquals(Verdict.GRAB, v("청주시 흥덕구 봉명동", 13_600, min = 45).verdict)
