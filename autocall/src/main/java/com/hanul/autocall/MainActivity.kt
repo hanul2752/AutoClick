@@ -1103,7 +1103,7 @@ class MainActivity : Activity() {
             }
         val box = vbox(10).apply {
             setPadding(dp(16), dp(4), dp(16), dp(8))
-            addView(group("1. 요금설정", 0xFFE6EEF8.toInt()) {
+            addView(group("요금설정", 0xFFE6EEF8.toInt()) {
                 addView(inlineRow("최대 출발지 거리", km, "km", 72), lp(MATCH, WRAP))
                 // 기본요금: '[5]분까지 [12000]원' 한 줄 (선우)
                 addView(fieldLabel("기본요금"))
@@ -1126,10 +1126,10 @@ class MainActivity : Activity() {
                 // 인접동 규칙 (선우 22번): 칸은 같은 모양. 금액 0이면 꺼짐. 요금설정 안으로 옮김.
                 addView(inlineRow("인접동 금액", nearPrice, "원", 96, 16f), lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
-            addView(group("2. 귀환모드", 0xFFE8F2E4.toInt(), "+ 추가", { editFixed(null) { drawFixed() } }) {
+            addView(group("귀환모드", 0xFFE8F2E4.toInt(), "+ 추가", { editFixed(null) { drawFixed() } }) {
                 addView(fixedBox, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
-            addView(group("3. 앱 동작", 0xFFECEAE6.toInt()) {
+            addView(group("앱 동작", 0xFFECEAE6.toInt()) {
                 addView(inlineRow("자동 닫기", closeSec, "초", 72), lp(MATCH, WRAP))
                 addView(fieldLabel("새로고침"))
                 addView(appGroup, lp(MATCH, WRAP))
