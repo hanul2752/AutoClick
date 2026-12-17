@@ -12,15 +12,17 @@ object SettingsFile {
     const val MARK = "바로콜 설정"
 
     /** 보내는 내용 (탈출모드는 끈 상태로, 되돌릴 설정은 빼고). */
-    fun text(c: Config): String {
+    fun text(c: Config, mapSets: JSONObject? = null): String {
         val o = c.toJson().put("escapeOn", false).put("escapeSaved", "")
+        // 지도 세팅(이름 붙여 저장한 칸 목록)은 설정 키가 아니라 파일에만 따로 담는다. 예전 파일에는 없다.
+        if (mapSets != null) o.put("mapSets", mapSets)
         return MARK + "\n" + o.toString()
     }
 
     fun write(context: Context): File {
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
         val f = File(dir, LogProvider.SETTINGS_FILE)
-        f.writeText(text(ConfigStore.get(context)))
+        f.writeText(text(ConfigStore.get(context), MapSets.all(context)))
         return f
     }
 
@@ -34,13 +36,23 @@ object SettingsFile {
         return runCatching { Config.fromJson(o) }.getOrNull()
     }
 
+    /** 파일 글자에 든 지도 세팅 (없으면 null: 예전 파일). */
+    fun parseMapSets(text: String): JSONObject? {
+        val a = text.indexOf('{')
+        val b = text.lastIndexOf('}')
+        if (a < 0 || b <= a) return null
+        return runCatching { JSONObject(text.substring(a, b + 1)).optJSONObject("mapSets") }.getOrNull()
+    }
+
     /** 가져온 설정으로 바꾼다. 테스트 모드는 지금 값 그대로, 탈출모드는 끔. */
-    fun apply(context: Context, got: Config) {
+    fun apply(context: Context, got: Config, mapSets: JSONObject? = null) {
         val now = ConfigStore.get(context)
         got.practice = now.practice
         got.tmapPractice = now.tmapPractice
         got.escapeOn = false
         got.escapeSaved = ""
         ConfigStore.replace(context, got)
+        // 지도 세팅은 지금 것에 더한다 (같은 이름이면 파일 것으로).
+        if (mapSets != null) MapSets.merge(context, mapSets)
     }
 }

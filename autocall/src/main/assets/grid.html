@@ -6,11 +6,20 @@
 <style>
 /* 바로콜 디자인 C(웜 소프트): 바탕 #F5F2EC, 카드 흰색, 글자 #24211D, 포인트 파랑. 칠한 칸 = 빨강(가는 곳, 진한 빨강 테두리). 칸 선 = 진한 회색. */
 html,body{margin:0;height:100%;background:#F5F2EC;color:#24211D;font:15px/1.4 system-ui,sans-serif}
-#map{position:absolute;inset:0 0 64px 0}
-#bar{position:absolute;left:0;right:0;bottom:0;height:64px;background:#F5F2EC;padding:8px 10px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px}
+#map{position:absolute;inset:0 0 112px 0}
+#bar{position:absolute;left:0;right:0;bottom:0;height:112px;background:#F5F2EC;padding:8px 10px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px}
 .row{display:flex;gap:8px}
-button{flex:1;font:inherit;font-weight:700;border:0;border-radius:999px;min-height:44px;background:#fff;color:#24211D;box-shadow:0 1px 2px #0002}
+button{flex:1;font:inherit;font-size:14px;white-space:nowrap;font-weight:700;border:0;border-radius:999px;min-height:44px;background:#fff;color:#24211D;box-shadow:0 1px 2px #0002}
 button.on{background:#24211D;color:#fff}
+button.edit.on{background:#E00000}
+label.dong{flex:1;white-space:nowrap;font-size:14px;display:none;align-items:center;justify-content:center;gap:6px;font-weight:700;background:#fff;border-radius:999px;min-height:44px;box-shadow:0 1px 2px #0002}
+label.dong input{width:20px;height:20px;accent-color:#E00000}
+.dl{background:none;border:0;box-shadow:none;color:#000;font-weight:800;font-size:12px;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;pointer-events:none}
+#sets{position:absolute;left:10px;right:10px;bottom:120px;z-index:1100;background:#fff;border-radius:16px;padding:10px;box-shadow:0 2px 8px #0004;display:none;max-height:55%;overflow:auto}
+#sets .it{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #eee}
+#sets .it span{flex:1;font-weight:700}
+#sets .it button{flex:none;min-height:36px;padding:0 14px}
+#sets input[type=text]{flex:1;font:inherit;border:1px solid #ccc;border-radius:999px;padding:8px 12px;min-width:0}
 button.save{background:#2F6FB5;color:#fff}
 button.save.done{opacity:.5}
 #info{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:1000;background:#fff;border-radius:999px;padding:6px 14px;font-weight:700;box-shadow:0 1px 3px #0003;white-space:nowrap}
@@ -20,8 +29,15 @@ button.save.done{opacity:.5}
 <div id="map"></div>
 <div id="info">가는 곳 0칸</div>
 <div id="hint">더 크게 확대하면 칸이 보여요</div>
-<div id="tip">칸을 누르면 칠해지고, 한 번 더 누르면 지워져요</div>
+<div id="tip">편집모드를 켜면 칠할 수 있어요</div>
+<div id="sets"></div>
 <div id="bar">
+  <div class="row">
+    <button id="edit" class="edit">편집모드</button>
+    <label class="dong" id="dongBox"><input type="checkbox" id="dongChk" checked>동·리 단위</label>
+    <button id="loc">현재위치</button>
+    <button id="setBtn">지도 세팅</button>
+  </div>
   <div class="row">
     <button id="close">닫기</button>
     <button id="save" class="save done">저장됨</button>
@@ -35,6 +51,7 @@ const cellOf=(lat,lon)=>Math.floor((lat-LAT0)/DLAT)+':'+Math.floor((lon-LON0)/DL
 const boundsOf=id=>{const [r,c]=id.split(':').map(Number);return [[LAT0+r*DLAT,LON0+c*DLON],[LAT0+(r+1)*DLAT,LON0+(c+1)*DLON]]};
 
 let saved=new Set(), cells=new Set();
+let editing=false, dongMode=true;
 try{ (JSON.parse(window.Android?Android.load():'[]')||[]).forEach(id=>{saved.add(id);cells.add(id)}) }catch(e){}
 
 const map=L.map('map',{zoomControl:false,attributionControl:true,tap:true}).setView([36.635,127.47],13);
@@ -49,7 +66,7 @@ cells.forEach(draw);
 function grid(){
   lines.clearLayers();
   const z=map.getZoom(); document.getElementById('hint').style.display=z<12?'block':'none';
-  if(z<12) return;
+  if(z<12||!editing||dongMode) return;
   const b=map.getBounds(), st={color:'#333333',weight:1,opacity:.3,interactive:false};
   const r0=Math.floor((b.getSouth()-LAT0)/DLAT), r1=Math.ceil((b.getNorth()-LAT0)/DLAT);
   const c0=Math.floor((b.getWest()-LON0)/DLON), c1=Math.ceil((b.getEast()-LON0)/DLON);
@@ -67,7 +84,91 @@ function show(){
 function set(id,on){ if(on){ if(!cells.has(id)){cells.add(id);draw(id)} } else if(cells.has(id)){cells.delete(id);undraw(id)} }
 
 // 칸을 한 번 누르면 칠하고, 한 번 더 누르면 지운다. 지도는 손가락으로 끌고 두 손가락으로 확대·축소.
-map.on('click',e=>{ if(map.getZoom()<12)return; const id=cellOf(e.latlng.lat,e.latlng.lng); set(id,!cells.has(id)); show() });
+// 편집모드를 켜야만 칠할 수 있다. 편집모드에서 '동·리 단위'가 켜져 있으면 그 동·리의 걸친 칸을 모두 칠하거나 지우고, 끄면 칸 하나씩.
+map.on('click',e=>{
+  if(!editing||map.getZoom()<12)return;
+  const id=cellOf(e.latlng.lat,e.latlng.lng);
+  if(dongMode){
+    const d=owner.get(id);
+    if(!d){ tip('이 칸은 동·리 정보가 없어요. 동·리 단위를 끄고 칸으로 칠하세요'); return }
+    const all=dongs.get(d); const on=[...all].every(c=>cells.has(c));
+    all.forEach(c=>set(c,!on)); show(); return;
+  }
+  set(id,!cells.has(id)); show();
+});
+
+// ---- 편집모드·동·리 ----
+const dongs=new Map();   // 'zzz|동' -> Set(칸): 그 동·리에 걸친 칸 전부
+const owner=new Map();   // 칸 -> 가장 많이 걸친 동·리 (경계·이름용)
+const best=new Map();    // 칸 -> 그 칸에서의 최대 건물 수
+try{
+  (window.Android?Android.dongs():'').split('\n').forEach(line=>{
+    const f=line.split('\t'); if(f.length<3)return;
+    const key=f[0]+'|'+f[1], set_=new Set();
+    f[2].split(',').forEach(t=>{ const [c,n]=t.split('='); if(!c)return; set_.add(c); const k=+n||1; if(!(best.has(c))||k>best.get(c)){best.set(c,k);owner.set(c,key)} });
+    dongs.set(key,set_);
+  });
+}catch(e){}
+const nameOf=key=>key.split('|')[1];
+const edges=L.layerGroup().addTo(map), labels=L.layerGroup().addTo(map);
+function drawEdges(){
+  edges.clearLayers(); labels.clearLayers();
+  const z=map.getZoom(); if(z<12||!owner.size)return;
+  const b=map.getBounds(), line=[];
+  const r0=Math.floor((b.getSouth()-LAT0)/DLAT), r1=Math.ceil((b.getNorth()-LAT0)/DLAT);
+  const c0=Math.floor((b.getWest()-LON0)/DLON), c1=Math.ceil((b.getEast()-LON0)/DLON);
+  if((r1-r0)*(c1-c0)>40000)return;
+  const sum=new Map();
+  for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){
+    const o=owner.get(r+':'+c); if(!o)continue;
+    const la=LAT0+r*DLAT, lo=LON0+c*DLON;
+    if(owner.get(r+':'+(c+1))!==o) line.push([[la,lo+DLON],[la+DLAT,lo+DLON]]);
+    if(owner.get(r+':'+(c-1))!==o) line.push([[la,lo],[la+DLAT,lo]]);
+    if(owner.get((r+1)+':'+c)!==o) line.push([[la+DLAT,lo],[la+DLAT,lo+DLON]]);
+    if(owner.get((r-1)+':'+c)!==o) line.push([[la,lo],[la,lo+DLON]]);
+    const a=sum.get(o)||[0,0,0]; a[0]+=la+DLAT/2; a[1]+=lo+DLON/2; a[2]++; sum.set(o,a);
+  }
+  if(line.length) L.polyline(line,{color:'#000',weight:3,opacity:.9,interactive:false}).addTo(edges);
+  if(z>=13) sum.forEach((a,o)=>L.marker([a[0]/a[2],a[1]/a[2]],{interactive:false,icon:L.divIcon({className:'dl',html:nameOf(o),iconSize:[0,0]})}).addTo(labels));
+}
+map.on('moveend zoomend',drawEdges); drawEdges();
+let tipT=0;
+function tip(t){ const e=document.getElementById('tip'); e.textContent=t; e.style.display='block'; clearTimeout(tipT); tipT=setTimeout(()=>{e.style.display=editing?'none':'block'; e.textContent='편집모드를 켜면 칠할 수 있어요'},3500) }
+function mode(){
+  const e=document.getElementById('edit'); e.classList.toggle('on',editing); e.textContent=editing?'편집모드 켬':'편집모드';
+  document.getElementById('dongBox').style.display=editing?'flex':'none';
+  document.getElementById('tip').style.display=editing?'none':'block';
+  grid();
+}
+document.getElementById('edit').onclick=()=>{ editing=!editing; mode() };
+document.getElementById('dongChk').onchange=e=>{ dongMode=e.target.checked; grid() };
+mode();
+
+// ---- 현재위치 ----
+let me=null;
+document.getElementById('loc').onclick=()=>{ if(window.Android) Android.locate(); else tip('이 기기에서는 위치를 못 가져와요') };
+window.onLoc=(lat,lon)=>{
+  if(me)map.removeLayer(me);
+  me=L.circleMarker([lat,lon],{radius:8,color:'#fff',weight:3,fillColor:'#2F6FB5',fillOpacity:1,interactive:false}).addTo(map);
+  map.setView([lat,lon],Math.max(map.getZoom(),16));
+};
+window.onLocFail=m=>tip(m);
+
+// ---- 지도 세팅 (이름 붙여 여러 개 저장) ----
+const setsBox=document.getElementById('sets');
+function esc(t){ return t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) }
+function renderSets(){
+  let all={}; try{ all=JSON.parse(window.Android?Android.sets():'{}')||{} }catch(e){}
+  let h='<div class="it"><input type="text" id="setName" placeholder="세팅 이름"><button id="setSave" class="save">지금 칸 저장</button></div>';
+  const names=Object.keys(all);
+  if(!names.length) h+='<div class="it"><span>저장한 세팅이 없어요</span></div>';
+  names.forEach((n,i)=>{ h+='<div class="it"><span>'+esc(n)+' ('+all[n].length+'칸)</span><button data-l="'+i+'">불러오기</button><button data-d="'+i+'">삭제</button></div>' });
+  setsBox.innerHTML=h;
+  document.getElementById('setSave').onclick=()=>{ const n=document.getElementById('setName').value.trim(); if(!n){tip('이름을 넣어 주세요');return} if(window.Android)Android.saveSet(n,JSON.stringify([...cells])); renderSets(); tip('"'+n+'" 저장') };
+  setsBox.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{ const n=names[+b.dataset.l]; cells=new Set(all[n]); rects.forEach((r,id)=>{paint.removeLayer(r)}); rects.clear(); cells.forEach(draw); show(); setsBox.style.display='none'; tip('"'+n+'" 불러옴 (저장을 눌러야 적용돼요)') });
+  setsBox.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{ const n=names[+b.dataset.d]; if(window.Android)Android.deleteSet(n); renderSets() });
+}
+document.getElementById('setBtn').onclick=()=>{ if(setsBox.style.display==='block'){setsBox.style.display='none';return} renderSets(); setsBox.style.display='block' };
 
 document.getElementById('save').onclick=()=>{ if(!dirty())return; const a=[...cells]; if(window.Android)Android.save(JSON.stringify(a)); saved=new Set(a); show() };
 function leave(){ if(window.Android)Android.close() }
