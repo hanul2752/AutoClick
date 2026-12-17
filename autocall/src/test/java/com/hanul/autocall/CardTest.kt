@@ -40,9 +40,9 @@ class CardTest {
         assertNotNull(card.close)
         assertEquals(660, card.close!!.bounds.left)
         assertEquals(140, c.row!!.bounds.top)
-        // 운행 25분 → 20,000원 필요 → 잡음. 기본 금액 15,000원이면 23,000원 필요 → 안 잡음
-        assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults(), false).verdict)
-        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults().apply { basePrice = 15000 }, false).verdict)
+        // 운행 25분 → 기준표 22,400원이라 22,000원은 안 잡음. 구간 할인 800원을 넣으면 21,600원 → 잡음
+        assertEquals(Verdict.SKIP, Judge.judge(null, c, Config.defaults(), false).verdict)
+        assertEquals(Verdict.GRAB, Judge.judge(null, c, Config.defaults().apply { discounts += Discount(6, 30, 800) }, false).verdict)
     }
 
     @Test fun listHeaderIsNotCard() {

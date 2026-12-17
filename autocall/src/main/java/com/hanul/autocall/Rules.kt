@@ -33,10 +33,14 @@ class FixedArea(
     }
 }
 
-/** 구간 할인 한 줄: 운행 [from]~[to]분이면 [price]원 할인. */
-/** 구간 할인 한 줄. [on]: 줄마다 적용 체크 (선우, 12-11). */
-data class Discount(val from: Int, val to: Int, val price: Int, val on: Boolean = true) {
-    fun text() = (if (from == to) "${from}분" else "${from}~${to}분") + " %,d원".format(price)
+/**
+ * 구간 할인·할증 한 줄 (선우 12-18): 운행 [from]~[to]분이면 기준 금액에서 [price]원을 빼거나([plus] false, 할인) 더한다([plus] true, 할증).
+ * [on]: 줄마다 적용 체크 (선우, 12-11).
+ */
+data class Discount(val from: Int, val to: Int, val price: Int, val on: Boolean = true, val plus: Boolean = false) {
+    /** 부호가 든 금액: 할증은 +, 할인은 −. */
+    val signed: Int get() = if (plus) price else -price
+    fun text() = (if (from == to) "${from}분" else "${from}~${to}분") + " " + (if (plus) "+" else "−") + "%,d원".format(price)
 }
 
 /** 설정. */
@@ -55,76 +59,64 @@ class Config(
     var order: String = "price,near",
     /** 테스트 모드: 잡을 콜이어도 '수락'은 누르지 않고 멈춘다 (기록만). */
     var practice: Boolean = true,
-    /** 최소 수락 요금: 운행 [baseMinutes]분까지는 이 금액 이상이면 수락. */
+    /** 기본요금: 이 금액 이하 콜은 수락은 직접, 구간 조정을 해도 이 금액 밑으로는 안 내려감, 탈출모드의 기본 금액. 기준표 5분 값과 같다. */
     var basePrice: Int = 12_000,
-    /** 분 단위 (화면에서는 분만 넣음). */
+    /** 분 단위 (화면에서는 분만 넣음). 탈출모드의 기본 시간. */
     var baseMinutes: Double = 5.0,
-    /** 그 뒤 [stepMinutes]분마다(화면에서는 초로 넣음, 1.5 = 90초) [stepPrice]원씩 오름. */
-    var stepMinutes: Double = 2.0,
-    var stepPrice: Int = 800,
 ) {
-    /** 운행 [minutes]분 콜의 최소 금액 (최소 수락 요금 + 시간에 따라 오른 금액). 시간을 모르면 null. */
-    fun needPrice(minutes: Int?): Int? {
-        if (minutes == null) return null
-        if (minutes <= baseMinutes || stepMinutes <= 0) return basePrice
-        // 소수 오차로 한 단계 더 올라가지 않게 조금 깎고 올림.
-        val steps = Math.ceil((minutes - baseMinutes) / stepMinutes - 1e-9).toInt()
-        return basePrice + steps * stepPrice
-    }
+    /** 운행 [minutes]분 콜의 기준 금액 (기준표, 선우 12-18). 시간을 모르면 null. */
+    fun needPrice(minutes: Int?): Int? = if (minutes == null) null else FareTable.base(minutes)
 
     /**
-     * 구간 할인 (선우, 12-11): 운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락.
-     * 구간은 여러 개, 겹치면 더한다 (선우): 6~20분 800원 + 15~20분 800원 → 6~14분 800원, 15~20분 1,600원.
+     * 구간 할인·할증 (선우, 12-11·12-18): 운행 시간이 구간 안이면 기준 금액에서 할인 금액을 빼고 할증 금액을 더한다.
+     * 구간은 여러 개, 겹치면 모두 합산한다 (선우): 6~20분 할인 800 + 15~20분 할인 800 → 6~14분 −800, 15~20분 −1,600.
+     * 기본은 줄 없음.
      */
     var stepDownOn: Boolean = true
-    val discounts: MutableList<Discount> = mutableListOf(Discount(6, 23, 800))
+    val discounts: MutableList<Discount> = mutableListOf()
 
-    /** 운행 [minutes]분 콜의 할인 금액(원). 구간에 없으면 0. */
-    fun stepDown(minutes: Int?): Int {
+    /** 운행 [minutes]분 콜의 구간 조정 금액(원): 할증은 +, 할인은 −. 구간에 없거나 꺼져 있으면 0. */
+    fun bandAdjust(minutes: Int?): Int {
         if (!stepDownOn || minutes == null) return 0
         return discountAt(discounts, minutes)
     }
 
+    /** 운행 [minutes]분 일반(시내) 콜의 수락 최소 금액: 기준표 + 구간 조정, 기본요금 밑으로는 안 내려감. */
+    fun cityNeed(minutes: Int?): Int? = needPrice(minutes)?.let { maxOf(it + bandAdjust(minutes), basePrice) }
+
+    /** 시외 콜(출발·도착 중 군·읍·면·리)의 수락 최소 금액: 기준표 + 1분당 [ruralFare]원. 구간 조정은 안 씀. 시외 할증이 꺼져 있으면 시내와 같음. */
+    fun farNeed(minutes: Int?): Int? = needPrice(minutes)?.let { it + (if (ruralFareOn && minutes != null) ruralFare * minutes else 0) }
+
     /**
-     * 요금 설정이 어떻게 계산되는지 보여 주는 예 (선우 12-17): 운행 시간별로 '기본 + 추가 + 업단가 − 구간 할인 = 금액'.
-     * 시외 할증을 켜면 시외 콜(구간 할인 없음) 줄도 함께. 판정(Judge)과 같은 식이다.
+     * 요금 설정이 어떻게 계산되는지 보여 주는 예 (선우 12-17): 운행 시간별로 '기준표 ± 구간 조정 = 금액'.
+     * 시외 할증을 켜면 시외 콜(구간 조정 없음) 줄도 함께. 판정(Judge)과 같은 식이다.
      */
     fun fareExamples(): List<String> {
         fun w(v: Int) = "%,d원".format(v)
         val out = mutableListOf<String>()
         for (m in listOf(baseMinutes.toInt().coerceAtLeast(1), 10, 15, 20).distinct()) {
-            val need = needPrice(m) ?: continue
-            val extra = need - basePrice
-            val up = upFor(m)
-            val down = stepDown(m)
-            val head = "기본 ${w(basePrice)}" + (if (extra > 0) " + 추가 ${w(extra)}" else "") +
-                (if (up > 0) " + 업단가 ${upFare}×${m}분 ${w(up)}" else "")
-            out += "${m}분: $head" + (if (down > 0) " − 구간 할인 ${w(down)}" else "") + " = ${w(need + up - down)} 이상"
+            val base = needPrice(m) ?: continue
+            val adj = bandAdjust(m)
+            val head = "기준 ${w(base)}"
+            out += "${m}분: $head" + (if (adj != 0) (if (adj > 0) " + 구간 할증 ${w(adj)}" else " − 구간 할인 ${w(-adj)}") else "") + " = ${w(cityNeed(m) ?: base)} 이상"
             if (ruralFareOn) {
                 val far = ruralFare * m
-                out += "${m}분 시외: $head + 시외 할증 ${ruralFare}×${m}분 ${w(far)} = ${w(need + up + far)} 이상 (할인 없음)"
+                out += "${m}분 시외: $head + 시외 할증 ${ruralFare}×${m}분 ${w(far)} = ${w(base + far)} 이상 (구간 조정 없음)"
             }
         }
         return out
     }
 
-    /** 요금표 한 줄: 운행 [minutes]분, 적용된 설정 글자, 수락 최소 요금(원), 시외 콜 요금(시외 할증을 켰을 때만). */
-    data class FareRow(val minutes: Int, val setting: String, val fare: Int, val ruralFare: Int?)
+    /** 요금표 한 줄: 운행 [minutes]분, 기준표 금액, 구간 조정 금액(할증 +, 할인 −), 수락 최소 요금(원), 시외 콜 요금(시외 할증을 켰을 때만). */
+    data class FareRow(val minutes: Int, val base: Int, val adjust: Int, val fare: Int, val ruralFare: Int?)
 
     /**
-     * 현재 요금표 (선우 12-17): [from]~[to]분 콜의 수락 최소 요금. 판정(Judge)과 같은 함수·같은 식을 쓴다:
-     * 계산 금액 = needPrice + upFor + (시외 할증), 구간 할인(stepDown)은 시외 콜에는 없음.
+     * 현재 요금표 (선우 12-17): [from]~[to]분 콜의 수락 최소 요금. 판정(Judge)과 같은 함수를 쓴다:
+     * 시내 콜 = cityNeed(기준표 + 구간 조정), 시외 콜 = farNeed(기준표 + 시외 할증, 구간 조정 없음).
      */
-    fun fareTable(from: Int = 5, to: Int = 40): List<FareRow> = (from..to).mapNotNull { m ->
-        val need = needPrice(m) ?: return@mapNotNull null
-        val extra = need - basePrice
-        val up = upFor(m)
-        val down = stepDown(m)
-        val parts = mutableListOf<String>()
-        parts += if (extra > 0) "추가 +%,d".format(extra) else "기본"
-        if (up > 0) parts += "업단가 +%,d".format(up)
-        if (down > 0) parts += "할인 −%,d".format(down)
-        FareRow(m, parts.joinToString("\n"), need + up - down, if (ruralFareOn) need + up + ruralFare * m else null)
+    fun fareTable(from: Int = 5, to: Int = 60): List<FareRow> = (from..to).mapNotNull { m ->
+        val base = needPrice(m) ?: return@mapNotNull null
+        FareRow(m, base, bandAdjust(m), cityNeed(m) ?: base, if (ruralFareOn) farNeed(m) else null)
     }
 
     /** 새로고침을 누를 앱: kakao(카카오만), tmap(티맵만), both(둘 다, 0.2초 차이로). */
@@ -141,9 +133,6 @@ class Config(
     var closeSec: Int = 3
     /** 시외 할증: 도착지가 군·읍·면(리 포함)이면 운행 1분당 [RURAL_FARE]원을 필요한 금액에 더한다 (테스트용 스위치, 기본 꺼짐). */
     var ruralFareOn: Boolean = false
-
-    /** 업단가 (비·눈 올 때 카카오가 올려 주는 단가, 선우): 켜면 운행 1분당 [UP_FARE]원을 필요한 금액에 더한다. 운행 시간을 모르면 0. */
-    var upOn: Boolean = false
 
     /** 탈출모드 (선우): 켜면 도착지가 '동'인 콜만, 금액은 기본 금액 + 기본 시간 뒤 1분당 [ESCAPE_FARE]원. 칠한 칸(시내) 콜을 수락하면 저절로 꺼짐. */
     var escapeOn: Boolean = false
@@ -185,12 +174,8 @@ class Config(
     /** 선호도착지 열기 (선우, 늘 켜짐): 선호도착지로 가는 콜은 금액이 모자라도 상세를 열어 두고(자동 닫기 시간) 수락은 직접. */
     val preferOpen: Boolean get() = true
 
-    /** 업단가: 운행 시간 × [UP_FARE]원 (고정 금액 지역은 빼고). */
-    fun upFor(minutes: Int?): Int = if (upOn && minutes != null) minutes * upFare else 0
-
-    /** 시외 할증·업단가 1분당 금액 (선우 12-12: 설정에서 바꿈, 기본 150원). */
+    /** 시외 할증 1분당 금액 (선우 12-12: 설정에서 바꿈, 12-18부터 기본 100원). */
     var ruralFare: Int = RURAL_FARE
-    var upFare: Int = UP_FARE
 
     /** 고정 금액 지역 목록. */
     val fixedAreas: MutableList<FixedArea> = mutableListOf()
@@ -208,47 +193,45 @@ class Config(
     var city: String = ""
 
     fun toJson(): JSONObject = JSONObject()
-        .put("v", 14)
+        .put("v", 15)
         .put("maxStartKm", maxStartKm).put("never", never)
         .put("refreshText", refreshText)
         .put("practice", practice).put("preferred", preferred).put("order", order).put("city", city)
-        .put("basePrice", basePrice).put("baseMinutes", baseMinutes).put("stepMinutes", stepMinutes).put("stepPrice", stepPrice)
+        .put("basePrice", basePrice).put("baseMinutes", baseMinutes)
         .put("fixed", JSONArray().apply { fixedAreas.forEach { put(it.toJson()) } })
         .put("cells", JSONArray().apply { cells.forEach { put(it) } })
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeOpen", manualOpen).put("excludeAffiliate", manualAffiliate)
         .put("tmapPractice", tmapPractice).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
-        .put("upOn", upOn).put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
-        .put("stepDownOn", stepDownOn).put("ruralFare", ruralFare).put("upFare", upFare)
+        .put("escapeOn", escapeOn).put("escapeSaved", escapeSaved)
+        .put("stepDownOn", stepDownOn).put("ruralFare", ruralFare)
         .put("preferKm", preferKm).put("detailOn", detailOn)
         .put("nearPrice", nearPrice)
-        .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price).put("on", it.on)) } })
+        .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price).put("on", it.on).put("plus", it.plus)) } })
 
     companion object {
-        /** 구간 할인: 운행 [minutes]분이 든 줄의 금액을 모두 더한 할인 금액. */
+        /** 구간 조정: 운행 [minutes]분이 든 줄의 금액을 모두 합산한 값 (할증 +, 할인 −). */
         fun discountAt(list: List<Discount>, minutes: Int): Int =
-            list.filter { it.on && minutes >= it.from && minutes <= it.to }.sumOf { it.price.coerceAtLeast(0) }
+            list.filter { it.on && minutes >= it.from && minutes <= it.to }.sumOf { it.signed }
 
-        /** 구간 할인을 실제 적용으로 펼친다: 6~20분 800 + 15~20분 800 → [6~14분 800, 15~20분 1,600]. 할인 0인 분은 뺀다. */
+        /** 구간 조정을 실제 적용으로 펼친다: 6~20분 할인 800 + 15~20분 할인 800 → [6~14분 −800, 15~20분 −1,600]. 합이 0인 분은 뺀다. */
         fun discountPlan(list: List<Discount>): List<Discount> {
             val max = list.maxOfOrNull { it.to }?.coerceAtMost(1_000) ?: return emptyList()
             val out = mutableListOf<Discount>()
             for (m in 0..max) {
                 val v = discountAt(list, m)
                 val last = out.lastOrNull()
-                if (v <= 0) continue
-                if (last != null && last.price == v && last.to == m - 1) out[out.size - 1] = last.copy(to = m)
-                else out += Discount(m, m, v)
+                if (v == 0) continue
+                if (last != null && last.signed == v && last.to == m - 1) out[out.size - 1] = last.copy(to = m)
+                else out += Discount(m, m, Math.abs(v), plus = v > 0)
             }
             return out
         }
 
         /** 탈출모드: 기본 시간 뒤 1분당 금액. */
         const val ESCAPE_FARE = 300
-        /** 업단가: 운행 1분당 더하는 금액 (기본값). */
-        const val UP_FARE = 150
         /** 시외 할증: 운행 1분당 더하는 금액 (기본값). */
-        const val RURAL_FARE = 150
+        const val RURAL_FARE = 100
         /** 새로고침 간격 (고정). */
         const val REFRESH_MS = 3000L
         /** 콜 제외 단어 기본값. 예전 설정에도 한 번 넣어 준다 (지우면 다시 안 넣음). */
@@ -289,8 +272,6 @@ class Config(
                 practice = o.optBoolean("practice", true),
                 basePrice = o.optInt("basePrice", 12_000).coerceAtLeast(0),
                 baseMinutes = Math.round(o.dbl("baseMinutes", 5.0).coerceAtLeast(0.0)).toDouble(),
-                stepMinutes = o.dbl("stepMinutes", 2.0).coerceAtLeast(0.0),
-                stepPrice = o.optInt("stepPrice", 800).coerceAtLeast(0),
             )
             o.optJSONArray("fixed")?.let { f -> for (i in 0 until f.length()) c.fixedAreas += FixedArea.fromJson(f.getJSONObject(i)) }
             c.cellsSaved = o.has("cells")
@@ -317,18 +298,16 @@ class Config(
             c.closeSec = o.optInt("closeSec", 3).coerceIn(1, 30)
             c.ruralFareOn = o.optBoolean("ruralFareOn", false)
             c.city = o.optString("city", "")
-            c.upOn = o.optBoolean("upOn", false)
             c.escapeOn = o.optBoolean("escapeOn", false)
             c.escapeSaved = o.optString("escapeSaved", "")
             c.stepDownOn = o.optBoolean("stepDownOn", true)
             c.ruralFare = o.optInt("ruralFare", RURAL_FARE).coerceIn(0, 100_000)
-            c.upFare = o.optInt("upFare", UP_FARE).coerceIn(0, 100_000)
-            // 구간 할인과 업단가는 함께 안 켜짐 (12-12). 둘 다 켜져 있던 설정은 업단가를 살림.
-            if (c.upOn) c.stepDownOn = false
-            o.optJSONArray("discounts")?.let { a ->
-                c.discounts.clear()
+            // v15 (선우 12-18, 기준표 개편): 예전 구간 할인 줄은 옛 계산 기준이라 뜻이 달라 비우고, 시외 할증 단가는 새 기본(100원)으로 한 번 맞춘다.
+            // 업단가·추가 요금(2분마다 800원) 값은 없어져 읽지 않고 버린다.
+            if (o.optInt("v", 0) < 15) c.ruralFare = RURAL_FARE
+            else o.optJSONArray("discounts")?.let { a ->
                 for (i in 0 until a.length()) a.optJSONObject(i)?.let { d ->
-                    c.discounts += Discount(d.optInt("from", 0).coerceAtLeast(0), d.optInt("to", 0).coerceAtLeast(0), d.optInt("price", 0).coerceAtLeast(0), d.optBoolean("on", true))
+                    c.discounts += Discount(d.optInt("from", 0).coerceAtLeast(0), d.optInt("to", 0).coerceAtLeast(0), d.optInt("price", 0).coerceAtLeast(0), d.optBoolean("on", true), d.optBoolean("plus", false))
                 }
             }
             return c
@@ -349,12 +328,7 @@ class Config(
     }
 }
 
-/** 구간 할인과 업단가는 함께 켜지지 않는다 (선우 12-12). 둘 다 끄는 것은 됨. */
-/** 구간 할인 켜고 끄기: 켜면 업단가는 꺼진다 (서로 함께 안 켜짐). */
-fun Config.setStepDown(on: Boolean) { stepDownOn = on; if (on) upOn = false }
 
-/** 업단가 켜고 끄기: 켜면 구간 할인은 꺼지고, 끄면 구간 할인이 다시 켜진다 (선우 12-12). */
-fun Config.setUp(on: Boolean) { upOn = on; stepDownOn = !on }
 
 /** 설정 저장소 (앱 내부 파일). */
 object ConfigStore {
@@ -404,16 +378,15 @@ object ConfigStore {
         if (c.escapeOn) return
         c.escapeSaved = c.toJson().put("escapeOn", false).put("escapeSaved", "").toString()
         c.escapeOn = true
-        // 탈출모드는 탈출 계산만 (선우 12-12): 구간 할인·시외 할증·업단가는 꺼 둔다. 끌 때 켜기 전 값으로 돌아온다.
+        // 탈출모드는 탈출 계산만 (선우 12-12): 구간 할인·할증과 시외 할증은 꺼 둔다. 끌 때 켜기 전 값으로 돌아온다.
         c.stepDownOn = false
         c.ruralFareOn = false
-        c.upOn = false
         save(context)
     }
 
     /**
      * 탈출모드 끄기: 켤 때 기억한 설정으로 되돌린다 (선우: 켠 뒤 바꾼 출발지 거리 등도 원래대로).
-     * 테스트 모드 두 스위치는 지금 값을 그대로 둔다. 구간 할인·시외 할증·업단가는 탈출 중 꺼 두었으니 켜기 전 값으로 (선우 12-12).
+     * 테스트 모드 두 스위치는 지금 값을 그대로 둔다. 구간 할인·할증과 시외 할증은 탈출 중 꺼 두었으니 켜기 전 값으로 (선우 12-12).
      */
     fun escapeEnd(context: Context) {
         val c = get(context)

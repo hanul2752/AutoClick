@@ -556,7 +556,7 @@ object Judge {
      * 탈출모드 (선우): 콜 없는 시외에서 시내로 돌아올 때.
      * 칠한 칸이 있는 시·군에서는 콜수락지도에 칠한 칸만 (선우 12-11: 탈출이어도 안 가는 곳은 안 감).
      * 지도에 칠한 칸이 아예 없으면 도착지가 '동'인 콜만 (군·읍·면·리 제외).
-     * 금액은 평소 계산(단계·업단가·할증·비선호)을 무시하고 기본 시간까지 기본 금액, 그 뒤 1분당 [Config.ESCAPE_FARE]원.
+     * 금액은 평소 계산(기준표·구간 조정·시외 할증·비선호)을 무시하고 기본 시간까지 기본 금액, 그 뒤 1분당 [Config.ESCAPE_FARE]원.
      */
     private fun escape(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
         val cell = CellBook.judge(context, c.dest, cfg.cells)
@@ -691,22 +691,21 @@ object Judge {
         }
         if (c.price == null) return later(final, "금액을 못 읽음")
         val base = cfg.needPrice(c.minutes) ?: return later(final, "운행 시간을 못 읽음")
-        // 최소 수락 요금(운행 시간별) + 업단가. 비선호지역이면 설정 금액이 더 크면 그 금액.
-        val up = cfg.upFor(c.minutes)
-        // 시외 할증: 군·읍·면으로 가면 운행 1분당 150원 더함 (스위치).
+        // 기준 금액(기준표, 운행 시간별). 비선호지역이면 설정 금액이 더 크면 그 금액.
+        // 시외 할증: 군·읍·면으로 가면 운행 1분당 100원 더함 (스위치).
         val far = ruralFare(context, c, cfg)
-        val extra = up + (far?.second ?: 0)
-        // 구간 할인 (선우): 운행 시간이 정한 구간(기본 6~23분)이면 할인 금액(기본 800원)만큼 싸도 된다.
-        val calc = base + extra
+        val calc = base + (far?.second ?: 0)
         val dis = dislike(context, c.dest, cfg)
-        // 비선호지역은 따로 판단 (선우): 할인하지 않는다. 시외 할증이 붙는 콜(출발·도착 중 하나라도 군·읍·면·리)도 할인하지 않는다 (선우 12-11, 할증 스위치와 상관없이).
-        val down = if (dis != null || farPlace(context, c, cfg) != null) 0 else cfg.stepDown(c.minutes)
-        val need = maxOf(calc - down, dis?.price ?: 0)
-        val plus = (if (up > 0) " + 업단가 %,d원".format(up) else "") +
-            (far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: "")
-        val downText = if (down > 0) " (구간 할인 %,d원)".format(calc - down) else ""
+        // 구간 할인·할증 (선우 12-18): 운행 시간이 정한 구간이면 기준 금액에서 할인은 빼고 할증은 더한다 (기본요금 밑으로는 안 내려감).
+        // 비선호지역은 따로 판단 (선우): 구간 조정을 하지 않는다. 시외 할증이 붙는 콜(출발·도착 중 하나라도 군·읍·면·리)도 하지 않는다 (선우 12-11, 할증 스위치와 상관없이).
+        val adj = if (dis != null || farPlace(context, c, cfg) != null) 0 else cfg.bandAdjust(c.minutes)
+        val lim = if (adj != 0) maxOf(calc + adj, cfg.basePrice) else calc
+        val need = maxOf(lim, dis?.price ?: 0)
+        val plus = far?.let { (r, v) -> " + 시외 할증 '$r' %,d원".format(v) } ?: ""
+        val bandName = if (adj > 0) "구간 할증" else "구간 할인"
+        val downText = if (adj != 0) " ($bandName %,d원)".format(lim) else ""
         // 선호도착지 금액 (선우): 계산 금액보다 낮아도 이 금액 이상이면 수락.
-        if (c.price < calc - down) {
+        if (c.price < lim) {
             val why = "운행 ${c.minutes}분$plus → %,d원$downText 미만".format(calc)
             // 인접동 규칙 (선우 22번): 칠한 곳 + 내 위치 근처면 계산 금액보다 낮아도 정한 금액 이상이면 수락. 비선호지역·안 칠한 곳은 쓰지 않음.
             if (cell == "" && dis == null) nearGrab(context, c, cfg, final)?.let { return it }
@@ -725,7 +724,7 @@ object Judge {
         if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
         val label = (if (c.price < calc) "운행 ${c.minutes}분$plus %,d원 · 구간 할인 %,d원 이상".format(calc, need)
             else "운행 ${c.minutes}분$plus %,d원 이상".format(need)) +
-            (dis?.takeIf { it.price > calc - down }?.let { " (비선호 '${it.name}' 설정 금액)" } ?: "")
+            (dis?.takeIf { it.price > lim }?.let { " (비선호 '${it.name}' 설정 금액)" } ?: "")
         // 기본요금(최소 금액, 예: 12,000원) 이하 콜은 조건이 맞아도 수락은 직접 (선우).
         lowPrice(c, cfg)?.let { return Judgement(Verdict.OPEN, "$label · $it → 사용자 ${cfg.closeSec}초 판단") }
         // 안 칠한 곳: 비선호지역(설정 금액 이상, 위에서 확인됨)이 아니면 수락은 직접.
@@ -789,24 +788,26 @@ object Judge {
                 else -> "· 지도 칸: 칠하지 않은 칸 → 조건이 맞아도 사용자 ${cfg.closeSec}초 판단 (비선호지역 설정 금액 이상이면 자동)"
             }
         }
-        val up = cfg.upFor(c.minutes)
-        if (up > 0) out += "· 업단가: 운행 ${c.minutes}분 × ${cfg.upFare}원 = ${won(up)} 더함"
         val dis = if (c.dest.isBlank()) null else dislike(context, c.dest, cfg)
         if (dis != null) out += "· 비선호지역 '${dis.name}' 설정 금액 ${won(dis.price)}: 이 금액 이상만 수락 (계산 금액은 넘고 이 금액 미만이면 사용자 ${cfg.closeSec}초 판단)"
+        val base = cfg.needPrice(c.minutes)
+        if (base != null) out += "· 기준표 운행 ${c.minutes}분: ${won(base)}"
         val far = ruralFare(context, c, cfg)
         if (far != null) out += "· 시외 할증 '${far.first}': 운행 ${c.minutes}분 × ${cfg.ruralFare}원 = ${won(far.second)} 더함"
-        val calc = cfg.needPrice(c.minutes)?.plus(up + (far?.second ?: 0))
+        val calc = base?.plus(far?.second ?: 0)
         if (c.dest.isNotBlank() && city(context, c.dest, cfg)) out += "✓ 시내로 보기: 칠한 칸이라 시내처럼 (비선호·군·읍·면 대기·시외 할증 없음)"
         val farDest = farPlace(context, c, cfg)
-        val down = if (dis != null || farDest != null) 0 else if (calc == null) 0 else cfg.stepDown(c.minutes)
-        if (calc != null && farDest != null && cfg.stepDown(c.minutes) > 0) out += "· 구간 할인: 시외 '$farDest' 콜이라 할인 안 함"
-        if (calc != null && down > 0) out += "· 구간 할인 운행 ${c.minutes}분 ${won(down)} 할인: 계산 ${won(calc)} → ${won(calc - down)} 이상"
-        val need = calc?.let { maxOf(it - down, dis?.price ?: 0) }
+        val rawAdj = cfg.bandAdjust(c.minutes)
+        val adj = if (dis != null || farDest != null) 0 else rawAdj
+        if (calc != null && farDest != null && rawAdj != 0) out += "· 구간 할인·할증: 시외 '$farDest' 콜이라 안 함"
+        val lim = if (calc == null) null else if (adj != 0) maxOf(calc + adj, cfg.basePrice) else calc
+        if (calc != null && lim != null && adj != 0) out += "· ${if (adj > 0) "구간 할증" else "구간 할인"} 운행 ${c.minutes}분 ${won(Math.abs(adj))}: 계산 ${won(calc)} → ${won(lim)} 이상"
+        val need = lim?.let { maxOf(it, dis?.price ?: 0) }
         out += when {
             need == null -> "· 운행 시간 못 읽음 → 금액 계산 못 함"
             c.price == null -> "· 운행 ${c.minutes}분 → ${won(need)} 이상 필요 (금액 못 읽음)"
             c.price >= need -> "✓ 운행 ${c.minutes}분 → ${won(need)} 이상"
-            dis != null && c.price >= calc!! - down -> "· 운행 ${c.minutes}분 계산 금액은 넘음, 비선호 ${won(dis.price)} 미만 → 사용자 ${cfg.closeSec}초 판단"
+            dis != null && c.price >= lim!! -> "· 운행 ${c.minutes}분 계산 금액은 넘음, 비선호 ${won(dis.price)} 미만 → 사용자 ${cfg.closeSec}초 판단"
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
         }
         if (cfg.nearPrice > 0 && c.dest.isNotBlank()) {

@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import android.graphics.Color
 import android.graphics.Typeface
 import android.widget.Toast
 
@@ -286,8 +287,8 @@ class MainActivity : Activity() {
 
     /**
      * 메인 박스 메뉴 (선우 12-17), 박스를 누르면 바로 켜고 끈 값이 저장된다.
-     * 1줄 카카오 수동·티맵 수동 / 2줄 구간 할인·시외 할증·업단가 / 3줄 오픈콜 수동·제휴콜 수동·탈출모드.
-     * 업단가 켜면 구간 할인 꺼짐, 끄면 켜짐 (함께 안 켜짐). 탈출모드를 켜면 2줄이 꺼지고 흐리게, 끄면 켜기 전 체크로 돌아옴.
+     * 1줄 카카오 수동·티맵 수동 / 2줄 구간 할인·할증·시외 할증 / 3줄 오픈콜 수동·제휴콜 수동·탈출모드.
+     * 탈출모드를 켜면 2줄이 꺼지고 흐리게, 끄면 켜기 전 체크로 돌아옴.
      */
     private fun boxMenu() = vbox(8).apply {
         val esc = cfg.escapeOn
@@ -296,9 +297,8 @@ class MainActivity : Activity() {
             toggleBox("티맵 수동", cfg.tmapPractice, TEST_GREEN) { cfg.tmapPractice = it; save(); render() },
         ))
         addView(boxRow(
-            toggleBox("구간 할인", cfg.stepDownOn, enabled = !esc) { cfg.setStepDown(it); save(); render() },
+            toggleBox("구간 할인·할증", cfg.stepDownOn, enabled = !esc) { cfg.stepDownOn = it; save(); render() },
             toggleBox("시외 할증", cfg.ruralFareOn, enabled = !esc) { cfg.ruralFareOn = it; save(); render() },
-            toggleBox("업단가", cfg.upOn, enabled = !esc) { cfg.setUp(it); save(); render() },
         ))
         addView(boxRow(
             toggleBox("오픈콜 수동", cfg.manualOpen) { cfg.manualOpen = it; save(); render() },
@@ -358,9 +358,6 @@ class MainActivity : Activity() {
         setTextColor(Palette.TEXT)
     }
 
-    /** 업단가 요약. */
-    private fun upSummary(c: Config): String = if (c.upOn) "운행 1분당 +${c.upFare}원" else "안 함"
-
     private fun unitRow(field: View, unit: String) = hbox(10).apply {
         gravity = Gravity.CENTER_VERTICAL
         addView(field, lp(0, WRAP, 1f))
@@ -404,19 +401,16 @@ class MainActivity : Activity() {
                 "콜 제외 단어" to "해당 단어가 있으면 콜을 제외합니다. '탁송'·'예약'은 설정과 상관없이 늘 제외합니다.",
                 "콜수락지도" to "지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠합니다. 칠한 곳으로 가는 콜은 조건이 맞으면 자동 수락합니다. 칠하지 않은 곳은 조건이 맞아도 상세 창만 띄워 두고 수락은 직접 누릅니다. 다만 비선호지역이고 설정 금액 이상이면 자동 수락합니다. 아래 '편집모드'를 켜야만 칠할 수 있습니다. '동·리 단위'를 켜면 동·리를 한 번 눌러 걸친 칸을 모두 칠하거나 지우고, 끄면 칸 하나씩 고칩니다. '지도 세팅'에서 이름을 붙여 여러 개 저장하고 불러옵니다. '현재위치'는 내 위치로 지도를 옮깁니다. 지도를 볼 때만 인터넷을 씁니다.",
                 "선호도착지" to "출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다립니다. 수락은 직접 누릅니다. 잡을 수 있는 콜이 여럿이면 자동 수락할 콜을 먼저, 그 안에서 콜 우선순위(금액 등)대로 고릅니다. 다만 맨 앞이 비선호지역으로 가는 콜이면 선호도착지 콜을 잡습니다. (예: 선호도착지 12,000원, 일반 20,000원 → 20,000원)",
-                "선호도착지 추가 거리" to "선호도착지 콜은 최대 출발지 거리보다 '추가 거리'만큼 더 멀어도 잡습니다. 금액은 다른 콜과 같게 판단합니다(구간 할인 그대로). 비워 두면 쓰지 않습니다. (예: 최대 3km, 추가 0.5km → 선호도착지 콜은 3.5km까지)",
+                "선호도착지 추가 거리" to "선호도착지 콜은 최대 출발지 거리보다 '추가 거리'만큼 더 멀어도 잡습니다. 금액은 다른 콜과 같게 판단합니다(구간 할인·할증 그대로). 비워 두면 쓰지 않습니다. (예: 최대 3km, 추가 0.5km → 선호도착지 콜은 3.5km까지)",
             ),
             "요금" to listOf(
-                "기본요금" to "기본 시간까지는 정한 기본요금 이상이면 잡습니다.",
-                "추가 요금" to "기본 시간을 넘으면, 넘은 시간을 정한 시간 단위로 나눠 그 횟수만큼 추가 금액을 더합니다. (예: 5분 12,000원, 이후 2분마다 800원 추가 → 8분 운행은 13,600원 이상)",
-                "구간 할인 설정" to "운행 시간이 구간 안이면 계산 금액보다 할인 금액만큼 싸도 수락합니다. '+ 구간 추가'로 구간을 더 넣으면 겹치는 시간은 할인이 더해집니다. (예: 6~20분 800원, 15~20분 800원 → 6~14분 800원, 15~20분 1,600원 할인) 줄 끝 적용 체크를 끄면 그 줄은 쓰지 않습니다. 줄을 길게 누르면 지울 수 있습니다.",
-                "할인 안 하는 콜" to "시외 콜(출발이나 도착이 군·읍·면·리)과 비선호지역 콜은 구간 할인을 하지 않습니다. 시외 할증을 꺼 두어도 같습니다.",
-                "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 총 운행 시간 1분당 정한 금액(기본 150원)을 추가합니다.",
-                "업단가" to "비·눈 올 때처럼 단가가 오를 때 켭니다. 총 운행 시간 1분당 정한 금액(기본 150원)씩 추가합니다. 켜면 구간 할인이 꺼지고, 끄면 구간 할인이 다시 켜집니다. 귀환모드에는 더하지 않습니다.",
-                null to "(시외 할증과 업단가를 둘 다 켜면 두 금액을 더합니다. 예: 150원 + 150원 = 1분당 300원)",
-                "비선호지역" to "칸마다 지역명(쉼표로 여러 개)과 금액을 넣습니다. 정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액보다 적으면 잡지 않습니다. 계산 금액이 더 크면 계산 금액을 쓰고, 여러 칸에 들면 가장 큰 금액을 씁니다.",
-                "인접동" to "도착지가 칠한 곳이고 출발지 동과 같거나 맞닿은 동이면, 계산 금액보다 낮아도 '금액' 이상이면 자동 수락합니다. 금액 0은 안 씀입니다. 비선호지역과 칠하지 않은 곳, 출발이나 도착에 군·읍·면·리가 있는 콜은 쓰지 않고 기존 최저 요금을 따릅니다.",
-                "시내로 보기" to "면·리지만 시내 바로 옆인 곳(예: 가마리)을 넣습니다. 도착지(출발지)가 그 지역의 칠한 칸에 맞으면 시내 동처럼 판단합니다. 비선호지역·군·읍·면 대기·시외 할증을 보지 않고 구간 할인을 합니다. 번지 없이 '가마리'만 나오면 평소대로 판단합니다.",
+                "기본요금" to "금액이 기본요금(예: 12,000원) 이하인 콜은 상세 창만 띄워 두고 수락은 직접 합니다. 구간 할인을 해도 이 금액 밑으로는 내려가지 않고, 탈출모드의 기본 금액으로도 씁니다.",
+                "구간 할인·할증 설정" to "운행 시간이 구간 안이면 기준표 금액에서 할인은 빼고 할증은 더합니다. '+ 구간 추가'로 구간을 더 넣고, 종류 버튼을 누르면 할인(녹색)과 할증(빨강)이 바뀝니다. 겹치는 시간은 금액이 모두 합산됩니다. (예: 6~20분 할인 800원, 15~20분 할인 800원 → 6~14분 할인 800원, 15~20분 할인 1,600원) 줄 끝 적용 체크를 끄면 그 줄은 쓰지 않습니다. 줄을 길게 누르면 지울 수 있습니다.",
+                "구간 조정 안 하는 콜" to "시외 콜(출발이나 도착이 군·읍·면·리)과 비선호지역 콜은 구간 할인·할증을 하지 않습니다. 시외 할증을 꺼 두어도 같습니다.",
+                "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 기준표 금액에 총 운행 시간 1분당 정한 금액(기본 100원)을 더합니다.",
+                "비선호지역" to "칸마다 지역명(쉼표로 여러 개)과 금액을 넣습니다. 정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액(기준표 + 시외 할증)보다 적으면 잡지 않습니다. 계산 금액이 더 크면 계산 금액을 쓰고, 여러 칸에 들면 가장 큰 금액을 씁니다.",
+                "인접동" to "도착지가 칠한 곳이고 출발지 동과 같거나 맞닿은 동이면, 기준표 금액보다 낮아도 '금액' 이상이면 자동 수락합니다. 금액 0은 안 씀입니다. 비선호지역과 칠하지 않은 곳, 출발이나 도착에 군·읍·면·리가 있는 콜은 쓰지 않고 기존 최저 요금을 따릅니다.",
+                "시내로 보기" to "면·리지만 시내 바로 옆인 곳(예: 가마리)을 넣습니다. 도착지(출발지)가 그 지역의 칠한 칸에 맞으면 시내 동처럼 판단합니다. 비선호지역·군·읍·면 대기·시외 할증을 보지 않고 구간 할인·할증을 합니다. 번지 없이 '가마리'만 나오면 평소대로 판단합니다.",
             ),
             "상세 설정" to listOf(
                 "전체 스위치" to "끄면 상세 설정 안의 것만 꺼집니다. 귀환모드·오픈콜·제휴콜 수동 수락·콜 제외 단어·선호도착지·비선호지역·시내로 보기를 쓰지 않습니다(탁송·예약은 늘 제외). 1. 콜 고르기·2. 요금·5. 앱 동작은 그대로입니다. 안에 넣어 둔 값은 기억해 두었다가 다시 켜면 그대로 씁니다.",
@@ -438,8 +432,8 @@ class MainActivity : Activity() {
             ),
             "탈출모드" to listOf(
                 "잡는 콜" to "빨갛게 칠한 지역만 수락합니다.",
-                "켤 때" to "구간 할인·시외 할증·업단가가 꺼집니다. 탈출모드를 끄면 켜기 전 체크로 돌아갑니다.",
-                "금액" to "기본 시간까지는 기본요금, 그 뒤로 1분당 300원씩 더한 금액 이상이면 잡습니다. 추가 요금·업단가·시외 할증·비선호지역은 보지 않습니다. (예: 5분 12,000원이면 30분 운행은 12,000원 + 25분 × 300원 = 19,500원 이상)",
+                "켤 때" to "구간 할인·할증과 시외 할증이 꺼집니다. 탈출모드를 끄면 켜기 전 체크로 돌아갑니다.",
+                "금액" to "기본 시간까지는 기본요금, 그 뒤로 1분당 300원씩 더한 금액 이상이면 잡습니다. 기준표·구간 할인·할증·시외 할증·비선호지역은 보지 않습니다. (예: 5분 12,000원이면 30분 운행은 12,000원 + 25분 × 300원 = 19,500원 이상)",
                 "지키는 것" to "최대 출발지 거리는 그대로 지킵니다.",
                 "끝날 때" to "콜수락지도에 칠한 곳으로 가는 콜을 수락하면(바로콜이든 직접이든) 저절로 꺼지고, 켜기 전 설정으로 돌아갑니다.",
             ),
@@ -470,11 +464,8 @@ class MainActivity : Activity() {
         val rows = listOf(
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
             "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
-            "업단가" to upSummary(c),
-            "시외 할증" to (if (c.ruralFareOn) "군·읍·면 출발·도착 1분당 +${c.ruralFare}원" else "적용 안 함"),
             "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
-            "추가 요금" to "${secText(c.stepMinutes)}마다 +%,d원".format(c.stepPrice),
-            "구간 할인" to (if (c.stepDownOn && c.discounts.isNotEmpty()) Config.discountPlan(c.discounts).joinToString("\n") { it.text() + " 할인" }.ifEmpty { "안 함" } else "안 함"),
+            "구간 할인·할증" to (if (c.stepDownOn && c.discounts.isNotEmpty()) Config.discountPlan(c.discounts).joinToString("\n") { it.text() + (if (it.plus) " 할증" else " 할인") }.ifEmpty { "안 함" } else "안 함"),
             "상세 설정" to if (c.detailOn) "켜짐" else "꺼짐",
             "새로고침" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
             "수동 수락" to listOfNotNull("오픈콜".takeIf { c.manualOpen }, "제휴콜".takeIf { c.manualAffiliate }).joinToString(", ").ifEmpty { "없음" },
@@ -492,16 +483,12 @@ class MainActivity : Activity() {
                 addView(label(v, 13f, Palette.TEXT, BOLD).apply { gravity = Gravity.END }, lp(0, WRAP, 1f))
             }, lp(MATCH, WRAP))
         }
-        // 계산 예 (선우 12-17): 할인·할증 수치를 넣었을 때 금액이 어떻게 바뀌는지.
-        addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
-        addView(label("계산 예", 13f, Palette.TEXT2).apply { setPadding(0, dp(8), 0, dp(2)) })
-        c.fareExamples().forEach { addView(label(it, 12f, Palette.TEXT, MEDIUM).apply { setPadding(0, dp(2), 0, dp(2)) }) }
         isClickable = true
         background = pressable(roundRect(Palette.CARD, dp(22).toFloat()))
         setOnClickListener { editCommon() }
     }
 
-    /** 현재 요금표 보기 (선우 12-17): 5~40분 수락 최소 요금표. 계산은 Config.fareTable. */
+    /** 현재 요금표 보기 (선우 12-17): 5~60분 수락 최소 요금표. 계산은 Config.fareTable. */
     private fun fareTableCard() = card().apply {
         addView(hbox().apply {
             addView(label("현재 요금표 보기", 17f, Palette.ACCENT, HEAVY), lp(0, WRAP, 1f))
@@ -529,16 +516,16 @@ class MainActivity : Activity() {
         }
         val box = vbox().apply {
             setPadding(dp(20), dp(8), dp(20), 0)
-            addView(line(cell("운행 시간(분)", 2f, Palette.TEXT2), cell("적용된 설정", 5f, Palette.TEXT2), cell("요금", 3f, Palette.TEXT2, end = true)))
+            addView(line(cell("운행 시간(분)", 2f, Palette.TEXT2), cell("기준표 · 구간 조정", 5f, Palette.TEXT2), cell("요금", 3f, Palette.TEXT2, end = true)))
             rows.forEach { r ->
                 addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
                 addView(line(
                     cell("${r.minutes}", 2f),
-                    cell(r.setting, 5f),
-                    cell("%,d원".format(r.fare), 3f, if (r.setting.contains("할인")) Palette.ACCENT else Palette.TEXT, BOLD, end = true),
+                    cell("기준 %,d".format(r.base) + (if (r.adjust != 0) "\n구간 ${if (r.adjust > 0) "할증 +" else "할인 −"}%,d".format(Math.abs(r.adjust)) else ""), 5f),
+                    cell("%,d원".format(r.fare), 3f, if (r.adjust != 0) Palette.ACCENT else Palette.TEXT, BOLD, end = true),
                 ))
                 r.ruralFare?.let {
-                    addView(line(cell("", 2f), cell("시외 (할인 없음)", 5f, Palette.TEXT2), cell("%,d원".format(it), 3f, Palette.TEXT2, end = true)))
+                    addView(line(cell("", 2f), cell("시외", 5f, Palette.TEXT2), cell("%,d원".format(it), 3f, Palette.TEXT2, end = true)))
                 }
             }
         }
@@ -919,48 +906,36 @@ class MainActivity : Activity() {
         val c = cfg
         val km = decimalField(c.maxStartKm)
         val never = textField(c.never, "예: 예약, 대리운전 아님")
-        var upOn = c.upOn
         var ruralFareOn = c.ruralFareOn
-        // 시외 할증·업단가 1분당 금액 칸 (선우 12-12)
+        // 시외 할증 1분당 금액 칸 (선우 12-12)
         val ruralFareField = numberField(c.ruralFare.toLong())
-        val upFareField = numberField(c.upFare.toLong())
         val basePrice = numberField(c.basePrice.toLong())
         val baseMinField = numberField(Math.round(c.baseMinutes))
-        // 그 뒤 시간은 분·초 두 칸 (예: 1분 30초)
-        val stepTotal = Math.round(c.stepMinutes * 60)
-        val stepMinField = numberField(stepTotal / 60)
-        val stepSecField = numberField(stepTotal % 60)
-        val stepPrice = numberField(c.stepPrice.toLong())
         var stepDownOn = c.stepDownOn
-        // 구간 할인과 업단가는 함께 안 켜짐 (요금 모드, 선우 12-12): 하나를 켜면 다른 칸의 체크가 꺼진다.
-        var stepBox: CheckBox? = null
-        var upBox: CheckBox? = null
-        // 구간 할인 줄: 시작 분·끝 분·할인 금액 (+ 추가로 여러 줄, ✕로 지움)
+        // 구간 할인·할증 줄: 시작 분·끝 분·금액 (+ 추가로 여러 줄, 길게 눌러 지움). 종류 버튼: 할인(녹색)↔할증(빨강) (선우 12-18)
         val discountRows = mutableListOf<Triple<EditText, EditText, EditText>>()
         val discountBox = vbox(6)
         // 줄마다 맨 끝 '적용' 체크 (선우)
         val discountOn = mutableMapOf<Triple<EditText, EditText, EditText>, CheckBox>()
         fun onOf(trip: Triple<EditText, EditText, EditText>) = discountOn[trip]?.isChecked ?: true
-        // 겹치는 구간은 더해짐 (선우): 줄 아래에 실제 적용 '6~14분 800원 · 15~20분 1,600원'
+        val discountPlus = mutableMapOf<Triple<EditText, EditText, EditText>, Boolean>()
+        fun plusOf(trip: Triple<EditText, EditText, EditText>) = discountPlus[trip] ?: false
+        // 겹치는 구간은 더해짐 (선우): 줄 아래에 실제 적용 '6~14분 −800원 · 15~20분 −1,600원'
         val discountPlan = label("", 13f, Palette.ACCENT, BOLD).apply { setPadding(dp(2), dp(6), 0, 0); setLineSpacing(0f, 1.3f) }
-        // 계산 예 (선우 12-17): 수치를 바꾸면 바로 '기본 + 추가 + 업단가 − 구간 할인 = 금액'이 바뀐다.
+        // 계산 예 (선우 12-17): 수치를 바꾸면 바로 '기준 ± 구간 조정 = 금액'이 바뀐다.
         val fareView = label("", 12f, Palette.TEXT, MEDIUM).apply { setPadding(dp(2), dp(10), 0, 0); setLineSpacing(0f, 1.3f) }
         fun drawFare() {
             val t = Config.defaults()
             t.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
             t.baseMinutes = baseMinField.longValue(0, 0, 10_000).toDouble()
-            t.stepMinutes = stepMinField.longValue(0, 0, 10_000) + stepSecField.longValue(0, 0, 59) / 60.0
-            t.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
             t.stepDownOn = stepDownOn
-            t.upOn = upOn
             t.ruralFareOn = ruralFareOn
             t.ruralFare = ruralFareField.longValue(Config.RURAL_FARE.toLong(), 0, 100_000).toInt()
-            t.upFare = upFareField.longValue(Config.UP_FARE.toLong(), 0, 100_000).toInt()
             t.discounts.clear()
             discountRows.forEach { trip ->
                 val (f, e, p) = trip
                 val a = f.longValue(0, 0, 10_000).toInt(); val b = e.longValue(0, 0, 10_000).toInt()
-                t.discounts += Discount(minOf(a, b), maxOf(a, b), p.longValue(0, 0, 100_000_000).toInt(), onOf(trip))
+                t.discounts += Discount(minOf(a, b), maxOf(a, b), p.longValue(0, 0, 100_000_000).toInt(), onOf(trip), plusOf(trip))
             }
             fareView.text = "계산 예\n" + t.fareExamples().joinToString("\n")
         }
@@ -969,13 +944,13 @@ class MainActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) { drawFare() }
         })
-        listOf(basePrice, baseMinField, stepMinField, stepSecField, stepPrice, ruralFareField, upFareField).forEach { watchFare(it) }
+        listOf(basePrice, baseMinField, ruralFareField).forEach { watchFare(it) }
         fun drawSums() {
             drawFare()
             val list = discountRows.map { trip ->
                 val (f, t, p) = trip
                 val a = f.longValue(0, 0, 10_000).toInt(); val b = t.longValue(0, 0, 10_000).toInt()
-                Discount(minOf(a, b), maxOf(a, b), p.longValue(0, 0, 100_000_000).toInt(), onOf(trip))
+                Discount(minOf(a, b), maxOf(a, b), p.longValue(0, 0, 100_000_000).toInt(), onOf(trip), plusOf(trip))
             }
             val plan = Config.discountPlan(list)
             discountPlan.text = if (plan.isEmpty()) "" else "적용: " + plan.joinToString(" · ") { it.text() }
@@ -988,6 +963,7 @@ class MainActivity : Activity() {
             }
             val trip = Triple(f, t, p)
             discountRows += trip
+            discountPlus[trip] = d.plus
             listOf(f, t, p).forEach { e ->
                 e.addTextChangedListener(object : android.text.TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -1001,7 +977,21 @@ class MainActivity : Activity() {
             row.addView(label("~", 15f, Palette.TEXT, BOLD))
             row.addView(t, lp(0, WRAP, 1f))
             row.addView(label("분", 15f, Palette.TEXT, BOLD))
-            row.addView(p, lp(0, WRAP, 1.7f))
+            // 종류 버튼 (선우 12-18): 누를 때마다 할인(녹색 바탕)↔할증(빨강 바탕, 글씨는 흰색)
+            val kind = label("", 14f, Color.WHITE, HEAVY).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(10), 0, dp(10), 0)
+                isClickable = true
+            }
+            fun paintKind() {
+                val plus = plusOf(trip)
+                kind.text = if (plus) "할증" else "할인"
+                kind.background = roundRect(if (plus) Palette.ACCENT else TEST_GREEN, dp(16).toFloat())
+            }
+            paintKind()
+            kind.setOnClickListener { discountPlus[trip] = !plusOf(trip); paintKind(); drawSums() }
+            row.addView(kind, lp(WRAP, dp(36)).apply { marginStart = dp(6) })
+            row.addView(p, lp(0, WRAP, 1.7f).apply { marginStart = dp(6) })
             row.addView(label("원", 15f, Palette.TEXT, BOLD))
             // 맨 끝 '적용' 체크: 끄면 그 줄은 계산에서 빠지고 흐리게 (선우)
             val onBox = CheckBox(this).apply {
@@ -1010,7 +1000,7 @@ class MainActivity : Activity() {
                 minWidth = 0; minimumWidth = 0
                 setPadding(0, 0, 0, 0)
             }
-            fun dim() { listOf(f, t, p).forEach { it.alpha = if (onBox.isChecked) 1f else 0.45f } }
+            fun dim() { listOf(f, t, p, kind).forEach { it.alpha = if (onBox.isChecked) 1f else 0.45f } }
             onBox.setOnCheckedChangeListener { _, _ -> dim(); drawSums() }
             discountOn[trip] = onBox
             dim()
@@ -1018,11 +1008,12 @@ class MainActivity : Activity() {
             // ✕ 대신 줄을 길게 눌러 지움 (선우: ✕ 없애기). 칸·글자 어디를 길게 눌러도 됨.
             val askDelete = View.OnLongClickListener {
                 AlertDialog.Builder(this)
-                    .setTitle("구간 할인 설정")
-                    .setMessage("${f.text}~${t.text}분 ${p.text}원 구간을 지우시겠습니까?")
+                    .setTitle("구간 할인·할증 설정")
+                    .setMessage("${f.text}~${t.text}분 ${if (plusOf(trip)) "할증" else "할인"} ${p.text}원 구간을 지우시겠습니까?")
                     .setPositiveButton("지우기") { _, _ ->
                         discountRows.remove(trip)
                         discountOn.remove(trip)
+                        discountPlus.remove(trip)
                         discountBox.removeView(row)
                         drawSums()
                     }
@@ -1135,30 +1126,15 @@ class MainActivity : Activity() {
                     addView(basePrice, lp(0, WRAP, 1f).apply { marginStart = dp(6) })
                     addView(unitLabel("원"))
                 }, lp(MATCH, WRAP))
-                // 추가 요금: '[2]분 [0]초마다 [800]원' 한 줄 (선우)
-                addView(fieldLabel("추가 요금"))
-                addView(hbox(6).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    listOf(stepMinField, stepSecField, stepPrice).forEach { compact(it) }
-                    addView(stepMinField, lp(dp(48), WRAP))
-                    addView(unitLabel("분"))
-                    addView(stepSecField, lp(dp(48), WRAP))
-                    addView(unitLabel("초마다"))
-                    addView(stepPrice, lp(0, WRAP, 1f).apply { marginStart = dp(6) })
-                    addView(unitLabel("원"))
-                }, lp(MATCH, WRAP))
-                addView(excludeRow("구간 할인 설정", stepDownOn, null, "") { stepDownOn = it; if (it) upBox?.isChecked = false; drawFare() }
-                    .also { stepBox = it.getChildAt(1) as? CheckBox }, lp(MATCH, WRAP))
+                addView(excludeRow("구간 할인·할증 설정", stepDownOn, null, "") { stepDownOn = it; drawFare() }, lp(MATCH, WRAP))
                 addView(discountBox, lp(MATCH, WRAP))
                 addView(discountPlan, lp(MATCH, WRAP))
                 addView(pickLink("+ 구간 추가") {
                     val last = discountRows.lastOrNull()
                     val from = last?.second?.longValue(0, 0, 10_000)?.toInt() ?: 6
-                    addDiscountRow(Discount(from, from + 5, 800))
+                    addDiscountRow(Discount(from, from + 5, 800, plus = last?.let { plusOf(it) } ?: false))
                 })
                 addView(fareRow(excludeRow("시외 할증", ruralFareOn, null, "") { ruralFareOn = it; drawFare() }, ruralFareField), lp(MATCH, WRAP))
-                addView(fareRow(excludeRow("업단가", upOn, null, "") { upOn = it; stepBox?.isChecked = !it; drawFare() }, upFareField)
-                    .also { r -> upBox = (0 until r.childCount).map { r.getChildAt(it) }.filterIsInstance<CheckBox>().firstOrNull() }, lp(MATCH, WRAP))
                 addView(fareView, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("3. 귀환모드", 0xFFE8F2E4.toInt(), "+ 추가", { editFixed(null) { drawFixed() } }) {
@@ -1258,18 +1234,14 @@ class MainActivity : Activity() {
                 c.maxStartKm = km.text.toString().trim().toDoubleOrNull()?.takeIf { it > 0 }?.coerceAtMost(1000.0) ?: c.maxStartKm
                 c.never = never.text.toString().trim()
                 c.order = order.joinToString(",")
-                c.upOn = upOn
                 c.ruralFareOn = ruralFareOn
                 c.ruralFare = ruralFareField.longValue(Config.RURAL_FARE.toLong(), 0, 100_000).toInt()
-                c.upFare = upFareField.longValue(Config.UP_FARE.toLong(), 0, 100_000).toInt()
                 c.refreshApps = refreshApps
                 c.manualOpen = exOpen
                 c.manualAffiliate = exAff
                 c.closeSec = closeSec.longValue(3, 1, 30).toInt()
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
                 c.baseMinutes = baseMinField.longValue(0, 0, 10_000).toDouble()
-                c.stepMinutes = stepMinField.longValue(0, 0, 10_000) + stepSecField.longValue(0, 0, 59) / 60.0
-                c.stepPrice = stepPrice.longValue(0, 0, 100_000_000).toInt()
                 c.stepDownOn = stepDownOn
                 c.detailOn = detailOn
                 c.preferKm = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
@@ -1288,7 +1260,7 @@ class MainActivity : Activity() {
                     val (f, t, p) = trip
                     val a = f.longValue(0, 0, 10_000).toInt(); val b = t.longValue(0, 0, 10_000).toInt()
                     val won = p.longValue(0, 0, 100_000_000).toInt()
-                    c.discounts += Discount(minOf(a, b), maxOf(a, b), won, onOf(trip))
+                    c.discounts += Discount(minOf(a, b), maxOf(a, b), won, onOf(trip), plusOf(trip))
                 }
                 save()
                 render()
