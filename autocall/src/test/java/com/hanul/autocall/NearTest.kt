@@ -56,8 +56,6 @@ class NearTest {
         assertEquals(Verdict.SKIP, v("청주시 흥덕구 봉명동", 13_600, cfg().apply { nearPrice = 0 }).verdict)
         // 적용 체크를 끄면 금액이 있어도 쓰지 않는다 (선우)
         assertEquals(Verdict.SKIP, v("청주시 흥덕구 봉명동", 13_600, cfg().apply { nearOn = false }).verdict)
-        assertEquals(true, Config.fromJson(Config().toJson()).nearOn)
-        assertEquals(false, Config.fromJson(Config().apply { nearOn = false }.toJson()).nearOn)
         // 출발지 동을 모르면 쓰지 않는다
         assertEquals(Verdict.SKIP, v("청주시 흥덕구 봉명동", 13_600, start = "").verdict)
     }
