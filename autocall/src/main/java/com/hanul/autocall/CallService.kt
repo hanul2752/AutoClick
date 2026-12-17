@@ -253,7 +253,8 @@ class CallService : AccessibilityService() {
     fun closeController(quit: Boolean = false) {
         prefs.controllerOn = false
         engine?.stop()
-        if (quit) { stopWatch(); if (onTrip) setTrip(false) }
+        // 배정 화면이 아직 떠 있어도 다시 지켜보지 않게 (stopAll과 같음).
+        if (quit) { stoppedOnAssigned = true; stopWatch(); if (onTrip) setTrip(false) }
         controller?.dismiss()
         controller = null
         if (quit) {
