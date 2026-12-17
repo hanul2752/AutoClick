@@ -133,6 +133,7 @@ class MainActivity : Activity() {
                 (Updater.state as? Updater.State.Ready)?.let { content.addView(updateCard(it.release.version)) }
                 if (CallService.instance == null) content.addView(serviceCard())
                 content.addView(startCard())
+                content.addView(presetCard())
                 content.addView(commonCard())
                 content.addView(fareTableCard())
                 content.addView(lookCard())
@@ -412,6 +413,7 @@ class MainActivity : Activity() {
                 "본 콜" to "상세에서 본 콜은 5분 동안 다시 열지 않습니다. 금액이 오르면 다시 엽니다.",
                 "수락 뒤" to "수락하면 찾기를 멈추고 플로팅 메뉴에 '운행 중'이 표시됩니다. 접었다 펴도 계속 보입니다. 운행이 끝나면 대기 상태가 되고, 다시 시작은 ▶를 직접 누릅니다.",
                 "플로팅 메뉴 위치 초기화" to "메뉴가 화면 밖으로 숨었을 때 누르면 처음 자리(오른쪽 위쪽)로 돌아옵니다. 저장을 누르지 않아도 바로 적용됩니다.",
+                "설정 프리셋" to "메인 화면에서 지금 설정 전체(지도 칸·지도 세팅 포함)를 이름을 붙여 저장해 두고, 이름 버튼을 누르면 바로 그 설정으로 바뀝니다. 길게 누르면 덮어쓰기·이름 바꾸기·삭제. 카카오·티맵 수동 수락 스위치는 바뀌지 않습니다. 폰에만 저장됩니다.",
                 "설정 공유" to "메인 화면 맨 아래 단추입니다. 콜수락지도·지역·요금 등 설정 전체를 파일 하나로 주고받습니다. PC에서 칠한 칸 파일도 가져올 수 있습니다.",
             ),
             "창만 띄워 두는 콜 (수락은 직접)" to listOf(
@@ -514,6 +516,67 @@ class MainActivity : Activity() {
             .setTitle("현재 요금표")
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton("닫기", null)
+            .showTinted()
+    }
+
+    /**
+     * 설정 프리셋 (선우 12-17): 이름 붙여 저장한 설정(지도 포함 전체)을 버튼 한 번으로 바꾼다.
+     * 버튼을 누르면 바로 적용, 길게 누르면 덮어쓰기·이름 바꾸기·삭제. '+ 지금 설정 저장'으로 계속 추가.
+     */
+    private fun presetCard() = card().apply {
+        addView(label("설정 프리셋", 17f, Palette.TEXT, HEAVY))
+        val names = Presets.names(context)
+        if (names.isEmpty()) addView(label("지금 설정을 이름 붙여 저장해 두면 버튼 한 번으로 바꿀 수 있습니다.", 13f, Palette.TEXT2).apply { setPadding(0, dp(6), 0, dp(2)) })
+        names.forEach { name ->
+            val on = Presets.matches(context, name, cfg)
+            addView(pillButton((if (on) "✓ " else "") + name, if (on) Palette.ACCENT else Palette.CARD, if (on) Palette.CARD else Palette.TEXT, heightDp = 48) {
+                if (Presets.apply(this@MainActivity, name)) {
+                    render()
+                    Toast.makeText(this@MainActivity, "'$name' 설정으로 바꿨습니다", Toast.LENGTH_SHORT).show()
+                } else Toast.makeText(this@MainActivity, "불러오지 못했습니다", Toast.LENGTH_SHORT).show()
+            }.apply { setOnLongClickListener { presetMenu(name); true } }, lp(MATCH, dp(48)).apply { topMargin = dp(8) })
+        }
+        addView(pillButton("+ 지금 설정 저장", Palette.SOFT, Palette.ACCENT, heightDp = 44) { askPresetName("") { n -> savePreset(n) } }, lp(MATCH, dp(44)).apply { topMargin = dp(10) })
+    }
+
+    private fun savePreset(name: String) {
+        if (Presets.save(this, name, cfg, MapSets.all(this))) {
+            render()
+            Toast.makeText(this, "'${name.trim()}' 저장했습니다", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** 이름 입력 창. */
+    private fun askPresetName(initial: String, rename: Boolean = false, onName: (String) -> Unit) {
+        val field = textField(initial, "예: 낮 근무, 야간")
+        AlertDialog.Builder(this)
+            .setTitle("프리셋 이름")
+            .setView(FrameLayout(this).apply { setPadding(dp(22), dp(8), dp(22), 0); addView(field) })
+            .setPositiveButton("저장") { _, _ ->
+                val n = field.text.toString().trim()
+                if (n.isEmpty()) { Toast.makeText(this, "이름을 넣어 주세요", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+                if (!rename && n in Presets.names(this) && n != initial) {
+                    AlertDialog.Builder(this).setTitle("'$n'을(를) 덮어쓰시겠습니까?")
+                        .setPositiveButton("덮어쓰기") { _, _ -> onName(n) }
+                        .setNegativeButton("취소", null).showTinted()
+                } else onName(n)
+            }
+            .setNegativeButton("취소", null)
+            .showTinted()
+    }
+
+    private fun presetMenu(name: String) {
+        AlertDialog.Builder(this)
+            .setTitle(name)
+            .setItems(arrayOf("지금 설정으로 덮어쓰기", "이름 바꾸기", "삭제")) { _, i ->
+                when (i) {
+                    0 -> savePreset(name)
+                    1 -> askPresetName(name, rename = true) { n -> if (Presets.rename(this, name, n)) render() else Toast.makeText(this, "이름을 바꾸지 못했습니다", Toast.LENGTH_SHORT).show() }
+                    else -> AlertDialog.Builder(this).setTitle("'$name'을(를) 삭제하시겠습니까?")
+                        .setPositiveButton("삭제") { _, _ -> Presets.delete(this, name); render() }
+                        .setNegativeButton("취소", null).showTinted()
+                }
+            }
             .showTinted()
     }
 
