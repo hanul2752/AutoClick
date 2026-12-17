@@ -704,7 +704,7 @@ object Judge {
 
     /** 인접동 규칙으로 잡는 콜이면 그 판정, 아니면 null (금액이 정한 금액 미만이거나 근처가 아님). */
     private fun nearGrab(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement? {
-        if (cfg.nearPrice <= 0 || c.price == null || c.price < cfg.nearPrice) return null
+        if (!cfg.nearOn || cfg.nearPrice <= 0 || c.price == null || c.price < cfg.nearPrice) return null
         // 동 지역에서만 (선우): 출발·도착 중 군·읍·면·리가 있는 콜(시외 할증 대상)은 쓰지 않는다.
         if (farPlace(context, c, cfg) != null) return null
         val why = Near.reason(context, c.start, c.dest, cfg) ?: return null
@@ -776,7 +776,7 @@ object Judge {
             dis != null && c.price >= lim!! -> "· 운행 ${c.minutes}분 계산 금액은 넘음, 비선호 ${won(dis.price)} 미만 → 사용자 ${cfg.closeSec}초 판단"
             else -> "✗ 운행 ${c.minutes}분 → ${won(need)} 미만"
         }
-        if (cfg.nearPrice > 0 && c.dest.isNotBlank()) {
+        if (cfg.nearOn && cfg.nearPrice > 0 && c.dest.isNotBlank()) {
             val why = Near.reason(context, c.start, c.dest, cfg)
             out += when {
                 farPlace(context, c, cfg) != null -> "· 인접동 규칙: 출발이나 도착에 군·읍·면·리가 있어 안 씀 (동 지역에서만)"

@@ -399,7 +399,7 @@ class MainActivity : Activity() {
                 "구간 조정 안 하는 콜" to "시외 콜(출발이나 도착이 군·읍·면·리)과 비선호지역 콜은 구간 할인·할증을 하지 않습니다. 시외 할증을 꺼 두어도 같습니다.",
                 "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 기준표 금액에 총 운행 시간 1분당 정한 금액(기본 +100원)을 더합니다.",
                 "비선호지역" to "칸마다 지역명(쉼표로 여러 개)과 금액을 넣습니다. 정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액(기준표 + 시외 할증)보다 적으면 잡지 않습니다. 계산 금액이 더 크면 계산 금액을 쓰고, 여러 칸에 들면 가장 큰 금액을 씁니다.",
-                "인접동" to "도착지가 칠한 곳이고 출발지 동과 같거나 맞닿은 동이면, 기준표 금액보다 낮아도 '금액' 이상이면 자동 수락합니다. 금액 0은 안 씀입니다. 비선호지역과 칠하지 않은 곳, 출발이나 도착에 군·읍·면·리가 있는 콜은 쓰지 않고 기존 최저 요금을 따릅니다.",
+                "인접동" to "줄 끝 적용 체크를 끄면 쓰지 않습니다. 도착지가 칠한 곳이고 출발지 동과 같거나 맞닿은 동이면, 기준표 금액보다 낮아도 '금액' 이상이면 자동 수락합니다. 금액 0은 안 씀입니다. 비선호지역과 칠하지 않은 곳, 출발이나 도착에 군·읍·면·리가 있는 콜은 쓰지 않고 기존 최저 요금을 따릅니다.",
                 "시내로 보기" to "면·리지만 시내 바로 옆인 곳(예: 가마리)을 넣습니다. 도착지(출발지)가 그 지역의 칠한 칸에 맞으면 시내 동처럼 판단합니다. 비선호지역·군·읍·면 대기·시외 할증을 보지 않고 구간 할인·할증을 합니다. 번지 없이 '가마리'만 나오면 평소대로 판단합니다.",
             ),
             "상세 설정" to listOf(
@@ -1025,6 +1025,7 @@ class MainActivity : Activity() {
         val ruralFareField = numberField(c.ruralFare.toLong())
         val basePrice = numberField(c.basePrice.toLong())
         val nearPrice = numberField(c.nearPrice.toLong())
+        var nearOn = c.nearOn
         val baseMinField = numberField(Math.round(c.baseMinutes))
         var stepDownOn = c.stepDownOn
         // 구간 할인·할증 줄: 시작 분·끝 분·금액 (+ 추가로 여러 줄, 길게 눌러 지움). 종류 버튼: 할인(녹색)↔할증(빨강) (선우 12-18)
@@ -1177,7 +1178,12 @@ class MainActivity : Activity() {
                 })
                 addView(fareRow(excludeRow("시외 할증", ruralFareOn, null, "") { ruralFareOn = it }, ruralFareField), lp(MATCH, WRAP))
                 // 인접동 규칙 (선우 22번): 칸은 같은 모양. 금액 0이면 꺼짐. 요금설정 안으로 옮김.
-                addView(inlineRow("인접동 금액", nearPrice, "원", 96, 16f), lp(MATCH, WRAP))
+                addView(excludeRow("인접동 금액", nearOn, null, "") { nearOn = it }.apply {
+                    // 이름과 체크 사이에 '[금액]원' 칸 (시외 할증 줄과 같은 모양)
+                    compact(nearPrice)
+                    addView(nearPrice, 1, lp(dp(96), WRAP).apply { marginStart = dp(6); marginEnd = dp(4) })
+                    addView(label("원", 16f, Palette.TEXT, BOLD), 2)
+                }, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("귀환모드", 0xFFE8F2E4.toInt(), "+ 추가", { editFixed(null) { drawFixed() } }) {
                 addView(fixedBox, lp(MATCH, WRAP))
@@ -1282,6 +1288,7 @@ class MainActivity : Activity() {
                 c.preferred = prefField.text.toString().trim()
                 c.city = Text.words(cityField.text.toString()).joinToString(", ")
                 c.nearPrice = nearPrice.longValue(0, 0, 100_000_000).toInt()
+                c.nearOn = nearOn
                 c.dislikes.clear()
                 (0 until dislikeBox.childCount).forEach { i ->
                     val (places, price) = dislikeBox.getChildAt(i).tag as Pair<*, *>
