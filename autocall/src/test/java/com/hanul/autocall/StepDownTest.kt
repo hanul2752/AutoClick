@@ -130,10 +130,4 @@ class StepDownTest {
         assertEquals(Verdict.OPEN, v(10, 14400, c, "청주시 상당구 용암동 1"))
         assertEquals(Verdict.GRAB, v(10, 13600, c))
     }
-
-    @Test fun escapeUnchanged() {
-        // 탈출모드는 자기 금액 그대로 (10분 12,000 + 5분 × 300 = 13,500원)
-        val c = Config.defaults().apply { escapeOn = true }
-        assertEquals(Verdict.SKIP, v(10, 13400, c))
-    }
 }

@@ -6,14 +6,14 @@ import java.io.File
 
 /**
  * 설정 공유하기 / 가져오기 (선우): 설정 전체(칸·지역·요금 등)를 글자 파일 하나로 주고받는다.
- * 첫 줄 표시 + JSON. 테스트 모드 두 스위치와 탈출모드는 기기마다 따로 둔다.
+ * 첫 줄 표시 + JSON. 테스트 모드 두 스위치는 기기마다 따로 둔다.
  */
 object SettingsFile {
     const val MARK = "바로콜 설정"
 
-    /** 보내는 내용 (탈출모드는 끈 상태로, 되돌릴 설정은 빼고). */
+    /** 보내는 내용. */
     fun text(c: Config, mapSets: JSONObject? = null): String {
-        val o = c.toJson().put("escapeOn", false).put("escapeSaved", "")
+        val o = c.toJson()
         // 지도 세팅(이름 붙여 저장한 칸 목록)은 설정 키가 아니라 파일에만 따로 담는다. 예전 파일에는 없다.
         if (mapSets != null) o.put("mapSets", mapSets)
         return MARK + "\n" + o.toString()
@@ -44,13 +44,11 @@ object SettingsFile {
         return runCatching { JSONObject(text.substring(a, b + 1)).optJSONObject("mapSets") }.getOrNull()
     }
 
-    /** 가져온 설정으로 바꾼다. 테스트 모드는 지금 값 그대로, 탈출모드는 끔. */
+    /** 가져온 설정으로 바꾼다. 테스트 모드는 지금 값 그대로. */
     fun apply(context: Context, got: Config, mapSets: JSONObject? = null) {
         val now = ConfigStore.get(context)
         got.practice = now.practice
         got.tmapPractice = now.tmapPractice
-        got.escapeOn = false
-        got.escapeSaved = ""
         ConfigStore.replace(context, got)
         // 지도 세팅은 지금 것에 더한다 (같은 이름이면 파일 것으로).
         if (mapSets != null) MapSets.merge(context, mapSets)
