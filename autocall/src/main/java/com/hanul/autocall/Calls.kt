@@ -194,7 +194,9 @@ object CallReader {
      * '자동 수락'(귀가지원콜)은 따로 본다.
      */
     fun acceptButton(s: Snapshot): Node? {
-        s.button("수락")?.let { return it }
+        // 티맵은 글자만 있는 '수락'(나의 장점·운행 현황 화면의 수락 횟수 칸)을 버튼으로 보지 않는다 (12-18 기록: 상세로 오인).
+        // 티맵 상세 수락은 아래 tmapAccept('콜 수락하기')가 본다. 카카오는 예전 그대로.
+        s.button("수락")?.takeIf { it.clickable || CallApps.kind(it.pkg, s) != CallApps.Kind.TMAP }?.let { return it }
         // 티맵 '콜수락'은 여기서 빼고 tmapAccept(하나뿐일 때만)로 본다: 카카오 상세와 티맵 목록이 함께 보여도 카카오 버튼을 고르게.
         // 티맵 부스터 콜 상세의 '(15) 부스터 콜 수락'은 카운트다운 숫자가 붙어 조금 길다 (선우 6번).
         fun ok(t: String) = Text.norm(t).let { (it.length in 3..10 || (it.contains("부스터") && it.length in 3..16)) && it.endsWith("수락") && !it.contains("자동") && it != "콜수락" }
