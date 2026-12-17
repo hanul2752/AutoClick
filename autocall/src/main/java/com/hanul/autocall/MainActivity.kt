@@ -239,7 +239,7 @@ class MainActivity : Activity() {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
                     setColor(markBg)
                 })
-                contentDescription = if (playing) "메뉴 닫기" else "메뉴 띄우기"
+                contentDescription = if (playing) "메뉴 닫기" else "바로콜 시작하기"
                 setOnClickListener { toggleMenu() }
                 addView(StateIcon(context, dp(4).toFloat()).apply {
                     shape = StateIcon.Shape.MARK
@@ -250,11 +250,10 @@ class MainActivity : Activity() {
             }, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
         }
         addView(ring, lp(dp(75), dp(75)).apply { topMargin = dp(8) })
-        addView(label(if (svc?.showing == true) "메뉴 닫기" else "메뉴 띄우기", 17f, Palette.TEXT, HEAVY).apply {
+        addView(label(if (svc?.showing == true) "메뉴 닫기" else "바로콜 시작하기", 17f, Palette.TEXT, HEAVY).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(2))
         })
-        addView(label("콜 리스트 화면에서 메뉴의 ▶를 누르십시오", 13f, Palette.TEXT2).apply { gravity = Gravity.CENTER })
         addView(boxMenu(), lp(MATCH, WRAP).apply { topMargin = dp(10) })
         // 테스트 모드일 때 안내 글자는 삭제 (선우). 실전일 때만 표시.
         if (!cfg.practice) addView(label("실전 · 자동 수락 모드", 13f, Palette.ACCENT, HEAVY).apply {
