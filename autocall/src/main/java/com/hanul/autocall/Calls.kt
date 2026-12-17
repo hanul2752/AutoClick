@@ -552,39 +552,6 @@ object Judge {
     fun dong(context: android.content.Context?, dest: String): String? =
         if (dest.isBlank()) null else ESCAPE_DONG.find(withDong(context, dest))?.value
 
-    /**
-     * 탈출모드 (선우): 콜 없는 시외에서 시내로 돌아올 때.
-     * 칠한 칸이 있는 시·군에서는 콜수락지도에 칠한 칸만 (선우 12-11: 탈출이어도 안 가는 곳은 안 감).
-     * 지도에 칠한 칸이 아예 없으면 도착지가 '동'인 콜만 (군·읍·면·리 제외).
-     * 금액은 평소 계산(기준표·구간 조정·시외 할증·비선호)을 무시하고 기본 시간까지 기본 금액, 그 뒤 1분당 [Config.ESCAPE_FARE]원.
-     */
-    private fun escape(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
-        val cell = CellBook.judge(context, c.dest, cfg.cells)
-        val where = when (cell) {
-            "" -> "칠한 곳"
-            "?" -> return if (final) Judgement(Verdict.SKIP, "탈출모드: 지도 칸을 몰라 안 잡음") else Judgement(Verdict.MAYBE, "탈출모드: 지도 칸을 모름")
-            CellBook.TOWN -> return if (final) Judgement(Verdict.OPEN, "탈출모드: 읍·면까지만 나옴 → 사용자 ${cfg.closeSec}초 판단") else Judgement(Verdict.MAYBE, "탈출모드: 읍·면까지만 나옴")
-            null -> {
-                // 지도에 칠한 칸이 하나라도 있으면 안 칠한 곳은 안 감 (선우: 칠한 곳=자동 수락).
-                if (cfg.cells.isNotEmpty()) return Judgement(Verdict.SKIP, "탈출모드: 칠하지 않은 곳")
-                rural(context, c.dest)?.let { return Judgement(Verdict.SKIP, "탈출모드: 군·읍·면 '$it' 도착") }
-                dong(context, c.dest) ?: return if (final) Judgement(Verdict.SKIP, "탈출모드: 도착지가 동이 아님") else Judgement(Verdict.MAYBE, "탈출모드: 동인지 모름")
-            }
-            else -> return Judgement(Verdict.SKIP, "탈출모드: 칠하지 않은 칸")
-        }
-        if (c.price == null) return later(final, "금액을 못 읽음")
-        val need = cfg.escapePrice(c.minutes) ?: return later(final, "운행 시간을 못 읽음")
-        val label = "탈출모드 '$where' 운행 ${c.minutes}분 %,d원".format(need)
-        if (c.price < need) return Judgement(Verdict.SKIP, "$label 미만")
-        if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
-        val open = openWord(c)
-        return if (open != null) Judgement(Verdict.OPEN, "$label 이상 + '$open' → 수락은 직접") else Judgement(Verdict.GRAB, "$label 이상")
-    }
-
-    /** 탈출모드에서 이 도착지 콜을 잡으면 탈출 끝(시내 = 칠한 칸)인지. */
-    fun escapeOver(context: android.content.Context?, dest: String, cfg: Config) =
-        cfg.escapeOn && dest.isNotBlank() && CellBook.judge(context, dest, cfg.cells) == ""
-
     fun rural(context: android.content.Context?, dest: String): String? {
         if (dest.isBlank()) return null
         val d = withDong(context, dest)
@@ -659,14 +626,14 @@ object Judge {
     fun judge(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
         val j = judgeAll(context, c, cfg, final)
         // 오픈콜·제휴콜 수동 수락 (선우 12-12): 판정은 똑같이 하고, 잡을 콜이어도 수락은 누르지 않고 열어 둔다(자동 닫기 시간 뒤 닫음).
-        // 귀환모드·탈출모드로 잡는 콜도 같다. 수락을 누르는 길은 GRAB 하나뿐이라 여기서 바꾸면 모든 길에 적용된다.
+        // 귀환모드로 잡는 콜도 같다. 수락을 누르는 길은 GRAB 하나뿐이라 여기서 바꾸면 모든 길에 적용된다.
         val m = manual(c, cfg) ?: return j
         return if (j.verdict == Verdict.GRAB) Judgement(Verdict.OPEN, "${j.reason} · $m 수동 수락 → 사용자 ${cfg.closeSec}초 판단") else j
     }
 
     private fun judgeAll(context: android.content.Context?, c: Call, cfg: Config, final: Boolean): Judgement {
         if (context != null) { Regions.roots(context); Korea.roots(context) }
-        // 콜 제외 단어('탁송' 등)는 귀환모드·탈출모드보다 먼저 (선우: 어떤 콜이든 무조건 제외).
+        // 콜 제외 단어('탁송' 등)는 귀환모드보다 먼저 (선우: 어떤 콜이든 무조건 제외).
         Text.containsAny(c.full, Text.words(cfg.activeNever))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
         // 선호도착지는 '선호도착지 거리'까지 (선우).
         val pref = Ranking.preferred(c, cfg)
@@ -677,7 +644,6 @@ object Judge {
         // 고정 금액 지역: 최대 출발지 거리만 보고, 금액 이상이면 무조건 수락.
         fixed(c, cfg, context)?.let { (a, ok) -> if (ok) return Judgement(Verdict.GRAB, "귀환모드 '${a.name}' %,d원 이상".format(a.price)) }
         if (c.dest.isBlank()) return later(final, "도착지를 못 읽음")
-        if (cfg.escapeOn) return escape(context, c, cfg, final)
         // 지도 칸: 칠한 칸이 있는 시·군에서는 칠한 칸(가는 곳)만.
         val cell = CellBook.judge(context, c.dest, cfg.cells)
         // 안 칠한 곳은 수동 수락 (선우): 금액 조건이 맞아도 사용자 3초 판단. 단 비선호지역이고 설정 금액 이상이면 자동 수락.
@@ -830,12 +796,14 @@ object Judge {
      * 제휴·경유와 상관없이 금액만 본다. 금액이 모자라면 일반 판단으로 넘어간다.
      */
     fun fixed(c: Call, cfg: Config, context: android.content.Context? = null): Pair<FixedArea, Boolean>? {
-        if (c.dest.isBlank() || !cfg.detailOn) return null // 상세 설정 꺼지면 귀환모드 안 씀
+        if (c.dest.isBlank() || !cfg.detailOn || !cfg.returnOn) return null // 상세 설정·귀환모드 스위치가 꺼지면 귀환모드 안 씀
         val on = cfg.fixedAreas.filter { it.enabled && it.price > 0 }
         if (on.isEmpty()) return null
         val a = on.firstOrNull { place(c.dest, Text.words(it.places)) != null }
             ?: withDong(context, c.dest).takeIf { it != c.dest }?.let { d -> on.firstOrNull { place(d, Text.words(it.places)) != null } }
             ?: return null
+        // 귀환모드 옵션: '콜수락지역만'이면 이 지역 안에서도 지도에 칠한 곳으로 가는 콜만 (칠한 칸이 하나도 없으면 지도를 안 쓰는 것이라 모두).
+        if (a.paintedOnly && cfg.cells.isNotEmpty() && CellBook.judge(context, c.dest, cfg.cells) != "") return null
         return a to (c.price != null && c.price >= a.price)
     }
 
