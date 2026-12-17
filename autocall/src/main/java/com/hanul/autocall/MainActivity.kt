@@ -413,7 +413,7 @@ class MainActivity : Activity() {
                 "본 콜" to "상세에서 본 콜은 5분 동안 다시 열지 않습니다. 금액이 오르면 다시 엽니다.",
                 "수락 뒤" to "수락하면 찾기를 멈추고 플로팅 메뉴에 '운행 중'이 표시됩니다. 접었다 펴도 계속 보입니다. 운행이 끝나면 대기 상태가 되고, 다시 시작은 ▶를 직접 누릅니다.",
                 "플로팅 메뉴 위치 초기화" to "메뉴가 화면 밖으로 숨었을 때 누르면 처음 자리(오른쪽 위쪽)로 돌아옵니다. 저장을 누르지 않아도 바로 적용됩니다.",
-                "설정 프리셋" to "메인 화면에서 지금 설정 전체(지도 칸·지도 세팅 포함)를 이름을 붙여 저장해 두고, 이름 버튼을 누르면 바로 그 설정으로 바뀝니다. 길게 누르면 덮어쓰기·이름 바꾸기·삭제. 카카오·티맵 수동 수락 스위치는 바뀌지 않습니다. 폰에만 저장됩니다.",
+                "설정 프리셋" to "메인 화면에서 지금 설정 전체(지도 칸·지도 세팅 포함)를 이름을 붙여 저장해 두고, 이름 버튼을 누르면 바로 그 설정으로 바뀝니다. '저장' 버튼은 지금 설정을 그 프리셋에 바로 덮어씁니다. 길게 누르면 덮어쓰기·이름 바꾸기·삭제. 카카오·티맵 수동 수락 스위치는 바뀌지 않습니다. 폰에만 저장됩니다.",
                 "설정 공유" to "메인 화면 맨 아래 단추입니다. 콜수락지도·지역·요금 등 설정 전체를 파일 하나로 주고받습니다. PC에서 칠한 칸 파일도 가져올 수 있습니다.",
             ),
             "창만 띄워 두는 콜 (수락은 직접)" to listOf(
@@ -526,15 +526,20 @@ class MainActivity : Activity() {
     private fun presetCard() = card().apply {
         addView(label("설정 프리셋", 17f, Palette.TEXT, HEAVY))
         val names = Presets.names(context)
-        if (names.isEmpty()) addView(label("지금 설정을 이름 붙여 저장해 두면 버튼 한 번으로 바꿀 수 있습니다.", 13f, Palette.TEXT2).apply { setPadding(0, dp(6), 0, dp(2)) })
+        if (names.isEmpty()) addView(label("지금 설정을 이름 붙여 저장해 두면 버튼 한 번으로 바꿀 수 있습니다. 저장한 뒤에는 '저장' 버튼으로 바로 덮어씁니다.", 13f, Palette.TEXT2).apply { setPadding(0, dp(6), 0, dp(2)) })
         names.forEach { name ->
             val on = Presets.matches(context, name, cfg)
-            addView(pillButton((if (on) "✓ " else "") + name, if (on) Palette.ACCENT else Palette.CARD, if (on) Palette.CARD else Palette.TEXT, heightDp = 48) {
-                if (Presets.apply(this@MainActivity, name)) {
-                    render()
-                    Toast.makeText(this@MainActivity, "'$name' 설정으로 바꿨습니다", Toast.LENGTH_SHORT).show()
-                } else Toast.makeText(this@MainActivity, "불러오지 못했습니다", Toast.LENGTH_SHORT).show()
-            }.apply { setOnLongClickListener { presetMenu(name); true } }, lp(MATCH, dp(48)).apply { topMargin = dp(8) })
+            addView(hbox(8).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(pillButton((if (on) "✓ " else "") + name, if (on) Palette.ACCENT else Palette.CARD, if (on) Palette.CARD else Palette.TEXT, heightDp = 48) {
+                    if (Presets.apply(this@MainActivity, name)) {
+                        render()
+                        Toast.makeText(this@MainActivity, "'$name' 설정으로 바꿨습니다", Toast.LENGTH_SHORT).show()
+                    } else Toast.makeText(this@MainActivity, "불러오지 못했습니다", Toast.LENGTH_SHORT).show()
+                }.apply { setOnLongClickListener { presetMenu(name); true } }, lp(0, dp(48), 1f))
+                // 바로 저장 (선우): 이름을 다시 넣지 않고 지금 설정을 이 프리셋에 바로 덮어쓴다
+                addView(pillButton("저장", Palette.SOFT, Palette.ACCENT, heightDp = 48) { savePreset(name) }, lp(dp(72), dp(48)))
+            }, lp(MATCH, dp(48)).apply { topMargin = dp(8) })
         }
         addView(pillButton("+ 지금 설정 저장", Palette.SOFT, Palette.ACCENT, heightDp = 44) { askPresetName("") { n -> savePreset(n) } }, lp(MATCH, dp(44)).apply { topMargin = dp(10) })
     }
@@ -1119,7 +1124,8 @@ class MainActivity : Activity() {
                 addView(discountBox, lp(MATCH, WRAP))
                 addView(pickLink("+ 구간 추가") {
                     val last = discountRows.lastOrNull()
-                    val from = last?.second?.longValue(0, 0, 10_000)?.toInt() ?: 6
+                    // 새 구간은 앞 구간 끝 다음 분부터 (끝 분도 구간에 들어가므로 같은 분이면 겹침, 선우)
+                    val from = last?.second?.longValue(0, 0, 10_000)?.toInt()?.plus(1) ?: 6
                     addDiscountRow(Discount(from, from + 5, 800, plus = last?.let { plusOf(it) } ?: false))
                 })
                 addView(fareRow(excludeRow("시외 할증", ruralFareOn, null, "") { ruralFareOn = it }, ruralFareField), lp(MATCH, WRAP))
