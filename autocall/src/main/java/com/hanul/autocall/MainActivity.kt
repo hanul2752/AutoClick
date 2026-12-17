@@ -1150,7 +1150,7 @@ class MainActivity : Activity() {
             } else if (v is android.view.ViewGroup) for (i in 0 until v.childCount) whiten(v.getChildAt(i))
         }
         whiten(box)
-        // 기본 설정(1. 요금설정) / 상세 설정(2. 귀환모드·선호/비선호·시내로 보기, 전체 스위치) / 3. 앱 동작 으로 나눔 (선우 12-11). 항목·체크·스위치는 그대로, 자리만 옮김.
+        // 기본 설정(요금설정) / 상세 설정(귀환모드·선호/비선호·시내로 보기, 전체 스위치) / 앱 동작 으로 나눔 (선우 12-11). 항목·체크·스위치는 그대로, 자리만 옮김.
         val groups = (0 until box.childCount).map { box.getChildAt(it) }
         box.removeAllViews()
         box.addView(label("기본 설정", 22f, Palette.TEXT, HEAVY).apply { setPadding(dp(4), dp(6), 0, 0) })
@@ -1207,7 +1207,7 @@ class MainActivity : Activity() {
             addView(cityField, lp(MATCH, WRAP))
             addView(pickLink("시내로 보기 고르기 ›") { pick("시내로 보기", cityField) })
         }, lp(MATCH, WRAP))
-        // 3. 앱 동작은 상세 설정 밖, 늘 적용 (선우)
+        // 앱 동작은 상세 설정 밖, 늘 적용 (선우)
         box.addView(detail, lp(MATCH, WRAP).apply { topMargin = dp(6) })
         box.addView(groups[2], lp(MATCH, WRAP).apply { topMargin = dp(6) })
         AlertDialog.Builder(this)
