@@ -525,7 +525,7 @@ class MainActivity : Activity() {
             addView(label("기본설정 변경", 17f, Palette.ACCENT, HEAVY), lp(0, WRAP, 1f))
             addView(label("›", 20f, Palette.ACCENT, HEAVY))
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
-        // 묶음 (선우 12-18): 기본설정 창과 같은 순서·이름. 요금설정 → 상세 설정 → 수동 수락 → 앱 동작(맨 아래). 새로고침 앱과 간격은 한 줄.
+        // 순서 (선우 12-18): 기본설정 창과 같은 순서. 요금설정 → 상세 설정 → 수동 수락 → 앱 동작(맨 아래). 새로고침 앱과 간격은 한 줄.
         val groups = listOf(
             "요금설정" to listOf(
                 "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
@@ -550,22 +550,14 @@ class MainActivity : Activity() {
                 "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
             ),
         )
-        groups.forEachIndexed { gi, (title, rows) ->
-            if (gi > 0) addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, dp(2)).apply { topMargin = dp(8) })
-            addView(label(title, 13f, Palette.ACCENT, HEAVY).apply { setPadding(0, dp(8), 0, 0) })
-            rows.forEachIndexed { i, (k, v) ->
-                if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.EDGE) }, lp(MATCH, 1))
-                addView(hbox(12).apply {
-                    setPadding(0, dp(8), 0, dp(8))
-                    addView(label(k, 13f, Palette.TEXT2), lp(0, WRAP, 1f))
-                    // 바꿀 수 있는 값은 옅은 분홍 칩 + 붉은 테두리로 (그냥 글씨처럼 보이지 않게, 선우 12-18)
-                    addView(label(v, 13f, Palette.TEXT, BOLD).apply {
-                        gravity = Gravity.END
-                        background = inputBg(10)
-                        setPadding(dp(10), dp(4), dp(10), dp(4))
-                    }, lp(WRAP, WRAP).apply { marginStart = dp(12) })
-                }, lp(MATCH, WRAP))
-            }
+        // 묶음 제목·굵은 선·값 칩은 쓰지 않는다: 순서만 묶음대로 이어 붙이고, 줄 모양은 2.54.0과 같다 (선우 12-18).
+        groups.flatMap { it.second }.forEachIndexed { i, (k, v) ->
+            if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
+            addView(hbox(12).apply {
+                setPadding(0, dp(8), 0, dp(8))
+                addView(label(k, 13f, Palette.TEXT2))
+                addView(label(v, 13f, Palette.TEXT, BOLD).apply { gravity = Gravity.END }, lp(0, WRAP, 1f))
+            }, lp(MATCH, WRAP))
         }
         isClickable = true
         asCard(press = true)
