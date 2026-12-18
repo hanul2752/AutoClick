@@ -345,6 +345,29 @@ class Engine(
         }
     }
 
+    /** 못 읽은 값을 이미 스샷으로 남긴 콜 (같은 콜을 매번 찍지 않게). */
+    private val unreadSeen = LinkedHashSet<String>()
+
+    /**
+     * 콜에서 못 읽은 값(출발지·도착지·운행 시간·금액·출발지 거리)이 있으면 화면 사진을 남기고 기록에 어떤 값인지 적는다 (선우 12-18).
+     * 누르기·판정은 바꾸지 않는다 (사진은 누르기 뒤 다른 스레드에서). 같은 콜·같은 값은 한 번만.
+     */
+    private fun noteUnread(c: Call, where: String, pkg: String?, s: Snapshot) {
+        val miss = mutableListOf<String>()
+        if (c.start.isBlank()) miss += "출발지"
+        if (c.dest.isBlank()) miss += "도착지"
+        if (c.minutes == null) miss += "운행시간"
+        if (c.price == null) miss += "금액"
+        if (c.startKm == null) miss += "출발지거리"
+        if (miss.isEmpty()) return
+        val key = c.baseKey + "|" + where + "|" + miss.joinToString(",")
+        if (!unreadSeen.add(key)) return
+        if (unreadSeen.size > 300) unreadSeen.remove(unreadSeen.first())
+        Shot.take(service, "못읽음_" + where + "_" + miss.joinToString("_"))
+        val app = s.only(pkg)
+        CallLog.addLater(ctx, "읽기⚠", "못 읽은 값: ${miss.joinToString(", ")} (화면 사진 저장함)", c.describe(), appWhere(pkg, s, where)) { app.dump() to "" }
+    }
+
     /** 이 앱 창이 바뀌면 알려 달라는 것인지 (콜 앱만). 모르면(시작 직후) 전부. */
     fun watches(pkg: String): Boolean {
         if (callPkgs.isEmpty() || pkg in callPkgs || pkg in popupPkgs) return true
@@ -469,6 +492,7 @@ class Engine(
             if (src == null && (call.price == null || call.startKm == null) && now - lastListAt < LIST_MEMORY_MS) {
                 CallReader.match(call, lastList)?.let { call = CallReader.fill(call, it) }
             }
+            noteUnread(call, "상세", accept.pkg, s)
             // 목록에서 이미 '잡기'로 본 콜을 방금 눌러 연 것이면, 도착지가 같은지와 목록에 없던 글자만 보고 바로 수락한다.
             val listJ = openedJ
             if (src != null && listJ?.verdict == Verdict.GRAB && src.row != null && src.startKm != null && now - openedAt < FAST_MS) {
@@ -642,6 +666,7 @@ class Engine(
             val card = CallReader.card(app) ?: continue
             cardBox = card.box
             val c = card.call
+            noteUnread(c, "콜카드", pkg, app)
             val never = Text.containsAny(c.full, Text.words(cfg.activeNever))
             // 콜카드는 조건과 상관없이 무조건 눌러 상세에서 판정한다 (선우 12-11).
             // 안 누르는 것은 콜 제외 단어('탁송' 등)와, 이 콜카드를 이미 열어 상세에서 판정하고 닫은 경우(다시 열기 반복 막기)뿐.
@@ -705,6 +730,7 @@ class Engine(
             val reservedTop = CallReader.reservedTop(app)
             readList += calls
             for (c in calls) {
+                if (!CallReader.reserved(c, reservedTop)) noteUnread(c, where, pkg, app)
                 // 예약콜은 검토하지 않는다 (기록에만 한 번).
                 if (CallReader.reserved(c, reservedTop)) {
                     if (seen.add(c.key)) CallLog.add(ctx, Verdict.SKIP.label, "예약콜 제외", c.describe(), appWhere(pkg, app, where))
