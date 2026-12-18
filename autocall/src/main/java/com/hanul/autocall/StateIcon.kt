@@ -87,14 +87,13 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         val t = (android.os.SystemClock.uptimeMillis() % 1000L) / 1000f
         val glow = if (blink) 0.25f + 0.75f * (0.5f + 0.5f * kotlin.math.cos(t * 2f * Math.PI.toFloat())) else 1f
         // 번개 바깥 테두리: 번개 끝이 바깥 동그라미 밖으로 튀어나오지 않게 가늘게 (선우 12-17, 10 → 6).
-        // 깊이감 마크는 그라데이션 바탕의 가운데 색으로 칠해 번개 테두리가 도드라지지 않게 한다.
+        // 깊이감 마크(메인·시작 화면)는 번개 바깥 테두리를 그리지 않아 링이 번개 뒤로 이어진다 (선우 12-18). 플로팅·앱 아이콘은 그대로.
         val under = if (depth) midColor else markBg
-        line.color = under
-        // 바탕과 같은 그라데이션으로 칠해, 예전처럼 바탕에 녹아 고리만 끊어 보이게 한다 (모양 그대로).
-        if (depth) line.shader = discShader
-        line.strokeWidth = 6f * 0.9f * k
-        canvas.drawPath(path, line)
-        line.shader = null
+        if (!depth) {
+            line.color = under
+            line.strokeWidth = 6f * 0.9f * k
+            canvas.drawPath(path, line)
+        }
         // 번개 안쪽은 바탕색으로 먼저 채운다: 번개가 흐려질 때 뒤의 운전대가 흰 점처럼 비쳐 보였다 (선우 12-17, 5번).
         // 운전대는 번개 바깥에 그대로 둔다.
         paint.color = under
