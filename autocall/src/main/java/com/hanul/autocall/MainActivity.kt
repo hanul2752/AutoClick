@@ -1158,7 +1158,7 @@ class MainActivity : Activity() {
             }
             fun paintKind() {
                 kind.text = if (plusOf(trip)) "할증" else "할인"
-                kind.background = if (plusOf(trip)) raised(Palette.ACCENT_TOP, Palette.ACCENT_BOTTOM, Palette.ACCENT_EDGE, dp(16).toFloat(), 0x30, 0x960019)
+                kind.background = if (plusOf(trip)) raised(Palette.ACCENT_TOP, Palette.ACCENT_BOTTOM, Palette.ACCENT_EDGE, dp(16).toFloat(), 0x26, 0x960019)
                     else raised(0xFF3DBD7B.toInt(), 0xFF157A44.toInt(), 0xFF127040.toInt(), dp(16).toFloat())
             }
             paintKind()
