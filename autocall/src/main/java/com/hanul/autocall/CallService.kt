@@ -314,7 +314,7 @@ class CallService : AccessibilityService() {
     private var watchUntil = 0L
     private val watchTick = Runnable { checkTrip() }
     private val WATCH_MS = 3 * 60 * 60_000L
-    private val RESTART_ASK_DELAY_MS = 5_000L
+    private val RESTART_ASK_DELAY_MS = 30_000L
 
     /**
      * 운행을 지켜본다. [assigned]면 배정 완료 화면을 이미 본 것.
@@ -366,7 +366,7 @@ class CallService : AccessibilityService() {
 
     private var tripPopup: TripPopup? = null
 
-    /** 운행이 끝나고 5초 뒤에 '바로콜을 재시작 하시겠습니까?' 창을 띄운다 (선우 12-18). 재시작=▶, 취소=닫기만. */
+    /** 운행이 끝나고 30초 뒤에 '바로콜을 재시작 하시겠습니까?' 창을 띄운다 (선우 12-18). 재시작=▶, 취소=닫기만. */
     private fun askRestart() {
         if (tripPopup?.shown == true) return
         main.removeCallbacks(restartAskTick)
