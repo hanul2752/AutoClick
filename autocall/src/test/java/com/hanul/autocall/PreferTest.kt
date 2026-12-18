@@ -31,6 +31,17 @@ class PreferTest {
         assertEquals(Verdict.OPEN, v(3.4, 20, 17_600, cfg()))
     }
 
+    @Test fun discount() {
+        // 선호도착지 할인 요금 (선우 12-18): 운행 20분 기준 18,400원, 할인 800원 → 17,600원부터 자동 수락
+        val c = cfg().apply { preferDiscount = 800 }
+        assertEquals(Verdict.GRAB, v(3.4, 20, 17_600, c))
+        assertEquals(Verdict.OPEN, v(3.4, 20, 17_500, c))
+        // 선호도착지가 아니면 할인 없음
+        assertEquals(Verdict.SKIP, v(2.0, 20, 17_600, c, "청주시 상당구 용암동 1"))
+        // 0이면 예전 동작
+        assertEquals(Verdict.OPEN, v(3.4, 20, 17_600, cfg()))
+    }
+
     @Test fun severalPlaces() {
         // 선호도착지는 쉼표(또는 줄바꿈)로 여러 개: 어느 하나에 들면 선호도착지 (선우)
         val c = cfg().apply { preferred = "가경동, 복대동\n봉명동" }
