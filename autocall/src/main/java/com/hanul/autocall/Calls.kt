@@ -665,11 +665,14 @@ object Judge {
         // 구간 할인·할증 (선우 12-18): 운행 시간이 정한 구간이면 기준 금액에서 할인은 빼고 할증은 더한다 (기본요금 밑으로는 안 내려감).
         // 비선호지역은 따로 판단 (선우): 구간 조정을 하지 않는다. 시외 할증이 붙는 콜(출발·도착 중 하나라도 군·읍·면·리)도 하지 않는다 (선우 12-11, 할증 스위치와 상관없이).
         val adj = if (dis != null || farPlace(context, c, cfg) != null) 0 else cfg.bandAdjust(c.minutes)
-        val lim = if (adj != 0) maxOf(calc + adj, cfg.basePrice) else calc
+        val lim0 = if (adj != 0) maxOf(calc + adj, cfg.basePrice) else calc
+        // 선호도착지 할인 요금 (선우 12-18): 선호도착지 콜은 기준 금액보다 정한 금액만큼 싸도 통과. 비선호지역 설정 금액은 그대로.
+        val prefOff = if (cfg.detailOn && cfg.preferDiscount > 0 && Ranking.preferred(c, cfg)) cfg.preferDiscount else 0
+        val lim = lim0 - prefOff
         val need = maxOf(lim, dis?.price ?: 0)
         val plus = far?.let { (r, v) -> " 시외 할증 '$r' +%,d원".format(v) } ?: ""
         val bandName = if (adj > 0) "구간 할증" else "구간 할인"
-        val downText = if (adj != 0) " ($bandName %,d원)".format(lim) else ""
+        val downText = (if (adj != 0) " ($bandName %,d원)".format(lim0) else "") + (if (prefOff > 0) " (선호도착지 할인 −%,d원)".format(prefOff) else "")
         // 선호도착지 금액 (선우): 계산 금액보다 낮아도 이 금액 이상이면 수락.
         if (c.price < lim) {
             val why = "운행 ${c.minutes}분$plus → %,d원$downText 미만".format(calc)

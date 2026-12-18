@@ -159,6 +159,12 @@ class Config(
     var preferKm: Double = 0.0
 
     /**
+     * 선호도착지 할인 요금 (선우, 12-18): 선호도착지 콜은 기준 금액(구간 할인 반영)보다 [preferDiscount]원 싸도 자동 수락한다.
+     * 선호도착지 전체에 값 하나. 800원 단위(0·800·1,600·2,400), 0이면 안 씀. 비선호지역 설정 금액은 그대로.
+     */
+    var preferDiscount: Int = 0
+
+    /**
      * 인접동 규칙 (선우 12-17, 22번): 도착지가 칠한 곳이고 출발지 동과 같거나 맞닿은 동이면
      * 계산 금액보다 낮아도 [nearPrice]원 이상이면 자동 수락. 비선호지역·안 칠한 곳은 쓰지 않음(기존 최저 요금).
      * [nearPrice] 0이면 규칙 꺼짐.
@@ -212,7 +218,7 @@ class Config(
         .put("tmapPractice", tmapPractice).put("closeSec", closeSec).put("refreshSec", (refreshMs / 1000).toInt()).put("ruralFareOn", ruralFareOn)
         .put("returnOn", returnOn).put("restartAskOn", restartAskOn)
         .put("stepDownOn", stepDownOn).put("ruralFare", ruralFare)
-        .put("preferKm", preferKm).put("detailOn", detailOn)
+        .put("preferKm", preferKm).put("preferDiscount", preferDiscount).put("detailOn", detailOn)
         .put("nearPrice", nearPrice)
         .put("nearOn", nearOn)
         .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price).put("on", it.on).put("plus", it.plus)) } })
@@ -293,6 +299,7 @@ class Config(
             if (o.optInt("v", 0) < 13) { c.cells.clear(); c.cellsSaved = false }
             if (o.optInt("v", 0) >= 11) o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
             c.preferKm = o.dbl("preferKm", 0.0).coerceIn(0.0, 1000.0)
+            c.preferDiscount = (Math.round(o.optInt("preferDiscount", 0) / 800.0).toInt() * 800).coerceIn(0, 2400)
             c.detailOn = o.optBoolean("detailOn", true)
             c.nearPrice = o.optInt("nearPrice", 0).coerceIn(0, 100_000_000)
             c.nearOn = o.optBoolean("nearOn", true)

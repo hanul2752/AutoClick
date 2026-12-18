@@ -467,6 +467,7 @@ class MainActivity : Activity() {
                 "콜 제외 단어" to "해당 단어가 있으면 콜을 제외합니다. '탁송'·'예약'은 설정과 상관없이 늘 제외합니다.",
                 "동단위 색칠하기" to "지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠합니다. 칠한 곳으로 가는 콜은 조건이 맞으면 자동 수락합니다. 칠하지 않은 곳은 조건이 맞아도 상세 창만 띄워 두고 수락은 직접 누릅니다. 다만 비선호지역이고 설정 금액 이상이면 자동 수락합니다. 아래 '편집모드'를 켜야만 칠할 수 있습니다. 지도에 주황색 행정구역 경계가 보입니다. 아래 '동단위' 단추를 켜면 경계 안을 누를 때 그 동·리의 칸(경계가 지나가는 칸 포함)이 모두 칠해지거나 지워지고, 끄면 칸 하나씩 칠하고 지웁니다. 경계 정보가 없는 곳은 켜 둬도 칸 하나씩 칠합니다. '지도 세팅'에서 이름을 붙여 여러 개 저장하고 불러옵니다(삭제·같은 이름 덮어쓰기·칠한 칸을 저장하지 않고 불러올 때는 확인 창이 뜹니다). 지도 '저장'도 확인 후 저장됩니다. '현재위치'는 내 위치로 지도를 옮깁니다. 지도를 볼 때만 인터넷을 씁니다.",
                 "선호도착지" to "출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다립니다. 수락은 직접 누릅니다. 잡을 수 있는 콜이 여럿이면 자동 수락할 콜을 먼저 고릅니다. 다만 맨 앞이 비선호지역으로 가는 콜이면 선호도착지 콜을 잡습니다. (예: 선호도착지 12,000원, 일반 20,000원 → 20,000원)",
+                "선호도착지 할인 요금" to "선호도착지로 가는 콜은 기준 금액(구간 할인·할증 반영)보다 정한 금액(800·1,600·2,400원)만큼 싸도 자동 수락합니다. 선호도착지 전체에 값 하나입니다. 안 함이면 예전처럼 금액이 모자라면 상세를 열어 두고 수락은 직접 합니다. (예: 기준 20,000원, 할인 800원 → 19,200원부터 수락) 비선호지역 설정 금액과 기본요금 이하 수동 수락 규칙은 그대로입니다.",
                 "선호도착지 추가 거리" to "선호도착지 콜은 최대 출발지 거리보다 '추가 거리'만큼 더 멀어도 잡습니다. 금액은 다른 콜과 같게 판단합니다(구간 할인·할증 그대로). 비워 두면 쓰지 않습니다. (예: 최대 3km, 추가 0.5km → 선호도착지 콜은 3.5km까지)",
             ),
             "요금설정" to listOf(
@@ -533,7 +534,7 @@ class MainActivity : Activity() {
             ),
             "상세 설정" to listOf(
                 "상세 설정" to if (c.detailOn) "켜짐" else "꺼짐",
-                "선호도착지" to (Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" } + (if (c.preferKm > 0) " · 추가 ${Text.km(c.preferKm)}km" else "")),
+                "선호도착지" to (Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" } + (if (c.preferKm > 0) " · 추가 ${Text.km(c.preferKm)}km" else "") + (if (c.preferDiscount > 0) " · 할인 %,d원".format(c.preferDiscount) else "")),
                 "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
                 "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
                 "시내로 보기" to Text.words(c.city).joinToString(", ").ifEmpty { "없음" },
@@ -1393,6 +1394,7 @@ class MainActivity : Activity() {
         val cityField = textField(c.city, "예: 가마리", multi = true)
         val prefField = textField(c.preferred, "예: 복대동, 가경동", multi = true)
         val prefKm = decimalField(c.preferKm)
+        var prefDiscount = c.preferDiscount
         val dislikeBox = vbox(8)
         c.dislikes.forEach { addDislikeRow(dislikeBox, Text.words(it.places).joinToString(", "), it.price) }
         if (c.dislikes.isEmpty()) addDislikeRow(dislikeBox, "", 0)
@@ -1403,6 +1405,28 @@ class MainActivity : Activity() {
                 addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
                 addView(prefField, lp(MATCH, WRAP))
                 addView(inlineRow("추가 거리", prefKm, "km", 72, 16f), lp(MATCH, WRAP))
+                // 할인 요금: 선호도착지 전체에 값 하나, 800원 단위로 고름 (선우 12-18).
+                val discBtn = label("", 14f, Palette.TEXT, HEAVY).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(10), 0, dp(10), 0)
+                    isClickable = true
+                    background = pressable(raised(Palette.RAISED_TOP, Palette.RAISED_BOTTOM, Palette.RAISED_EDGE, dp(16).toFloat(), 0x1A))
+                    lift(3f, Palette.SHADOW_WARM, 0x38)
+                }
+                fun paintDisc() { discBtn.text = (if (prefDiscount > 0) "%,d원".format(prefDiscount) else "안 함") + " ▾" }
+                paintDisc()
+                discBtn.setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("선호도착지 할인 요금")
+                        .setItems(arrayOf("안 함", "800원", "1,600원", "2,400원")) { _, i -> prefDiscount = i * 800; paintDisc() }
+                        .showTinted()
+                }
+                addView(hbox(8).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(52)
+                    addView(this@MainActivity.label("할인 요금", 16f, Palette.TEXT, BOLD), lp(0, WRAP, 1f))
+                    addView(discBtn, lp(WRAP, dp(36)))
+                }, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(hbox(8).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -1442,6 +1466,7 @@ class MainActivity : Activity() {
                 c.stepDownOn = stepDownOn
                 c.detailOn = detailOn
                 c.preferKm = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
+                c.preferDiscount = prefDiscount
                 c.preferred = prefField.text.toString().trim()
                 c.city = Text.words(cityField.text.toString()).joinToString(", ")
                 c.nearPrice = nearPrice.longValue(0, 0, 100_000_000).toInt()
