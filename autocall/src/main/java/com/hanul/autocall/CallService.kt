@@ -43,6 +43,7 @@ class CallService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        if (!onTrip) position.start()
         // 판정 자료를 뒤에서 미리 읽어 둔다 (첫 콜이 늦지 않게).
         // (낮은 우선순위로 두면 늦게 끝나 시작 직후 첫 판정이 자료 읽기를 기다렸다. 보통 우선순위로.)
         Thread({ runCatching { Judge.warm(applicationContext) } }, "barocall-warm").apply { isDaemon = true }.start()
@@ -100,8 +101,12 @@ class CallService : AccessibilityService() {
     var onTrip = false
         private set
 
+    /** 내 위치 조회: 운행 중엔 멈추고, 운행이 끝나면 바로 한 번 + 3분마다. */
+    private val position by lazy { Position(applicationContext) }
+
     private fun setTrip(on: Boolean) {
         onTrip = on
+        if (on) position.stop() else position.start()
         controller?.setTrip(on)
         changed()
     }
@@ -194,6 +199,7 @@ class CallService : AccessibilityService() {
     // 테스트 모드는 앱을 끄거나 메뉴를 닫아도 저절로 끄지 않는다 (선우 12-12): 메인 화면에서 바꾼 그대로 저장·유지.
 
     private fun shutdown() {
+        position.stop()
         main.removeCallbacks(screenCheck)
         runCatching { getSystemService(android.hardware.display.DisplayManager::class.java).unregisterDisplayListener(displayListener) }
         engine?.stop()
