@@ -314,6 +314,7 @@ class CallService : AccessibilityService() {
     private var watchUntil = 0L
     private val watchTick = Runnable { checkTrip() }
     private val WATCH_MS = 3 * 60 * 60_000L
+    private val RESTART_ASK_DELAY_MS = 5_000L
 
     /**
      * 운행을 지켜본다. [assigned]면 배정 완료 화면을 이미 본 것.
@@ -365,13 +366,23 @@ class CallService : AccessibilityService() {
 
     private var tripPopup: TripPopup? = null
 
-    /** 운행이 끝나면 '바로콜을 재시작 하시겠습니까?' 창을 띄운다 (선우 12-18). 재시작=▶, 취소=닫기만. */
+    /** 운행이 끝나고 5초 뒤에 '바로콜을 재시작 하시겠습니까?' 창을 띄운다 (선우 12-18). 재시작=▶, 취소=닫기만. */
     private fun askRestart() {
         if (tripPopup?.shown == true) return
+        main.removeCallbacks(restartAskTick)
+        main.postDelayed(restartAskTick, RESTART_ASK_DELAY_MS)
+    }
+
+    // 3초 사이에 다시 시작했거나 운행이 또 시작됐으면 띄우지 않는다.
+    private val restartAskTick = Runnable {
+        if (running || onTrip || tripPopup?.shown == true) return@Runnable
         tripPopup = TripPopup(this) { startRun() }.also { it.show() }
     }
 
-    private fun closeRestartAsk() { tripPopup?.dismiss(); tripPopup = null }
+    private fun closeRestartAsk() {
+        main.removeCallbacks(restartAskTick)
+        tripPopup?.dismiss(); tripPopup = null
+    }
 
     private fun stopWatch() {
         watchPkg = null
