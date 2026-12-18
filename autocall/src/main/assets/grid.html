@@ -145,7 +145,9 @@ function inside(a){
   return best||a.c;
 }
 const admIn=(a,lat,lon)=>lon>=a.b[0]&&lon<=a.b[2]&&lat>=a.b[1]&&lat<=a.b[3]&&a.p.some(r=>inRing(r,lon,lat));
-const admAt=(lat,lon)=>adm.find(a=>admIn(a,lat,lon));
+// 리 경계(r:1)가 있는 곳은 리를 먼저, 없으면 읍·면·동 경계로 잡는다
+const admAt=(lat,lon)=>adm.find(a=>a.r&&admIn(a,lat,lon))||adm.find(a=>!a.r&&admIn(a,lat,lon));
+const hasLi=new Set(adm.filter(a=>a.r).map(a=>a.s+'|'+a.u));
 adm.forEach(a=>{ let x0=999,y0=999,x1=-999,y1=-999,sx=0,sy=0,n=0; a.p.forEach(r=>r.forEach(q=>{ if(q[0]<x0)x0=q[0]; if(q[0]>x1)x1=q[0]; if(q[1]<y0)y0=q[1]; if(q[1]>y1)y1=q[1]; sx+=q[0]; sy+=q[1]; n++ })); a.b=[x0,y0,x1,y1]; a.c=[sy/n,sx/n]; a.c=inside(a) });
 // 경계 안에 칸 한가운데가 드는 칸들 (한 번 셈)
 function admCells(a){
@@ -162,8 +164,10 @@ function drawAdm(){
   const b=map.getBounds(), W=b.getWest(),E=b.getEast(),S=b.getSouth(),N=b.getNorth();
   adm.forEach(a=>{
     if(a.b[2]<W||a.b[0]>E||a.b[3]<S||a.b[1]>N)return;
+    if(a.r&&z<13)return;   // 리 경계는 가까이 볼 때만 (그릴 선이 많아서)
     const ll=a.p.map(r=>r.map(q=>[q[1],q[0]]));
-    L.polyline(ll.map(r=>r.concat([r[0]])),{renderer:admR,color:'#C8461F',weight:2,opacity:.95,interactive:false}).addTo(admLines);
+    L.polyline(ll.map(r=>r.concat([r[0]])),a.r?{renderer:admR,color:'#C8461F',weight:1,opacity:.7,dashArray:'4 3',interactive:false}:{renderer:admR,color:'#C8461F',weight:2,opacity:.95,interactive:false}).addTo(admLines);
+    if(a.r?z<14:(z>=14&&hasLi.has(a.s+'|'+a.n)))return;   // 리 이름은 14부터, 리가 있는 읍·면 이름은 그때부터 숨김
     if(z>=12&&a.c[0]>S&&a.c[0]<N&&a.c[1]>W&&a.c[1]<E) L.marker(a.c,{interactive:false,icon:L.divIcon({className:'dl',html:a.n,iconSize:[0,0]})}).addTo(admLabels);
   });
 }
