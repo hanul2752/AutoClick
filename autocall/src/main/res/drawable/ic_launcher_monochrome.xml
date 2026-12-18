@@ -1,14 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 바로콜 아이콘: 운전대를 뚫고 가는 큰 번개. 마스크에 잘리지 않게 0.9배로 가운데 정렬. -->
+<!-- 바로콜 아이콘(단색): 3시·9시 방향만 뚫린 링 위로 가는 큰 번개. 마스크에 잘리지 않게 0.9배로 가운데 정렬. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <group android:pivotX="54" android:pivotY="54" android:scaleX="0.9" android:scaleY="0.9">
         <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="7"
-            android:pathData="M21,54a33,33 0 1,0 66,0a33,33 0 1,0 -66,0" />
-        <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="7"
-            android:strokeLineCap="round"
-            android:pathData="M23,54L42,54M66,54L85,54M54,66L54,87" />
+            android:pathData="M85.01,65.29A33,33 0 0,1 22.99,65.29M22.99,42.71A33,33 0 0,1 85.01,42.71" />
         <path android:fillColor="#FFFFFFFF" android:pathData="M66,14L32,60L52,60L42,94L78,46L58,46Z" />
     </group>
 </vector>

@@ -83,6 +83,7 @@ class MainActivity : Activity() {
                 shape = StateIcon.Shape.MARK
                 color = Palette.ON_DARK
                 markBg = Palette.ACCENT
+                depth = true
                 blink = true
             }, FrameLayout.LayoutParams(MATCH, MATCH))
         }
@@ -287,6 +288,7 @@ class MainActivity : Activity() {
                     shape = StateIcon.Shape.MARK
                     color = Palette.ON_DARK
                     this.markBg = markBg
+                    depth = true
                     blink = running
                 }, FrameLayout.LayoutParams(MATCH, MATCH))
             }, FrameLayout.LayoutParams(dp(126), dp(126), Gravity.CENTER))
