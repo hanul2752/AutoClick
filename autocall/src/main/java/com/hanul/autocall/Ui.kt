@@ -44,6 +44,91 @@ object Palette {
     val RED = ACCENT
     val LONG = 0xFF2F6B4F.toInt()
     val SWIPE = 0xFF4B4FC9.toInt()
+
+    // ---- 디자인 규칙 "깊이감·글로우" (선우 12-18): 색·그림자·모서리를 여기 한곳에서 정한다. ----
+    /** 카드 가장자리 가는 선 (흰 카드가 크림 바탕에서 또렷하게). */
+    val EDGE = 0xFFF0EBE2.toInt()
+    /** 주 버튼 그라데이션: 위가 밝고 아래가 진함. */
+    val ACCENT_TOP = 0xFFFF4A3D.toInt()
+    val ACCENT_BOTTOM = 0xFFB80000.toInt()
+    val ACCENT_EDGE = 0xFFA80000.toInt()
+    /** 흰 버튼 그라데이션. */
+    val RAISED_TOP = 0xFFFFFFFF.toInt()
+    val RAISED_BOTTOM = 0xFFF1ECE2.toInt()
+    val RAISED_EDGE = 0xFFE1D9CB.toInt()
+    /** 보조(크림) 버튼 그라데이션. */
+    val SOFT_TOP = 0xFFF4EFE6.toInt()
+    val SOFT_BOTTOM = 0xFFE2DBCE.toInt()
+    val SOFT_EDGE = 0xFFD9D1C2.toInt()
+    /** 켜진 칸: 옅은 빨강 그라데이션 + 진한 빨강 글자. */
+    val ON_TOP = 0xFFFFF3F1.toInt()
+    val ON_BOTTOM = 0xFFF7D9D4.toInt()
+    val ON_EDGE = 0xFFEDBDB6.toInt()
+    val ON_TEXT = 0xFF9E1F15.toInt()
+    /** 그림자 색: 따뜻한 갈색(카드), 빨강(주 버튼·마크). */
+    val SHADOW_WARM = 0xFF4A3A2A.toInt()
+    val SHADOW_RED = 0xFFB5251A.toInt()
+    /** 꺼진 칸의 점. */
+    val DOT_OFF = 0xFFCFC8BC.toInt()
+}
+
+/** 카드 모서리(dp)·그림자 높이(dp) 기본값. */
+object Look {
+    const val CARD_RADIUS = 24
+    const val TILE_RADIUS = 18
+    const val CARD_LIFT = 3f
+    const val BUTTON_LIFT = 4f
+}
+
+/** 그림자 띄우기: 높이(dp)와 그림자 색(spot). 배경 모양을 따라 그려진다. */
+fun View.lift(dpValue: Float = Look.CARD_LIFT, spot: Int = Palette.SHADOW_WARM, alpha: Int = 0x40) {
+    elevation = context.dp(dpValue).toFloat()
+    outlineSpotShadowColor = (alpha shl 24) or (spot and 0xFFFFFF)
+    outlineAmbientShadowColor = 0x14000000
+}
+
+/**
+ * 입체 버튼 배경 (선우 12-18): 위→아래 그라데이션 + 윗선 하이라이트 + 아래 어두운 띠 + 가는 테두리.
+ * 번쩍이는 광택은 쓰지 않는다. 그림자는 [lift]로 따로 준다.
+ */
+fun Context.raised(top: Int, bottom: Int, edge: Int, radius: Float, shade: Int = 0x26): Drawable {
+    val base = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply {
+        cornerRadius = radius
+        setStroke(dp(1), edge)
+    }
+    val sheen = GradientDrawable().apply {
+        orientation = GradientDrawable.Orientation.TOP_BOTTOM
+        cornerRadius = radius
+        setColors(
+            intArrayOf(0x66FFFFFF, 0x00FFFFFF, 0x00000000, shade shl 24),
+            floatArrayOf(0f, 0.14f, 0.8f, 1f),
+        )
+    }
+    return android.graphics.drawable.LayerDrawable(arrayOf(base, sheen))
+}
+
+/** 눌렀을 때 그림자가 줄어드는 높이 변화 (눌린 느낌). */
+fun View.pressElevation(normalDp: Float, pressedDp: Float) {
+    val n = context.dp(normalDp).toFloat()
+    val p = context.dp(pressedDp).toFloat()
+    val a = android.animation.StateListAnimator()
+    a.addState(intArrayOf(android.R.attr.state_pressed), android.animation.ObjectAnimator.ofFloat(this, "elevation", p).setDuration(80))
+    a.addState(intArrayOf(), android.animation.ObjectAnimator.ofFloat(this, "elevation", n).setDuration(80))
+    stateListAnimator = a
+}
+
+/** 위아래 그라데이션 둥근 배경. */
+fun gradientRect(top: Int, bottom: Int, radius: Float, strokeWidth: Int = 0, strokeColor: Int = 0) =
+    GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply {
+        cornerRadius = radius
+        if (strokeWidth > 0) setStroke(strokeWidth, strokeColor)
+    }
+
+/** 이미 만든 뷰를 흰 카드 모양(가는 선 + 그림자)으로 바꾼다. 눌리는 카드는 [press]. */
+fun View.asCard(radiusDp: Int = Look.CARD_RADIUS, press: Boolean = false, fill: Int = Palette.CARD) {
+    val d = roundRect(fill, context.dp(radiusDp).toFloat(), context.dp(1), Palette.RAISED_EDGE)
+    background = if (press) pressable(d) else d
+    lift(Look.CARD_LIFT, Palette.SHADOW_WARM, 0x59)
 }
 
 class Prefs private constructor(private val p: SharedPreferences) {
@@ -216,8 +301,8 @@ fun Context.hbox(gap: Int = 0) = LinearLayout(this).apply {
 fun lp(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
 
 /** 흰 카드. */
-fun Context.card(radiusDp: Int = 22, padDp: Int = 18) = vbox().apply {
-    background = roundRect(Palette.CARD, dp(radiusDp).toFloat())
+fun Context.card(radiusDp: Int = Look.CARD_RADIUS, padDp: Int = 18) = vbox().apply {
+    asCard(radiusDp)
     setPadding(dp(padDp), dp(padDp), dp(padDp), dp(padDp))
 }
 
@@ -225,7 +310,25 @@ fun Context.card(radiusDp: Int = 22, padDp: Int = 18) = vbox().apply {
 fun Context.pillButton(text: String, bg: Int, fg: Int, iconRes: Int = 0, heightDp: Int = 52, onClick: () -> Unit) =
     hbox(8).apply {
         gravity = Gravity.CENTER
-        background = pressable(roundRect(bg, dp(heightDp / 2).toFloat()), onDark = bg != Palette.CARD && bg != Palette.SOFT)
+        val r = dp(heightDp / 2).toFloat()
+        when (bg) {
+            // 주 버튼: 위가 밝은 빨강 그라데이션 + 빨간 그림자
+            Palette.ACCENT -> {
+                background = pressable(raised(Palette.ACCENT_TOP, Palette.ACCENT_BOTTOM, Palette.ACCENT_EDGE, r), onDark = true)
+                lift(6f, Palette.SHADOW_RED, 0x8C); pressElevation(6f, 1f)
+            }
+            // 흰 버튼: 흰→크림 그라데이션 + 그림자
+            Palette.CARD -> {
+                background = pressable(raised(Palette.RAISED_TOP, Palette.RAISED_BOTTOM, Palette.RAISED_EDGE, r, 0x1A))
+                lift(4f, Palette.SHADOW_WARM, 0x59); pressElevation(4f, 1f)
+            }
+            // 보조(크림) 버튼
+            Palette.SOFT -> {
+                background = pressable(raised(Palette.SOFT_TOP, Palette.SOFT_BOTTOM, Palette.SOFT_EDGE, r, 0x1A))
+                lift(3f, Palette.SHADOW_WARM, 0x4D); pressElevation(3f, 1f)
+            }
+            else -> background = pressable(roundRect(bg, r), onDark = true)
+        }
         isClickable = true
         isFocusable = true
         contentDescription = text
@@ -242,7 +345,7 @@ fun Context.numberField(value: Long) = EditText(this).apply {
     setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
     setTextColor(Palette.TEXT)
     typeface = BOLD
-    background = roundRect(Palette.BG, dp(14).toFloat())
+    background = roundRect(Palette.BG, dp(14).toFloat(), dp(1), Palette.LINE)
     setPadding(dp(14), dp(10), dp(14), dp(10))
     minHeight = dp(48)
     setSingleLine()
@@ -292,6 +395,7 @@ class Segment(context: Context, labels: List<String>, selected: Int, private val
         items.forEachIndexed { i, t ->
             val on = i == index
             t.background = if (on) roundRect(Palette.CARD, t.context.dp(20).toFloat()) else null
+            if (on) t.lift(3f, Palette.SHADOW_WARM, 0x59) else t.elevation = 0f
             t.setTextColor(if (on) Palette.TEXT else Palette.TEXT2)
             t.typeface = if (on) BOLD else MEDIUM
         }
@@ -468,8 +572,11 @@ fun Context.slider(min: Int, max: Int, value: Int, format: (Int) -> String, onCh
 /** 스위치 모양: 크게, 켜짐은 주황 꽉 채움·꺼짐은 진한 회색, 안에 '켜짐/꺼짐' 글자. */
 fun android.widget.Switch.warmStyle() {
     val c = context
-    // 손잡이: 흰 동그라미에 진한 테두리 (바탕이 흰색이어도 또렷하게).
-    val knob = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Palette.CARD); setStroke(c.dp(2), SWITCH_KNOB_EDGE) }
+    // 손잡이: 테두리 없는 흰 동그라미 + 아래쪽에 은은한 그림자 (선우 12-18).
+    val knob = android.graphics.drawable.LayerDrawable(arrayOf<Drawable>(
+        GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x66000000) },
+        GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Palette.CARD) },
+    )).apply { setLayerInset(1, 0, 0, 0, c.dp(1)) }
     thumbDrawable = SizedDrawable(android.graphics.drawable.InsetDrawable(knob, c.dp(3)), c.dp(32), c.dp(32))
     trackDrawable = SwitchTrack(c)
     thumbTintList = null
@@ -527,9 +634,6 @@ private class SwitchTrack(private val c: Context) : Drawable() {
     @Deprecated("Deprecated in Java")
     override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
-
-/** 스위치 손잡이 테두리: 진한 글자색. */
-private const val SWITCH_KNOB_EDGE = 0xFF24211D.toInt()
 
 /** 켜진 스위치 바탕색: 녹색. */
 private const val SWITCH_ON = 0xFF2E9E5B.toInt()

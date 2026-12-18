@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 바탕: 위쪽이 살짝 밝은 따뜻한 크림 (깊이감 디자인) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient
+        android:angle="270"
+        android:startColor="#FFFFF9F0"
+        android:endColor="#FFF5F2EC" />
+</shape>

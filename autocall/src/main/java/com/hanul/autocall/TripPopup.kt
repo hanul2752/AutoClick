@@ -29,17 +29,17 @@ class TripPopup(private val service: CallService, private val onRestart: () -> U
         ).apply { if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0 }
         root.setBackgroundColor(0x66000000)
         root.isClickable = true // 창 밖을 눌러도 뒤 화면이 눌리지 않게
-        val card = ctx.card().apply {
-            addView(ctx.label("바로콜을 재시작 하시겠습니까?", 17f, Palette.TEXT, BOLD).apply { gravity = Gravity.CENTER })
-            addView(android.view.View(ctx), lp(MATCH, ctx.dp(16)))
-            addView(ctx.hbox(10).apply {
-                val no = ctx.pillButton("취소", Palette.SOFT, Palette.TEXT, heightDp = 46) { dismiss() }
-                val yes = ctx.pillButton("재시작", Palette.ACCENT, 0xFFFFFFFF.toInt(), heightDp = 46) { dismiss(); onRestart() }
-                addView(no, lp(0, ctx.dp(46), 1f))
-                addView(yes, lp(0, ctx.dp(46), 1f))
+        val card = ctx.card(padDp = 14).apply {
+            addView(ctx.label("바로콜을 재시작 하시겠습니까?", 15f, Palette.TEXT, BOLD).apply { gravity = Gravity.CENTER })
+            addView(android.view.View(ctx), lp(MATCH, ctx.dp(12)))
+            addView(ctx.hbox(8).apply {
+                val no = ctx.pillButton("취소", Palette.SOFT, Palette.TEXT, heightDp = 40) { dismiss() }
+                val yes = ctx.pillButton("재시작", Palette.ACCENT, 0xFFFFFFFF.toInt(), heightDp = 40) { dismiss(); onRestart() }
+                addView(no, lp(0, ctx.dp(40), 1f))
+                addView(yes, lp(0, ctx.dp(40), 1f))
             })
         }
-        root.addView(card, FrameLayout.LayoutParams(ctx.dp(300), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        root.addView(card, FrameLayout.LayoutParams(ctx.dp(250), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         runCatching { wm.addView(root, params); shown = true }
     }
 

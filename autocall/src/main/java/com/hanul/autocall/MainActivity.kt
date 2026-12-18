@@ -19,6 +19,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.widget.Toast
 
 /** 바로콜 첫 화면: 띄우기, 기본설정, 도착지 규칙 목록, 최근 기록. */
@@ -215,7 +216,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateCard(version: String) = hbox(12).apply {
-        background = roundRect(Palette.CARD, dp(22).toFloat())
+        asCard()
         setPadding(dp(18), dp(14), dp(14), dp(14))
         val texts = vbox(2)
         texts.addView(label("새 버전 $version", 16f, Palette.TEXT, BOLD))
@@ -226,7 +227,8 @@ class MainActivity : Activity() {
     }
 
     private fun serviceCard() = card(22, 18).apply {
-        background = roundRect(Palette.CARD, dp(22).toFloat(), dp(2), Palette.ACCENT)
+        asCard()
+        background = roundRect(Palette.CARD, dp(Look.CARD_RADIUS).toFloat(), dp(2), Palette.ACCENT)
         addView(label("접근성 서비스를 켜 주십시오", 16f, Palette.TEXT, BOLD))
         addView(label(
             "설정 › 접근성 › 설치된 앱 › 바로콜을 켜야 콜 화면을 읽고 누를 수 있습니다.\n" +
@@ -258,7 +260,14 @@ class MainActivity : Activity() {
         val markBg = if (test) TEST_GREEN else Palette.ACCENT
         val soft = if (test) TEST_SOFT else Palette.ACCENT_SOFT
         val ring = FrameLayout(context).apply {
-            background = oval(0, dp(7), if (running) (if (test) TEST_GLOW else LIVE_GLOW) else soft)
+            clipChildren = false
+            clipToPadding = false
+            // 후광 (깊이감 디자인): 겹겹의 옅은 원. 작동 중이면 예전처럼 진한 테두리 빛.
+            background = if (running) oval(0, dp(7), if (test) TEST_GLOW else LIVE_GLOW)
+            else android.graphics.drawable.LayerDrawable(arrayOf<Drawable>(
+                oval((if (test) TEST_GREEN else Palette.ACCENT) and 0xFFFFFF or 0x0D000000),
+                oval((if (test) TEST_GREEN else Palette.ACCENT) and 0xFFFFFF or 0x14000000),
+            )).apply { setLayerInset(1, dp(9), dp(9), dp(9), dp(9)) }
             val playing = svc?.showing == true
             addView(FrameLayout(context).apply {
                 background = pressable(android.graphics.drawable.GradientDrawable().apply {
@@ -270,6 +279,8 @@ class MainActivity : Activity() {
                     override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
                 }
                 clipToOutline = true
+                // 마크 아래 부드러운 그림자 (마크 모양·색은 그대로)
+                lift(10f, if (test) TEST_GREEN else Palette.SHADOW_RED, 0x73)
                 contentDescription = if (playing) "메뉴 닫기" else "바로콜 시작하기"
                 setOnClickListener { toggleMenu() }
                 addView(StateIcon(context, dp(8).toFloat()).apply {
@@ -283,28 +294,67 @@ class MainActivity : Activity() {
         // 마크 크기: 직전(180dp)의 70% = 126dp (선우 12-18, 30% 축소).
         addView(ring, lp(dp(158), dp(158)).apply { topMargin = dp(10) })
         // 자동 수락일 때만 표시. 마크와 '바로콜 시작하기' 글자 사이에 둔다 (선우 12-17).
+        // 흰 알약 + 붉은 점. 작동 중일 때만 점이 천천히 깜빡인다 (깊이감 디자인).
         if (!cfg.practice) addView(label("자동 수락 모드", 13f, Palette.ACCENT, HEAVY).apply {
             gravity = Gravity.CENTER
-            background = roundRect(Palette.ACCENT_SOFT, dp(14).toFloat())
-            setPadding(dp(12), dp(6), dp(12), dp(6))
-        }, lp(WRAP, WRAP).apply { topMargin = dp(6) })
-        addView(label(if (svc?.showing == true) "메뉴 닫기" else "바로콜 시작하기", 17f, Palette.TEXT, HEAVY).apply {
+            background = roundRect(Palette.CARD, dp(14).toFloat(), dp(1), 0xFFF0CFCB.toInt())
+            lift(3f, Palette.SHADOW_RED, 0x33)
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            val dot = oval(Palette.ACCENT).apply { setSize(dp(7), dp(7)) }
+            setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null)
+            compoundDrawablePadding = dp(8)
+            if (running && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                val pulse = android.animation.ValueAnimator.ofInt(255, 90).apply {
+                    duration = 1000
+                    repeatMode = android.animation.ValueAnimator.REVERSE
+                    repeatCount = android.animation.ValueAnimator.INFINITE
+                    addUpdateListener { dot.alpha = it.animatedValue as Int }
+                }
+                addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(v: View) { pulse.start() }
+                    override fun onViewDetachedFromWindow(v: View) { pulse.cancel() }
+                })
+            }
+        }, lp(WRAP, WRAP).apply { topMargin = dp(6); bottomMargin = dp(4) })
+        // 큰 제목 + 짧은 빨간 선
+        addView(label(if (svc?.showing == true) "메뉴 닫기" else "바로콜 시작하기", 22f, Palette.TEXT, HEAVY).apply {
             gravity = Gravity.CENTER
+            letterSpacing = -0.02f
             setPadding(0, dp(12), 0, dp(2))
         })
+        addView(View(context).apply { background = roundRect(Palette.ACCENT, dp(2).toFloat()) }, lp(dp(28), dp(3)).apply { topMargin = dp(8) })
         addView(boxMenu(), lp(MATCH, WRAP).apply { topMargin = dp(10) })
     }
 
     /** 메인 화면 체크박스 뒤 글씨 (선우 12-13). */
     private val APPLY = "적용"
 
-    /** 눌러서 켜고 끄는 박스 하나: 켜짐은 색을 채우고 흰 글자, 꺼짐은 흰 바탕 (선우 12-17). */
+    /**
+     * 눌러서 켜고 끄는 박스 하나 (깊이감 디자인): 켜짐은 옅은 색 그라데이션 + 진한 글자 + 색 점, 꺼짐은 흰 입체 버튼 + 회색 점.
+     * [color]가 초록이면 초록 계열, 아니면 빨강 계열.
+     */
     private fun toggleBox(name: String, on: Boolean, color: Int = Palette.ACCENT, enabled: Boolean = true, onChange: (Boolean) -> Unit) =
-        label(name, 14f, if (on) Palette.CARD else Palette.TEXT, HEAVY).apply {
-            gravity = Gravity.CENTER
-            minHeight = dp(52)
-            setPadding(dp(4), dp(8), dp(4), dp(8))
-            background = pressable(roundRect(if (on) color else Palette.CARD, dp(16).toFloat(), dp(2), if (on) color else Palette.LINE))
+        label(name, 15f, Palette.TEXT, MEDIUM).apply {
+            val green = color == TEST_GREEN
+            val textOn = if (green) 0xFF17703F.toInt() else Palette.ON_TEXT
+            val dotOn = if (green) TEST_GREEN else Palette.ACCENT
+            gravity = Gravity.CENTER_VERTICAL
+            minHeight = dp(54)
+            setPadding(dp(16), dp(8), dp(12), dp(8))
+            val r = dp(Look.TILE_RADIUS).toFloat()
+            background = pressable(
+                if (on) {
+                    if (green) raised(0xFFEFFAF3.toInt(), 0xFFCDEFD9.toInt(), 0xFFA9DDBE.toInt(), r)
+                    else raised(Palette.ON_TOP, Palette.ON_BOTTOM, Palette.ON_EDGE, r)
+                } else raised(Palette.RAISED_TOP, Palette.RAISED_BOTTOM, Palette.RAISED_EDGE, r, 0x1A),
+            )
+            lift(4f, if (on && !green) Palette.SHADOW_RED else Palette.SHADOW_WARM, 0x59)
+            pressElevation(4f, 1f)
+            setTextColor(if (on) textOn else Palette.TEXT)
+            typeface = if (on) BOLD else MEDIUM
+            val dot = oval(if (on) dotOn else Palette.DOT_OFF).apply { setSize(dp(8), dp(8)) }
+            setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null)
+            compoundDrawablePadding = dp(10)
             isClickable = enabled
             alpha = if (enabled) 1f else 0.35f
             setOnClickListener { onChange(!on) }
@@ -472,29 +522,45 @@ class MainActivity : Activity() {
             addView(label("기본설정 변경", 17f, Palette.ACCENT, HEAVY), lp(0, WRAP, 1f))
             addView(label("›", 20f, Palette.ACCENT, HEAVY))
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
-        val rows = listOf(
-            "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
-            "새로고침 간격" to "${c.refreshMs / 1000}초",
-            "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
-            "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
-            "구간 할인·할증" to (if (c.stepDownOn && c.discounts.isNotEmpty()) Config.discountPlan(c.discounts).joinToString("\n") { (if (it.from == it.to) "${it.from}분" else "${it.from}~${it.to}분") + (if (it.plus) " 할증 " else " 할인 ") + "${Math.round(it.price / Discount.STEP.toDouble()).toInt().coerceAtLeast(1)}단계" }.ifEmpty { "안 함" } else "안 함"),
-            "상세 설정" to if (c.detailOn) "켜짐" else "꺼짐",
-            "새로고침" to when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" },
-            "수동 수락" to listOfNotNull("오픈콜".takeIf { c.manualOpen }, "제휴콜".takeIf { c.manualAffiliate }).joinToString(", ").ifEmpty { "없음" },
-            "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
-            "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
-            "시내로 보기" to Text.words(c.city).joinToString(", ").ifEmpty { "없음" },
+        // 묶음 (선우 12-18): 기본설정 창과 같은 순서·이름. 요금설정 → 상세 설정 → 수동 수락 → 앱 동작(맨 아래). 새로고침 앱과 간격은 한 줄.
+        val groups = listOf(
+            "요금설정" to listOf(
+                "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
+                "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
+                "구간 할인·할증" to (if (c.stepDownOn && c.discounts.isNotEmpty()) Config.discountPlan(c.discounts).joinToString("\n") { (if (it.from == it.to) "${it.from}분" else "${it.from}~${it.to}분") + (if (it.plus) " 할증 " else " 할인 ") + "${Math.round(it.price / Discount.STEP.toDouble()).toInt().coerceAtLeast(1)}단계" }.ifEmpty { "안 함" } else "안 함"),
+            ),
+            "상세 설정" to listOf(
+                "상세 설정" to if (c.detailOn) "켜짐" else "꺼짐",
+                "선호도착지" to (Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" } + (if (c.preferKm > 0) " · 추가 +${Text.km(c.preferKm)}km" else "")),
+                "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
+                "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
+                "시내로 보기" to Text.words(c.city).joinToString(", ").ifEmpty { "없음" },
+            ),
+            "수동 수락" to listOf(
+                "제휴콜 수동" to if (c.manualAffiliate) "켜짐" else "꺼짐",
+                "오픈콜 수동" to if (c.manualOpen) "켜짐" else "꺼짐",
+                "티맵 수동" to if (c.tmapPractice) "켜짐" else "꺼짐",
+                "카카오 수동" to if (c.practice) "켜짐" else "꺼짐",
+            ),
+            "앱 동작" to listOf(
+                "새로고침" to (when (c.refreshApps) { "tmap" -> "티맵"; "both" -> "카카오, 티맵"; else -> "카카오" } + " · ${c.refreshMs / 1000}초마다"),
+                "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
+            ),
         )
-        rows.forEachIndexed { i, (k, v) ->
-            if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
-            addView(hbox(12).apply {
-                setPadding(0, dp(8), 0, dp(8))
-                addView(label(k, 13f, Palette.TEXT2))
-                addView(label(v, 13f, Palette.TEXT, BOLD).apply { gravity = Gravity.END }, lp(0, WRAP, 1f))
-            }, lp(MATCH, WRAP))
+        groups.forEachIndexed { gi, (title, rows) ->
+            if (gi > 0) addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, dp(2)).apply { topMargin = dp(8) })
+            addView(label(title, 13f, Palette.ACCENT, HEAVY).apply { setPadding(0, dp(8), 0, 0) })
+            rows.forEachIndexed { i, (k, v) ->
+                if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.EDGE) }, lp(MATCH, 1))
+                addView(hbox(12).apply {
+                    setPadding(0, dp(8), 0, dp(8))
+                    addView(label(k, 13f, Palette.TEXT2))
+                    addView(label(v, 13f, Palette.TEXT, BOLD).apply { gravity = Gravity.END }, lp(0, WRAP, 1f))
+                }, lp(MATCH, WRAP))
+            }
         }
         isClickable = true
-        background = pressable(roundRect(Palette.CARD, dp(22).toFloat()))
+        asCard(press = true)
         setOnClickListener { editCommon() }
     }
 
@@ -505,37 +571,39 @@ class MainActivity : Activity() {
             addView(label("›", 20f, Palette.ACCENT, HEAVY))
         }, lp(MATCH, WRAP))
         isClickable = true
-        background = pressable(roundRect(Palette.CARD, dp(22).toFloat()))
+        asCard(press = true)
         setOnClickListener { showFareTable() }
     }
 
     private fun showFareTable() {
         val rows = cfg.fareTable()
         val rural = rows.any { it.ruralFare != null }
-        fun cell(text: String, w: Float, color: Int = Palette.TEXT, face: Typeface = Typeface.DEFAULT, end: Boolean = false) =
-            label(text, 12f, color, face).apply {
+        // 글씨는 크게(분·요금 17~18, 기준·조정 14, 머리글 13), 줄 간격은 좁게 (선우 12-18).
+        fun cell(text: String, w: Float, color: Int = Palette.TEXT, face: Typeface = Typeface.DEFAULT, end: Boolean = false, size: Float = 14f) =
+            label(text, size, color, face).apply {
                 // 적용된 설정이 둘 이상이면 줄을 바꿔 여러 줄, 한 줄 안에서는 칸에 맞춰 글씨를 줄임
                 maxLines = text.count { it == '\n' } + 1
                 if (end) gravity = Gravity.END
-                // 칸보다 길면 글씨를 줄여 한 줄에 맞춘다.
-                setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, TypedValue.COMPLEX_UNIT_SP)
+                setLineSpacing(0f, 1.1f)
+                // 칸보다 길면 글씨를 줄여 한 줄에 맞춘다 (최소 10sp).
+                setAutoSizeTextTypeUniformWithConfiguration(10, size.toInt(), 1, TypedValue.COMPLEX_UNIT_SP)
             }.let { it to w }
-        fun line(a: Pair<TextView, Float>, b: Pair<TextView, Float>, c: Pair<TextView, Float>) = hbox(6).apply {
-            setPadding(0, dp(7), 0, dp(7))
+        fun line(a: Pair<TextView, Float>, b: Pair<TextView, Float>, c: Pair<TextView, Float>, pad: Int = 9) = hbox(8).apply {
+            setPadding(0, dp(pad), 0, dp(pad))
             listOf(a, b, c).forEach { (v, w) -> addView(v, lp(0, WRAP, w)) }
         }
         val box = vbox().apply {
-            setPadding(dp(20), dp(8), dp(20), 0)
-            addView(line(cell("운행 시간(분)", 2f, Palette.TEXT2), cell("기준표 · 구간 조정", 5f, Palette.TEXT2), cell("요금", 3f, Palette.TEXT2, end = true)))
+            setPadding(dp(20), dp(4), dp(20), 0)
+            addView(line(cell("분", 1.3f, Palette.TEXT2, size = 13f), cell("기준표 · 구간 조정", 5f, Palette.TEXT2, size = 13f), cell("요금", 3f, Palette.TEXT2, end = true, size = 13f), pad = 4))
             rows.forEach { r ->
-                addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
+                addView(View(context).apply { setBackgroundColor(Palette.EDGE) }, lp(MATCH, 1))
                 addView(line(
-                    cell("${r.minutes}", 2f),
+                    cell("${r.minutes}", 1.3f, face = BOLD, size = 17f),
                     cell("기준 %,d".format(r.base) + (if (r.adjust != 0) "\n구간 ${if (r.adjust > 0) "할증 +" else "할인 -"}%,d".format(Math.abs(r.adjust)) else ""), 5f),
-                    cell("%,d원".format(r.fare), 3f, if (r.adjust != 0) Palette.ACCENT else Palette.TEXT, BOLD, end = true),
+                    cell("%,d원".format(r.fare), 3f, if (r.adjust != 0) Palette.ACCENT else Palette.TEXT, BOLD, end = true, size = 18f),
                 ))
                 r.ruralFare?.let {
-                    addView(line(cell("", 2f), cell("시외", 5f, Palette.TEXT2), cell("+%,d원".format(it), 3f, Palette.TEXT2, end = true)))
+                    addView(line(cell("", 1.3f), cell("시외", 5f, Palette.TEXT2), cell("+%,d원".format(it), 3f, Palette.TEXT2, end = true), pad = 5))
                 }
             }
         }
@@ -640,7 +708,7 @@ class MainActivity : Activity() {
 
     /** 고정 금액 지역 한 줄. onChange: 고치거나 지운 뒤 다시 그리기. */
     private fun fixedRow(f: FixedArea, bg: Int, dislike: Boolean = false, onChange: () -> Unit) = hbox(10).apply {
-        background = pressable(roundRect(bg, dp(22).toFloat()))
+        asCard(press = true, fill = bg)
         setPadding(dp(18), dp(12), dp(10), dp(12))
         gravity = Gravity.CENTER_VERTICAL
         isClickable = true
@@ -1090,7 +1158,8 @@ class MainActivity : Activity() {
             }
             fun paintKind() {
                 kind.text = if (plusOf(trip)) "할증" else "할인"
-                kind.background = roundRect(if (plusOf(trip)) Palette.ACCENT else TEST_GREEN, dp(16).toFloat())
+                kind.background = if (plusOf(trip)) raised(Palette.ACCENT_TOP, Palette.ACCENT_BOTTOM, Palette.ACCENT_EDGE, dp(16).toFloat())
+                    else raised(0xFF3DBD7B.toInt(), 0xFF157A44.toInt(), 0xFF127040.toInt(), dp(16).toFloat())
             }
             paintKind()
             kind.setOnClickListener { discountPlus[trip] = !plusOf(trip); paintKind() }
@@ -1100,7 +1169,8 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 setPadding(dp(10), 0, dp(10), 0)
                 isClickable = true
-                background = pressable(roundRect(Palette.CARD, dp(16).toFloat(), dp(2), Palette.LINE))
+                background = pressable(raised(Palette.RAISED_TOP, Palette.RAISED_BOTTOM, Palette.RAISED_EDGE, dp(16).toFloat(), 0x1A))
+                lift(3f, Palette.SHADOW_WARM, 0x4D)
             }
             fun paintStep() { stepBtn.text = "${trip.step}단계 ▾" }
             paintStep()
@@ -1178,7 +1248,7 @@ class MainActivity : Activity() {
         drawFixed()
         // 비슷한 기능끼리 다섯 묶음, 묶음마다 배경 음영 (선우)
         fun group(title: String, color: Int, action: String? = null, onAction: () -> Unit = {}, body: LinearLayout.() -> Unit) = vbox(2).apply {
-            background = roundRect(color, dp(18).toFloat())
+            asCard() // 묶음 바탕색([color])은 쓰지 않는다: 모두 같은 흰 카드 (깊이감 디자인)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             // 큰 제목(1~5번)은 크게 (선우)
             addView(if (action == null) label(title, 20f, Palette.ACCENT, HEAVY).apply { setPadding(0, 0, 0, dp(2)) }
@@ -1192,7 +1262,12 @@ class MainActivity : Activity() {
         fun unitLabel(text: String) = label(text, 16f, Palette.TEXT, BOLD)
         // 기본설정 공통 모양 (선우): 묶음 제목(20) > 작은 제목(18, 선호 초록·비선호 빨강·그 밖 검정) > 흰 박스 안에 '라벨(13 회색) + 입력 칸'.
         fun subTitle(text: String, color: Int = Palette.TEXT) = label(text, 18f, color, HEAVY).apply { setPadding(dp(2), dp(10), 0, dp(4)) }
-        fun whiteBox(body: LinearLayout.() -> Unit) = card().apply(body)
+        fun whiteBox(body: LinearLayout.() -> Unit) = card().apply {
+            // 묶음 카드 안의 입력 상자: 크림 바탕 + 가는 선, 그림자 없음
+            background = roundRect(Palette.BG, dp(Look.TILE_RADIUS).toFloat(), dp(1), Palette.LINE)
+            elevation = 0f
+            body()
+        }
         // 체크박스·스위치 줄의 이름도 중간 제목과 같은 크기로
         fun excludeRow(text: String, checked: Boolean, sub: String?, box: String = "제외", onChange: (Boolean) -> Unit) =
             this@MainActivity.excludeRow(text, checked, sub, box, onChange).apply {
@@ -1254,7 +1329,8 @@ class MainActivity : Activity() {
                 // 플로팅 메뉴 설정은 메인에서 빼고 여기 앱 동작 안으로 (선우 12-18).
                 addView(lookCard(), lp(MATCH, WRAP).apply { topMargin = dp(12) })
                 addView(pillButton("플로팅 메뉴 위치 초기화", Palette.CARD, Palette.ACCENT, heightDp = 48) { resetMenuPos() }.apply {
-                    background = pressable(roundRect(Palette.CARD, dp(24).toFloat(), dp(2), Palette.ACCENT))
+                    // 빨간 테두리 흰 입체 버튼
+                    background = pressable(raised(Palette.RAISED_TOP, 0xFFFBEFEC.toInt(), Palette.ACCENT, dp(24).toFloat(), 0x14))
                 }, lp(MATCH, dp(48)).apply { topMargin = dp(12) })
                 addView(shareCard(), lp(MATCH, WRAP).apply { topMargin = dp(12) })
             }, lp(MATCH, WRAP))
