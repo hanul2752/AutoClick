@@ -62,7 +62,7 @@ let saved=new Set(), cells=new Set();
 let editing=false, dongMode=true, admMode=true;
 try{ (JSON.parse(window.Android?Android.load():'[]')||[]).forEach(id=>{saved.add(id);cells.add(id)}) }catch(e){}
 
-const map=L.map('map',{zoomControl:false,attributionControl:true,tap:true}).setView([36.635,127.47],13);
+const map=L.map('map',{doubleClickZoom:false,zoomControl:false,attributionControl:true,tap:true}).setView([36.635,127.47],13);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
 
 const paint=L.layerGroup().addTo(map), lines=L.layerGroup().addTo(map);
@@ -74,7 +74,7 @@ cells.forEach(draw);
 function grid(){
   lines.clearLayers();
   const z=map.getZoom(); document.getElementById('hint').style.display=z<12?'block':'none';
-  if(z<12||!editing||(dongMode&&!admMode&&owner.size)) return;
+  if(z<12||!editing||admMode||dongMode) return;   // 바둑판 선은 칸 하나씩 칠할 때(행정동·동리 단위 모두 끔)만
   const b=map.getBounds(), st={color:'#333333',weight:1,opacity:.3,interactive:false};
   const r0=Math.floor((b.getSouth()-LAT0)/DLAT), r1=Math.ceil((b.getNorth()-LAT0)/DLAT);
   const c0=Math.floor((b.getWest()-LON0)/DLON), c1=Math.ceil((b.getEast()-LON0)/DLON);
@@ -153,7 +153,14 @@ adm.forEach(a=>{ let x0=999,y0=999,x1=-999,y1=-999,sx=0,sy=0,n=0; a.p.forEach(r=
 function admCells(a){
   if(a.cl) return a.cl;
   const out=[], r0=Math.floor((a.b[1]-LAT0)/DLAT), r1=Math.floor((a.b[3]-LAT0)/DLAT), c0=Math.floor((a.b[0]-LON0)/DLON), c1=Math.floor((a.b[2]-LON0)/DLON);
-  for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){ if(admIn(a,LAT0+(r+.5)*DLAT,LON0+(c+.5)*DLON)) out.push(r+':'+c) }
+  const seen=new Set(), add=(r,c)=>{ const k=r+':'+c; if(!seen.has(k)){seen.add(k);out.push(k)} };
+  for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){ if(admIn(a,LAT0+(r+.5)*DLAT,LON0+(c+.5)*DLON)) add(r,c) }
+  // 경계선이 지나가는 칸도 모두 (경계에 걸친 칸이 빠지지 않게; 밖으로 삐져나와도 됨)
+  a.p.forEach(ring=>{ for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const x0=ring[j][0],y0=ring[j][1],x1=ring[i][0],y1=ring[i][1];
+    const n=Math.max(1,Math.ceil(Math.max(Math.abs(x1-x0)/DLON,Math.abs(y1-y0)/DLAT)*4));
+    for(let k=0;k<=n;k++){ const t=k/n; add(Math.floor((y0+(y1-y0)*t-LAT0)/DLAT),Math.floor((x0+(x1-x0)*t-LON0)/DLON)) }
+  } });
   return a.cl=out;
 }
 const admLines=L.layerGroup().addTo(map), admLabels=L.layerGroup().addTo(map);
@@ -166,7 +173,7 @@ function drawAdm(){
     if(a.b[2]<W||a.b[0]>E||a.b[3]<S||a.b[1]>N)return;
     if(a.r&&z<13)return;   // 리 경계는 가까이 볼 때만 (그릴 선이 많아서)
     const ll=a.p.map(r=>r.map(q=>[q[1],q[0]]));
-    L.polyline(ll.map(r=>r.concat([r[0]])),a.r?{renderer:admR,color:'#C8461F',weight:1,opacity:.7,dashArray:'4 3',interactive:false}:{renderer:admR,color:'#C8461F',weight:2,opacity:.95,interactive:false}).addTo(admLines);
+    L.polyline(ll.map(r=>r.concat([r[0]])),{renderer:admR,color:'#C8461F',weight:2,opacity:.95,interactive:false}).addTo(admLines);
     if(a.r?z<14:(z>=14&&hasLi.has(a.s+'|'+a.n)))return;   // 리 이름은 14부터, 리가 있는 읍·면 이름은 그때부터 숨김
     if(z>=12&&a.c[0]>S&&a.c[0]<N&&a.c[1]>W&&a.c[1]<E) L.marker(a.c,{interactive:false,icon:L.divIcon({className:'dl',html:a.n,iconSize:[0,0]})}).addTo(admLabels);
   });
