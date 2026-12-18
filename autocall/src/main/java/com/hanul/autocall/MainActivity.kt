@@ -348,7 +348,7 @@ class MainActivity : Activity() {
                     else raised(Palette.ON_TOP, Palette.ON_BOTTOM, Palette.ON_EDGE, r)
                 } else raised(Palette.RAISED_TOP, Palette.RAISED_BOTTOM, Palette.RAISED_EDGE, r, 0x1A),
             )
-            lift(4f, if (on && !green) Palette.SHADOW_RED else Palette.SHADOW_WARM, 0x59)
+            lift(4f, if (on && !green) Palette.SHADOW_RED else Palette.SHADOW_WARM, 0x40)
             pressElevation(4f, 1f)
             setTextColor(if (on) textOn else Palette.TEXT)
             typeface = if (on) BOLD else MEDIUM
@@ -1158,7 +1158,7 @@ class MainActivity : Activity() {
             }
             fun paintKind() {
                 kind.text = if (plusOf(trip)) "할증" else "할인"
-                kind.background = if (plusOf(trip)) raised(Palette.ACCENT_TOP, Palette.ACCENT_BOTTOM, Palette.ACCENT_EDGE, dp(16).toFloat())
+                kind.background = if (plusOf(trip)) raised(Palette.ACCENT_TOP, Palette.ACCENT_BOTTOM, Palette.ACCENT_EDGE, dp(16).toFloat(), 0x30, 0x960019)
                     else raised(0xFF3DBD7B.toInt(), 0xFF157A44.toInt(), 0xFF127040.toInt(), dp(16).toFloat())
             }
             paintKind()
@@ -1170,7 +1170,7 @@ class MainActivity : Activity() {
                 setPadding(dp(10), 0, dp(10), 0)
                 isClickable = true
                 background = pressable(raised(Palette.RAISED_TOP, Palette.RAISED_BOTTOM, Palette.RAISED_EDGE, dp(16).toFloat(), 0x1A))
-                lift(3f, Palette.SHADOW_WARM, 0x4D)
+                lift(3f, Palette.SHADOW_WARM, 0x38)
             }
             fun paintStep() { stepBtn.text = "${trip.step}단계 ▾" }
             paintStep()

@@ -49,9 +49,9 @@ object Palette {
     /** 카드 가장자리 가는 선 (흰 카드가 크림 바탕에서 또렷하게). */
     val EDGE = 0xFFF0EBE2.toInt()
     /** 주 버튼 그라데이션: 위가 밝고 아래가 진함. */
-    val ACCENT_TOP = 0xFFFF4A3D.toInt()
-    val ACCENT_BOTTOM = 0xFFB80000.toInt()
-    val ACCENT_EDGE = 0xFFA80000.toInt()
+    val ACCENT_TOP = 0xFFFF5244.toInt()
+    val ACCENT_BOTTOM = 0xFFD4101C.toInt()
+    val ACCENT_EDGE = 0xFFC20E1A.toInt()
     /** 흰 버튼 그라데이션. */
     val RAISED_TOP = 0xFFFFFFFF.toInt()
     val RAISED_BOTTOM = 0xFFF1ECE2.toInt()
@@ -67,7 +67,7 @@ object Palette {
     val ON_TEXT = 0xFF9E1F15.toInt()
     /** 그림자 색: 따뜻한 갈색(카드), 빨강(주 버튼·마크). */
     val SHADOW_WARM = 0xFF4A3A2A.toInt()
-    val SHADOW_RED = 0xFFB5251A.toInt()
+    val SHADOW_RED = 0xFFE6283A.toInt()
     /** 꺼진 칸의 점. */
     val DOT_OFF = 0xFFCFC8BC.toInt()
 }
@@ -91,7 +91,7 @@ fun View.lift(dpValue: Float = Look.CARD_LIFT, spot: Int = Palette.SHADOW_WARM, 
  * 입체 버튼 배경 (선우 12-18): 위→아래 그라데이션 + 윗선 하이라이트 + 아래 어두운 띠 + 가는 테두리.
  * 번쩍이는 광택은 쓰지 않는다. 그림자는 [lift]로 따로 준다.
  */
-fun Context.raised(top: Int, bottom: Int, edge: Int, radius: Float, shade: Int = 0x26): Drawable {
+fun Context.raised(top: Int, bottom: Int, edge: Int, radius: Float, shade: Int = 0x26, shadeRgb: Int = 0x3A2A20): Drawable {
     val base = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(top, bottom)).apply {
         cornerRadius = radius
         setStroke(dp(1), edge)
@@ -100,7 +100,7 @@ fun Context.raised(top: Int, bottom: Int, edge: Int, radius: Float, shade: Int =
         orientation = GradientDrawable.Orientation.TOP_BOTTOM
         cornerRadius = radius
         setColors(
-            intArrayOf(0x66FFFFFF, 0x00FFFFFF, 0x00000000, shade shl 24),
+            intArrayOf(0x66FFFFFF, 0x00FFFFFF, shadeRgb and 0xFFFFFF, (shade shl 24) or (shadeRgb and 0xFFFFFF)),
             floatArrayOf(0f, 0.14f, 0.8f, 1f),
         )
     }
@@ -128,7 +128,7 @@ fun gradientRect(top: Int, bottom: Int, radius: Float, strokeWidth: Int = 0, str
 fun View.asCard(radiusDp: Int = Look.CARD_RADIUS, press: Boolean = false, fill: Int = Palette.CARD) {
     val d = roundRect(fill, context.dp(radiusDp).toFloat(), context.dp(1), Palette.RAISED_EDGE)
     background = if (press) pressable(d) else d
-    lift(Look.CARD_LIFT, Palette.SHADOW_WARM, 0x59)
+    lift(Look.CARD_LIFT, Palette.SHADOW_WARM, 0x40)
 }
 
 class Prefs private constructor(private val p: SharedPreferences) {
@@ -314,18 +314,18 @@ fun Context.pillButton(text: String, bg: Int, fg: Int, iconRes: Int = 0, heightD
         when (bg) {
             // 주 버튼: 위가 밝은 빨강 그라데이션 + 빨간 그림자
             Palette.ACCENT -> {
-                background = pressable(raised(Palette.ACCENT_TOP, Palette.ACCENT_BOTTOM, Palette.ACCENT_EDGE, r), onDark = true)
-                lift(6f, Palette.SHADOW_RED, 0x8C); pressElevation(6f, 1f)
+                background = pressable(raised(Palette.ACCENT_TOP, Palette.ACCENT_BOTTOM, Palette.ACCENT_EDGE, r, 0x30, 0x960019), onDark = true)
+                lift(6f, Palette.SHADOW_RED, 0x80); pressElevation(6f, 1f)
             }
             // 흰 버튼: 흰→크림 그라데이션 + 그림자
             Palette.CARD -> {
                 background = pressable(raised(Palette.RAISED_TOP, Palette.RAISED_BOTTOM, Palette.RAISED_EDGE, r, 0x1A))
-                lift(4f, Palette.SHADOW_WARM, 0x59); pressElevation(4f, 1f)
+                lift(4f, Palette.SHADOW_WARM, 0x40); pressElevation(4f, 1f)
             }
             // 보조(크림) 버튼
             Palette.SOFT -> {
                 background = pressable(raised(Palette.SOFT_TOP, Palette.SOFT_BOTTOM, Palette.SOFT_EDGE, r, 0x1A))
-                lift(3f, Palette.SHADOW_WARM, 0x4D); pressElevation(3f, 1f)
+                lift(3f, Palette.SHADOW_WARM, 0x38); pressElevation(3f, 1f)
             }
             else -> background = pressable(roundRect(bg, r), onDark = true)
         }
@@ -395,7 +395,7 @@ class Segment(context: Context, labels: List<String>, selected: Int, private val
         items.forEachIndexed { i, t ->
             val on = i == index
             t.background = if (on) roundRect(Palette.CARD, t.context.dp(20).toFloat()) else null
-            if (on) t.lift(3f, Palette.SHADOW_WARM, 0x59) else t.elevation = 0f
+            if (on) t.lift(3f, Palette.SHADOW_WARM, 0x40) else t.elevation = 0f
             t.setTextColor(if (on) Palette.TEXT else Palette.TEXT2)
             t.typeface = if (on) BOLD else MEDIUM
         }
