@@ -30,6 +30,10 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
     var depth: Boolean = false
         set(v) { field = v; invalidate() }
 
+    /** 번개 바깥 테두리를 그리지 않는다. 메인 화면 큰 마크에만 켠다 (선우 12-18). */
+    var noBoltEdge: Boolean = false
+        set(v) { field = v; invalidate() }
+
     private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
     private var midColor = Palette.RED
     private var discShader: Shader? = null
@@ -87,12 +91,15 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         val t = (android.os.SystemClock.uptimeMillis() % 1000L) / 1000f
         val glow = if (blink) 0.25f + 0.75f * (0.5f + 0.5f * kotlin.math.cos(t * 2f * Math.PI.toFloat())) else 1f
         // 번개 바깥 테두리: 번개 끝이 바깥 동그라미 밖으로 튀어나오지 않게 가늘게 (선우 12-17, 10 → 6).
-        // 깊이감 마크(메인·시작 화면)는 번개 바깥 테두리를 그리지 않아 링이 번개 뒤로 이어진다 (선우 12-18). 플로팅·앱 아이콘은 그대로.
+        // 깊이감 마크는 바탕과 같은 그라데이션으로 칠해 바탕에 녹아 고리만 끊어 보이게 한다.
+        // noBoltEdge(메인 화면 마크만)가 켜지면 번개 바깥 테두리를 그리지 않아 링이 번개 뒤로 이어진다 (선우 12-18).
         val under = if (depth) midColor else markBg
-        if (!depth) {
+        if (!noBoltEdge) {
             line.color = under
+            if (depth) line.shader = discShader
             line.strokeWidth = 6f * 0.9f * k
             canvas.drawPath(path, line)
+            line.shader = null
         }
         // 번개 안쪽은 바탕색으로 먼저 채운다: 번개가 흐려질 때 뒤의 운전대가 흰 점처럼 비쳐 보였다 (선우 12-17, 5번).
         // 운전대는 번개 바깥에 그대로 둔다.

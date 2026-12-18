@@ -289,6 +289,7 @@ class MainActivity : Activity() {
                     color = Palette.ON_DARK
                     this.markBg = markBg
                     depth = true
+                    noBoltEdge = true
                     blink = running
                 }, FrameLayout.LayoutParams(MATCH, MATCH))
             }, FrameLayout.LayoutParams(dp(126), dp(126), Gravity.CENTER))
