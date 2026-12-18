@@ -89,7 +89,7 @@ class Controller(private val service: CallService) {
         override fun run() {
             if (!shown) return
             val now = screen()
-            if (now != lastScreen) onScreenChanged() else if (offScreen()) { measureOffset(); clamp() }
+            if (now != lastScreen) onScreenChanged() else if (offScreen()) clamp()
             root.postDelayed(this, 2000)
         }
     }
@@ -100,7 +100,9 @@ class Controller(private val service: CallService) {
         val s = screen()
         val l = IntArray(2)
         root.getLocationOnScreen(l)
-        return l[0] < 0 || l[1] < 0 || l[0] + root.width > s.x || l[1] + root.height > s.y
+        // 1~2px 오차(반올림·시스템 밀기)로 구석에서 2초마다 다시 놓여 튀지 않게, 확실히 나갔을 때만.
+        val tol = 2
+        return l[0] < -tol || l[1] < -tol || l[0] + root.width > s.x + tol || l[1] + root.height > s.y + tol
     }
 
     private fun key(): String {
@@ -183,37 +185,27 @@ class Controller(private val service: CallService) {
     /**
      * 접힌 동그라미의 상태 모양 (선우 요청): 찾는 중 바로콜 마크(번개 반짝임), 운행 중 ⏸,
      * 시작 전·정지는 바로콜 마크(번개 반짝이지 않음). 빨간 바탕에 흰색.
-     * 새로고침을 못 찾으면 예전처럼 '못찾음' 글자.
+     * 새로고침을 못 찾아도 찾는 중과 똑같이 번개 반짝임 (도는 테두리·'못찾음' 글자 없음, 선우 12-18).
      */
     private fun showState() {
         if (!shown) return
-        if (running && notFound) {
-            bubbleSpin.visibility = View.VISIBLE
-            bubbleIcon.visibility = View.GONE
-            bubbleText.visibility = View.VISIBLE
-            bubbleText.text = "못찾음"
+        // 운행 중이면 일시정지(⏸) 대신 '운행 중' 글자 (선우 12-17). 접었다 펴도 운행 중인 동안 계속 보인다.
+        val tripNow = !running && trip
+        bubbleText.visibility = if (tripNow) View.VISIBLE else View.GONE
+        if (tripNow) {
+            bubbleText.text = "운행중"
             bubbleText.textSize = 12f * sc
             bubbleText.maxLines = 1
             bubbleText.setTextColor(Palette.ON_DARK)
-        } else {
-            // 운행 중이면 일시정지(⏸) 대신 '운행 중' 글자 (선우 12-17). 접었다 펴도 운행 중인 동안 계속 보인다.
-            val tripNow = !running && trip
-            bubbleText.visibility = if (tripNow) View.VISIBLE else View.GONE
-            if (tripNow) {
-                bubbleText.text = "운행중"
-                bubbleText.textSize = 12f * sc
-                bubbleText.maxLines = 1
-                bubbleText.setTextColor(Palette.ON_DARK)
-            }
-            // 운행 중에도 바로콜 마크는 그대로 두고, 그 가운데에 글자만 얹는다 (선우 12-17). 마크 위에서 읽히게 글자에만 어두운 그림자.
-            bubbleText.setShadowLayer(if (tripNow) sdp(3).toFloat() else 0f, 0f, 0f, 0xFF000000.toInt())
-            bubbleIcon.visibility = View.VISIBLE
-            bubbleIcon.shape = StateIcon.Shape.MARK
-            bubbleIcon.blink = running
-            bubbleIcon.color = Palette.ON_DARK
-            // 바로콜 마크는 아이콘만 (테두리 없이, 선우).
-            bubbleSpin.visibility = View.GONE
         }
+        // 운행 중에도 바로콜 마크는 그대로 두고, 그 가운데에 글자만 얹는다 (선우 12-17). 마크 위에서 읽히게 글자에만 어두운 그림자.
+        bubbleText.setShadowLayer(if (tripNow) sdp(3).toFloat() else 0f, 0f, 0f, 0xFF000000.toInt())
+        bubbleIcon.visibility = View.VISIBLE
+        bubbleIcon.shape = StateIcon.Shape.MARK
+        bubbleIcon.blink = running
+        bubbleIcon.color = Palette.ON_DARK
+        // 바로콜 마크는 아이콘만 (테두리 없이, 선우).
+        bubbleSpin.visibility = View.GONE
         // 수동 수락 모드는 메인 화면과 같은 녹색 (선우 12-17).
         val manual = ConfigStore.get(ctx).let { it.practice || it.tmapPractice }
         bubble.background = oval(if (manual) MANUAL_GREEN else Palette.RED)
@@ -413,8 +405,11 @@ class Controller(private val service: CallService) {
         // 화면 끝은 실제 화면 좌표, 메뉴 자리(params)는 창 좌표라 둘의 차이(상태바·노치)를 뺀다.
         val maxX = scr.x - offX - w
         val maxY = scr.y - offY - h
-        params.x = params.x.coerceIn(0, maxX.coerceAtLeast(0))
-        params.y = params.y.coerceIn(top, maxY.coerceAtLeast(top))
+        val nx = params.x.coerceIn(0, maxX.coerceAtLeast(0))
+        val ny = params.y.coerceIn(top, maxY.coerceAtLeast(top))
+        if (nx == params.x && ny == params.y) return
+        params.x = nx
+        params.y = ny
         update()
     }
 
@@ -428,8 +423,9 @@ class Controller(private val service: CallService) {
         val dx = l[0] - params.x
         val dy = l[1] - params.y
         // 끝에 붙어 시스템이 밀어낸 경우 등 이상한 값은 버린다.
-        if (kotlin.math.abs(dx) <= ctx.dp(80)) offX = dx
-        if (kotlin.math.abs(dy) <= ctx.dp(80)) offY = dy
+        // 1~2px 차이는 무시: 구석에서 오프셋이 오락가락하며 위치가 흔들리는 것을 막는다.
+        if (kotlin.math.abs(dx) <= ctx.dp(80) && kotlin.math.abs(dx - offX) > 2) offX = dx
+        if (kotlin.math.abs(dy) <= ctx.dp(80) && kotlin.math.abs(dy - offY) > 2) offY = dy
     }
 
     private fun savePos() = prefs.setControllerPos(key(), params.x, params.y)

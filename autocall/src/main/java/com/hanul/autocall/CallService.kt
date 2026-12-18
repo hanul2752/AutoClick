@@ -123,6 +123,7 @@ class CallService : AccessibilityService() {
         when (TripButton.of(words)) {
             TripButton.START -> {
                 if (now - lastStartSeen < 3000) return
+                closeRestartAsk()
                 lastStartSeen = now
                 val was = running
                 if (was) engine?.stop()
@@ -138,7 +139,8 @@ class CallService : AccessibilityService() {
                 stopWatch()
                 setTrip(false)
                 controller?.setRunning(false)
-                CallLog.add(this, "운행", "'운행 완료' 누름 → 대기 (다시 시작 창 없음)", "", "화면", "")
+                CallLog.add(this, "운행", "'운행 완료' 누름 → 대기, 재시작 창", "", "화면", "")
+                askRestart()
             }
             TripButton.ACCEPT -> {
                 // 카카오든 티맵이든 한쪽에서 콜을 잡으면 바로 멈추고 ⏸ — 다른 앱 콜을 또 잡지 않게 (선우).
@@ -245,6 +247,7 @@ class CallService : AccessibilityService() {
      */
     fun closeController(quit: Boolean = false) {
         prefs.controllerOn = false
+        closeRestartAsk()
         engine?.stop()
         // 배정 화면이 아직 떠 있어도 다시 지켜보지 않게 (stopAll과 같음).
         if (quit) { stoppedOnAssigned = true; stopWatch(); if (onTrip) setTrip(false) }
@@ -263,6 +266,7 @@ class CallService : AccessibilityService() {
 
     fun startRun(target: String? = null) {
         if (running) return
+        closeRestartAsk()
         stoppedOnAssigned = false
         stopWatch()
         if (onTrip) setTrip(false)
@@ -359,6 +363,16 @@ class CallService : AccessibilityService() {
         }
     }
 
+    private var tripPopup: TripPopup? = null
+
+    /** 운행이 끝나면 '바로콜을 재시작 하시겠습니까?' 창을 띄운다 (선우 12-18). 재시작=▶, 취소=닫기만. */
+    private fun askRestart() {
+        if (tripPopup?.shown == true) return
+        tripPopup = TripPopup(this) { startRun() }.also { it.show() }
+    }
+
+    private fun closeRestartAsk() { tripPopup?.dismiss(); tripPopup = null }
+
     private fun stopWatch() {
         watchPkg = null
         main.removeCallbacks(watchTick)
@@ -387,7 +401,8 @@ class CallService : AccessibilityService() {
                 if (onTrip) setTrip(false)
                 controller?.setRunning(false)
                 if (done) {
-                    CallLog.add(this, "운행", "콜 대기 화면으로 돌아옴 → 대기 (다시 시작 창 없음)", "", "화면", "")
+                    CallLog.add(this, "운행", "콜 대기 화면으로 돌아옴 → 대기, 재시작 창", "", "화면", "")
+                    askRestart()
                 } else {
                     CallLog.add(this, "운행", "도착알림 화면 없이 콜 목록으로 돌아옴 → 수락 실패로 보고 콜 찾기를 다시 시작", "", "화면", "")
                     startRun()
@@ -416,6 +431,7 @@ class CallService : AccessibilityService() {
      * ■ 누른 것과 같은 길 + 운행 중 표시·운행 지켜보기도 끈다.
      */
     fun stopAll() {
+        closeRestartAsk()
         stoppedOnAssigned = true
         stopRun()
         stopWatch()

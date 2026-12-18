@@ -432,10 +432,11 @@ class MainActivity : Activity() {
             "앱 동작" to listOf(
                 "시작" to "콜 리스트에 직접 들어간 뒤 ▶를 누릅니다. 바로콜은 콜 앱을 열거나 '콜 리스트'를 대신 누르지 않습니다.",
                 "찾는 순서" to "새로고침 → 팝업은 확인을 눌러 상세에서 판정 → 콜카드는 무조건 눌러 상세에서 판정 → 목록에서 맞을 만한 콜을 눌러 상세에서 판정합니다.",
+                "새로고침 간격" to "새로고침 버튼을 누르는 간격입니다(1~10초, 기본 3초). 눌렀다는 것을 들키지 않게 실제로는 여기에 0~1초가 더 붙습니다.",
                 "자동 닫기" to "안 맞는 콜과 창만 띄워 두는 콜은 정한 시간(기본 3초) 보여 준 뒤 닫습니다. 직접 다른 콜로 바꿔 열면 시간을 처음부터 다시 셉니다.",
                 "귀가지원콜" to "귀가지원콜 창은 알아보기만 하고 아무것도 누르지 않습니다. 수락·거절은 직접 누릅니다.",
                 "본 콜" to "상세에서 본 콜은 5분 동안 다시 열지 않습니다. 금액이 오르면 다시 엽니다.",
-                "수락 뒤" to "수락하면 찾기를 멈추고 플로팅 메뉴에 '운행 중'이 표시됩니다. 접었다 펴도 계속 보입니다. 운행이 끝나면 대기 상태가 되고, 다시 시작은 ▶를 직접 누릅니다.",
+                "수락 뒤" to "수락하면 찾기를 멈추고 플로팅 메뉴에 '운행 중'이 표시됩니다. 접었다 펴도 계속 보입니다. 운행이 끝나면 대기 상태가 되고 '바로콜을 재시작 하시겠습니까?' 창이 뜹니다. 재시작을 누르면 다시 시작하고 취소는 닫기만 합니다.",
                 "플로팅 메뉴 위치 초기화" to "메뉴가 화면 밖으로 숨었을 때 누르면 처음 자리(오른쪽 위쪽)로 돌아옵니다. 저장을 누르지 않아도 바로 적용됩니다.",
                 "설정 프리셋" to "메인 화면에서 현재 설정 전체(지도 칸·지도 세팅 포함)를 이름을 붙여 저장해 두고, 이름 버튼을 누르면 바로 그 설정으로 바뀝니다. 불러오거나 저장한 프리셋이 ●로 표시되고, 설정을 고치면 '수정됨'이 뜹니다. '저장' 버튼은 확인 후 현재 설정을 그 프리셋에 바로 덮어씁니다(자동 저장은 아닙니다). 수정한 채 다른 프리셋을 누르면 수정이 사라진다고 먼저 묻습니다. 길게 누르면 덮어쓰기·이름 바꾸기·삭제. 카카오·티맵 수동 수락 스위치는 바뀌지 않습니다. 폰에만 저장됩니다.",
                 "설정 공유" to "기본 설정 맨 아래(앱 동작) 단추입니다. 콜수락지도·지역·요금 등 설정 전체를 파일 하나로 주고받습니다. '설정 가져오기'는 현재 설정을 바꾸지 않고 이름을 정해 새 프리셋으로 넣은 뒤 '바로 적용할까요?'를 묻습니다(같은 이름이면 덮어쓸지 확인). PC에서 칠한 칸 파일은 확인 후 칸만 바꿉니다.",
@@ -472,6 +473,7 @@ class MainActivity : Activity() {
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
+            "새로고침 간격" to "${c.refreshMs / 1000}초",
             "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
             "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
             "구간 할인·할증" to (if (c.stepDownOn && c.discounts.isNotEmpty()) Config.discountPlan(c.discounts).joinToString("\n") { (if (it.from == it.to) "${it.from}분" else "${it.from}~${it.to}분") + (if (it.plus) " 할증 " else " 할인 ") + "${Math.round(it.price / Discount.STEP.toDouble()).toInt().coerceAtLeast(1)}단계" }.ifEmpty { "안 함" } else "안 함"),
@@ -1140,6 +1142,7 @@ class MainActivity : Activity() {
         }
         c.discounts.forEach { addDiscountRow(it) }
         var refreshApps = c.refreshApps
+        val refreshSec = numberField(c.refreshMs / 1000)
         val closeSec = numberField(c.closeSec.toLong())
         // 새로고침 앱: 카카오·티맵 체크박스 (둘 다 체크 = 0.2초 차이로 하나씩). 둘 다 끄면 마지막 것을 다시 켬
         val appBoxes = mutableListOf<CheckBox>()
@@ -1231,6 +1234,7 @@ class MainActivity : Activity() {
                 addView(fixedBox, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("앱 동작", 0xFFECEAE6.toInt()) {
+                addView(inlineRow("새로고침 간격", refreshSec, "초", 72), lp(MATCH, WRAP))
                 addView(inlineRow("자동 닫기", closeSec, "초", 72), lp(MATCH, WRAP))
                 addView(fieldLabel("새로고침"))
                 addView(appGroup, lp(MATCH, WRAP))
@@ -1331,6 +1335,7 @@ class MainActivity : Activity() {
                 c.ruralFareOn = ruralFareOn
                 c.ruralFare = ruralFareField.longValue(Config.RURAL_FARE.toLong(), 0, 100_000).toInt()
                 c.refreshApps = refreshApps
+                c.refreshMs = refreshSec.longValue(3, 1, 10) * 1000L
                 c.closeSec = closeSec.longValue(3, 1, 30).toInt()
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
                 c.baseMinutes = baseMinField.longValue(0, 0, 10_000).toDouble()
