@@ -1199,7 +1199,16 @@ class MainActivity : Activity() {
         val box = vbox(10).apply {
             setPadding(dp(16), dp(4), dp(16), dp(8))
             addView(group("요금설정", 0xFFE6EEF8.toInt()) {
-                addView(inlineRow("최대 출발지 거리", km, "km", 72), lp(MATCH, WRAP))
+                addView(inlineRow("최대 출발지 거리", km, "km", 72).apply {
+                    // 아래(−)·위(＋) 단추: 한 번에 100m(0.1km). 직접 입력도 그대로 (선우)
+                    fun step(d: Double) {
+                        val cur = km.text.toString().trim().toDoubleOrNull() ?: 0.0
+                        val v = (Math.round((cur + d) * 10) / 10.0).coerceIn(0.1, 1000.0)
+                        km.setText(Text.km(v))
+                    }
+                    addView(pillButton("−", Palette.SOFT, Palette.ACCENT, heightDp = 44) { step(-0.1) }, 1, lp(dp(44), dp(44)))
+                    addView(pillButton("＋", Palette.SOFT, Palette.ACCENT, heightDp = 44) { step(0.1) }, lp(dp(44), dp(44)).apply { marginStart = dp(6) })
+                }, lp(MATCH, WRAP))
                 // 기본요금: '[5]분까지 [12000]원' 한 줄 (선우)
                 addView(fieldLabel("기본요금"))
                 addView(hbox(6).apply {
