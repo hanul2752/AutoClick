@@ -269,12 +269,8 @@ class MainActivity : Activity() {
         val ring = FrameLayout(context).apply {
             clipChildren = false
             clipToPadding = false
-            // 후광 (깊이감 디자인): 겹겹의 옅은 원. 작동 중이면 예전처럼 진한 테두리 빛.
-            background = if (running) oval(0, dp(7), if (test) TEST_GLOW else LIVE_GLOW)
-            else android.graphics.drawable.LayerDrawable(arrayOf<Drawable>(
-                oval((if (test) TEST_GREEN else Palette.ACCENT) and 0xFFFFFF or 0x0D000000),
-                oval((if (test) TEST_GREEN else Palette.ACCENT) and 0xFFFFFF or 0x14000000),
-            )).apply { setLayerInset(1, dp(9), dp(9), dp(9), dp(9)) }
+            // 원래 평면 마크 그대로 (2.54.0): 후광은 옅은 테두리 원. 작동 중이면 진한 테두리 빛.
+            background = oval(0, dp(7), if (running) (if (test) TEST_GLOW else LIVE_GLOW) else soft)
             val playing = svc?.showing == true
             // 퍼지는 후광 (선우 12-18): 작동 중일 때만, 3겹이 2.4초 주기로 0.8초씩 늦게 마크에서 바깥으로 퍼지며 옅어진다.
             if (running && android.animation.ValueAnimator.areAnimatorsEnabled()) {
@@ -315,16 +311,12 @@ class MainActivity : Activity() {
                     override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
                 }
                 clipToOutline = true
-                // 마크 아래 부드러운 그림자 (마크 모양·색은 그대로)
-                lift(10f, if (test) TEST_GREEN else Palette.SHADOW_RED, 0x73)
                 contentDescription = if (playing) "메뉴 닫기" else "바로콜 시작하기"
                 setOnClickListener { toggleMenu() }
                 addView(StateIcon(context, dp(8).toFloat()).apply {
                     shape = StateIcon.Shape.MARK
                     color = Palette.ON_DARK
                     this.markBg = markBg
-                    depth = true
-                    noBoltEdge = true
                     blinkMs = 1600L // 번개 반짝임: 1.6초 주기로 천천히, 100%↔35% (선우 12-18)
                     blinkMin = 0.35f
                     blink = running
