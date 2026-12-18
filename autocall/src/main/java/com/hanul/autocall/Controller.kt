@@ -183,37 +183,27 @@ class Controller(private val service: CallService) {
     /**
      * 접힌 동그라미의 상태 모양 (선우 요청): 찾는 중 바로콜 마크(번개 반짝임), 운행 중 ⏸,
      * 시작 전·정지는 바로콜 마크(번개 반짝이지 않음). 빨간 바탕에 흰색.
-     * 새로고침을 못 찾으면 예전처럼 '못찾음' 글자.
+     * 새로고침을 못 찾아도 찾는 중과 똑같이 번개 반짝임 (도는 테두리·'못찾음' 글자 없음, 선우 12-18).
      */
     private fun showState() {
         if (!shown) return
-        if (running && notFound) {
-            bubbleSpin.visibility = View.VISIBLE
-            bubbleIcon.visibility = View.GONE
-            bubbleText.visibility = View.VISIBLE
-            bubbleText.text = "못찾음"
+        // 운행 중이면 일시정지(⏸) 대신 '운행 중' 글자 (선우 12-17). 접었다 펴도 운행 중인 동안 계속 보인다.
+        val tripNow = !running && trip
+        bubbleText.visibility = if (tripNow) View.VISIBLE else View.GONE
+        if (tripNow) {
+            bubbleText.text = "운행중"
             bubbleText.textSize = 12f * sc
             bubbleText.maxLines = 1
             bubbleText.setTextColor(Palette.ON_DARK)
-        } else {
-            // 운행 중이면 일시정지(⏸) 대신 '운행 중' 글자 (선우 12-17). 접었다 펴도 운행 중인 동안 계속 보인다.
-            val tripNow = !running && trip
-            bubbleText.visibility = if (tripNow) View.VISIBLE else View.GONE
-            if (tripNow) {
-                bubbleText.text = "운행중"
-                bubbleText.textSize = 12f * sc
-                bubbleText.maxLines = 1
-                bubbleText.setTextColor(Palette.ON_DARK)
-            }
-            // 운행 중에도 바로콜 마크는 그대로 두고, 그 가운데에 글자만 얹는다 (선우 12-17). 마크 위에서 읽히게 글자에만 어두운 그림자.
-            bubbleText.setShadowLayer(if (tripNow) sdp(3).toFloat() else 0f, 0f, 0f, 0xFF000000.toInt())
-            bubbleIcon.visibility = View.VISIBLE
-            bubbleIcon.shape = StateIcon.Shape.MARK
-            bubbleIcon.blink = running
-            bubbleIcon.color = Palette.ON_DARK
-            // 바로콜 마크는 아이콘만 (테두리 없이, 선우).
-            bubbleSpin.visibility = View.GONE
         }
+        // 운행 중에도 바로콜 마크는 그대로 두고, 그 가운데에 글자만 얹는다 (선우 12-17). 마크 위에서 읽히게 글자에만 어두운 그림자.
+        bubbleText.setShadowLayer(if (tripNow) sdp(3).toFloat() else 0f, 0f, 0f, 0xFF000000.toInt())
+        bubbleIcon.visibility = View.VISIBLE
+        bubbleIcon.shape = StateIcon.Shape.MARK
+        bubbleIcon.blink = running
+        bubbleIcon.color = Palette.ON_DARK
+        // 바로콜 마크는 아이콘만 (테두리 없이, 선우).
+        bubbleSpin.visibility = View.GONE
         // 수동 수락 모드는 메인 화면과 같은 녹색 (선우 12-17).
         val manual = ConfigStore.get(ctx).let { it.practice || it.tmapPractice }
         bubble.background = oval(if (manual) MANUAL_GREEN else Palette.RED)
