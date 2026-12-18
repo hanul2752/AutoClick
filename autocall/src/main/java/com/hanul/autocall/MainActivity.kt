@@ -533,7 +533,7 @@ class MainActivity : Activity() {
             ),
             "상세 설정" to listOf(
                 "상세 설정" to if (c.detailOn) "켜짐" else "꺼짐",
-                "선호도착지" to (Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" } + (if (c.preferKm > 0) " · 추가 +${Text.km(c.preferKm)}km" else "")),
+                "선호도착지" to (Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" } + (if (c.preferKm > 0) " · 추가 ${Text.km(c.preferKm)}km" else "")),
                 "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
                 "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
                 "시내로 보기" to Text.words(c.city).joinToString(", ").ifEmpty { "없음" },
@@ -556,8 +556,13 @@ class MainActivity : Activity() {
                 if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.EDGE) }, lp(MATCH, 1))
                 addView(hbox(12).apply {
                     setPadding(0, dp(8), 0, dp(8))
-                    addView(label(k, 13f, Palette.TEXT2))
-                    addView(label(v, 13f, Palette.TEXT, BOLD).apply { gravity = Gravity.END }, lp(0, WRAP, 1f))
+                    addView(label(k, 13f, Palette.TEXT2), lp(0, WRAP, 1f))
+                    // 바꿀 수 있는 값은 옅은 분홍 칩 + 붉은 테두리로 (그냥 글씨처럼 보이지 않게, 선우 12-18)
+                    addView(label(v, 13f, Palette.TEXT, BOLD).apply {
+                        gravity = Gravity.END
+                        background = inputBg(10)
+                        setPadding(dp(10), dp(4), dp(10), dp(4))
+                    }, lp(WRAP, WRAP).apply { marginStart = dp(12) })
                 }, lp(MATCH, WRAP))
             }
         }
@@ -1044,7 +1049,7 @@ class MainActivity : Activity() {
     /** 좁은 입력 칸: 흰 바탕, 가운데 정렬, 옆 여백 작게 (숫자가 잘리지 않게). */
     private fun compact(e: EditText) {
         e.tag = COMPACT
-        e.background = roundRect(Palette.CARD, dp(14).toFloat())
+        e.background = inputBg()
         e.setPadding(dp(4), dp(10), dp(4), dp(10))
         e.minHeight = dp(48)
         e.gravity = Gravity.CENTER
@@ -1345,7 +1350,7 @@ class MainActivity : Activity() {
             if (v === discountBox) return // 구간 할인 칸은 좁아서 따로 여백을 정함
             if (v is EditText && v.tag == COMPACT) return // 좁은 칸은 compact()가 정함
             if (v is EditText) {
-                v.background = roundRect(Palette.CARD, dp(14).toFloat())
+                v.background = inputBg()
                 v.setPadding(dp(14), dp(10), dp(14), dp(10))
                 v.minHeight = dp(48)
             } else if (v is android.view.ViewGroup) for (i in 0 until v.childCount) whiten(v.getChildAt(i))
@@ -1397,7 +1402,7 @@ class MainActivity : Activity() {
             addView(whiteBox {
                 addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
                 addView(prefField, lp(MATCH, WRAP))
-                addView(inlineRow("추가 거리 +", prefKm, "km", 72, 16f), lp(MATCH, WRAP))
+                addView(inlineRow("추가 거리", prefKm, "km", 72, 16f), lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(hbox(8).apply {
                 gravity = Gravity.CENTER_VERTICAL
