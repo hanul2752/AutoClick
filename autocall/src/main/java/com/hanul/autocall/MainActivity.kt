@@ -1247,14 +1247,11 @@ class MainActivity : Activity() {
         }
         drawFixed()
         // 비슷한 기능끼리 다섯 묶음, 묶음마다 배경 음영 (선우)
-        fun group(title: String, color: Int, action: String? = null, onAction: () -> Unit = {}, plain: Boolean = false, body: LinearLayout.() -> Unit) = vbox(2).apply {
-            // plain: 상세 설정처럼 바깥 카드가 이미 있는 묶음은 카드·제목 없이 내용만 (선우 12-18: 묶음 모양 통일)
-            if (!plain) {
-                asCard() // 묶음 바탕색([color])은 쓰지 않는다: 모두 같은 흰 카드 (깊이감 디자인)
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-            }
-            // 묶음 제목은 모두 빨강 20 굵게 (선우)
-            if (!plain) addView(if (action == null) label(title, 20f, Palette.ACCENT, HEAVY).apply { setPadding(0, 0, 0, dp(2)) }
+        fun group(title: String, color: Int, action: String? = null, onAction: () -> Unit = {}, body: LinearLayout.() -> Unit) = vbox(2).apply {
+            asCard() // 묶음 바탕색([color])은 쓰지 않는다: 모두 같은 흰 카드 (깊이감 디자인)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            // 큰 제목(1~5번)은 크게 (선우)
+            if (title.isNotEmpty()) addView(if (action == null) label(title, 20f, Palette.ACCENT, HEAVY).apply { setPadding(0, 0, 0, dp(2)) }
                 else sectionTitle(title, action, 20f, onAction).apply { (getChildAt(0) as? android.widget.TextView)?.setTextColor(Palette.ACCENT) }, lp(MATCH, WRAP))
             body()
         }
@@ -1361,15 +1358,13 @@ class MainActivity : Activity() {
         val detail = vbox(10).apply {
             setPadding(dp(10), dp(10), dp(10), dp(10))
             fun paint() {
-                // 다른 묶음과 같은 흰 카드(빨간 테두리 없음). 꺼지면 크림색으로 가라앉는다.
-                asCard()
-                if (!detailOn) background = roundRect(0xFFEFEBE4.toInt(), dp(Look.CARD_RADIUS).toFloat(), dp(1), Palette.LINE)
+                background = roundRect(if (detailOn) 0xFFFFF8F6.toInt() else 0xFFEFEBE4.toInt(), dp(22).toFloat(), dp(2), if (detailOn) Palette.ACCENT else 0xFFCFC8BD.toInt())
                 detailBody.alpha = if (detailOn) 1f else 0.4f
             }
             addView(hbox().apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(4), 0, 0, 0)
-                addView(label("상세 설정", 20f, Palette.ACCENT, HEAVY), lp(0, WRAP, 1f))
+                addView(label("상세 설정", 22f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
                 // 켜고 끄는 모양은 앱 전체에서 오른쪽 빨간 체크 하나 (선우 12-12)
                 addView(CheckBox(context).apply {
                     isChecked = detailOn
@@ -1390,7 +1385,7 @@ class MainActivity : Activity() {
         val dislikeBox = vbox(8)
         c.dislikes.forEach { addDislikeRow(dislikeBox, Text.words(it.places).joinToString(", "), it.price) }
         if (c.dislikes.isEmpty()) addDislikeRow(dislikeBox, "", 0)
-        detailBody.addView(group("", areaColor, plain = true) {
+        detailBody.addView(group("", areaColor) {
             // 선호(초록)와 비선호(빨강)는 제목 색으로 구분하고, 둘 다 흰 박스에 같은 모양으로 담는다 (선우).
             addView(subTitle("선호도착지", TEST_GREEN))
             addView(whiteBox {
@@ -1431,14 +1426,14 @@ class MainActivity : Activity() {
                 addView(this@MainActivity.fieldLabel("단어 · 쉼표로 여러 개"))
                 addView(never, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
-            // 시내로 보기도 같은 작은 제목 + 박스 (따로 큰 제목 없음)
-            addView(subTitle("시내로 보기"))
+        }, lp(MATCH, WRAP))
+        whiten(never)
+        detailBody.addView(group("시내로 보기", areaColor) {
             addView(whiteBox {
                 addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
                 addView(cityField, lp(MATCH, WRAP))
-            }, lp(MATCH, WRAP))
+            }, lp(MATCH, WRAP).apply { topMargin = dp(6) })
         }, lp(MATCH, WRAP))
-        whiten(never)
         // 앱 동작은 상세 설정 밖, 늘 적용 (선우)
         box.addView(detail, lp(MATCH, WRAP).apply { topMargin = dp(6) })
         box.addView(groups[2], lp(MATCH, WRAP).apply { topMargin = dp(6) })
