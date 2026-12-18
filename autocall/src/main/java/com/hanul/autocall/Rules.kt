@@ -44,6 +44,15 @@ data class Discount(val from: Int, val to: Int, val price: Int, val on: Boolean 
     /** 부호가 든 금액: 할증은 +, 할인은 -. */
     val signed: Int get() = if (plus) price else -price
     fun text() = (if (from == to) "${from}분" else "${from}~${to}분") + " " + (if (plus) "+" else "-") + "%,d원".format(price)
+
+    companion object {
+        /** 구간 금액은 1·2·3단계 = 800·1,600·2,400원 (선우 12-18). */
+        const val STEP = 800
+        /** 금액에 가장 가까운 단계 (1~3). */
+        fun stepOf(price: Int): Int = Math.round(price / STEP.toDouble()).toInt().coerceIn(1, 3)
+        /** 예전에 800원 단위가 아니게 저장된 금액을 가까운 단계 금액으로 맞춘다. */
+        fun snap(price: Int): Int = stepOf(price) * STEP
+    }
 }
 
 /** 설정. */
@@ -306,7 +315,7 @@ class Config(
             if (o.optInt("v", 0) < 15) c.ruralFare = RURAL_FARE
             else o.optJSONArray("discounts")?.let { a ->
                 for (i in 0 until a.length()) a.optJSONObject(i)?.let { d ->
-                    c.discounts += Discount(d.optInt("from", 0).coerceAtLeast(0), d.optInt("to", 0).coerceAtLeast(0), d.optInt("price", 0).coerceAtLeast(0), d.optBoolean("on", true), d.optBoolean("plus", false))
+                    c.discounts += Discount(d.optInt("from", 0).coerceAtLeast(0), d.optInt("to", 0).coerceAtLeast(0), Discount.snap(d.optInt("price", 0).coerceAtLeast(0)), d.optBoolean("on", true), d.optBoolean("plus", false))
                 }
             }
             return c
