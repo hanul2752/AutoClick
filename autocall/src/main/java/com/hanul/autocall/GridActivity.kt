@@ -49,10 +49,6 @@ class GridActivity : Activity() {
             }
         }
 
-        /** 동·리마다 걸친 칸 (assets/dongs.tsv 그대로). */
-        @JavascriptInterface
-        fun dongs(): String = runCatching { assets.open("dongs.tsv").bufferedReader().use { it.readText() } }.getOrDefault("")
-
         /** 실제 행정동 경계 (assets/adm.json, 통계청 SGIS·vuski/admdongkor). */
         @JavascriptInterface
         fun adm(): String = runCatching { assets.open("adm.json").bufferedReader().use { it.readText() } }.getOrDefault("[]")
