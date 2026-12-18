@@ -39,7 +39,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tab = (savedInstanceState?.getInt("tab") ?: 0).coerceIn(0, 2)
+        tab = (savedInstanceState?.getInt("tab") ?: 0).coerceIn(0, 4)
         content = vbox(14).apply { setPadding(dp(20), dp(24), dp(20), dp(24)) }
         scroll = ScrollView(this).apply {
             clipToPadding = true
@@ -129,15 +129,21 @@ class MainActivity : Activity() {
         renderTabs()
         when (tab) {
             0 -> {
-                content.addView(header("바로콜", Updater.currentVersion(this)))
+                content.addView(homeHeader())
                 (Updater.state as? Updater.State.Ready)?.let { content.addView(updateCard(it.release.version)) }
                 if (CallService.instance == null) content.addView(serviceCard())
                 content.addView(startCard())
                 content.addView(presetCard())
                 content.addView(commonCard())
                 content.addView(fareTableCard())
+            }
+            3 -> {
+                content.addView(backHeader("설정"))
                 content.addView(lookCard())
                 content.addView(shareCard())
+            }
+            4 -> {
+                content.addView(backHeader("기록"))
                 content.addView(logCard())
             }
             2 -> {
@@ -151,20 +157,22 @@ class MainActivity : Activity() {
 
     private fun renderTabs() {
         tabBar.removeAllViews()
-        val items = listOf("●" to "홈", "☰" to "자동수락지역", "💡" to "상세설명")
+        val items = listOf("⚙" to "설정", "☰" to "자동수락지역", "?" to "도움말")
         items.forEachIndexed { i, (icon, name) ->
-            val color = if (i == tab) Palette.ACCENT else Palette.TEXT2
+            // 탭 번호: 설정=3, 자동수락지역=1, 도움말=2
+            val target = when (i) { 0 -> 3; 1 -> 1; else -> 2 }
+            val color = if (target == tab) Palette.ACCENT else Palette.TEXT2
             tabBar.addView(vbox().apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(8), 0, dp(10))
                 background = pressable(roundRect(0, 0f))
                 isClickable = true
                 addView(label(icon, 18f, color, BOLD).apply { gravity = Gravity.CENTER })
-                addView(label(name, 12f, color, if (i == tab) HEAVY else MEDIUM).apply { gravity = Gravity.CENTER })
+                addView(label(name, 12f, color, if (target == tab) HEAVY else MEDIUM).apply { gravity = Gravity.CENTER })
                 setOnClickListener {
                     // 자동수락지역은 누르면 바로 지도가 열린다 (선우).
-                    if (i == 1) startActivity(android.content.Intent(this@MainActivity, GridActivity::class.java))
-                    else if (tab != i) { tab = i; render(); scroll.scrollTo(0, 0) }
+                    if (target == 1) startActivity(android.content.Intent(this@MainActivity, GridActivity::class.java))
+                    else if (tab != target) { tab = target; render(); scroll.scrollTo(0, 0) }
                 }
             }, lp(0, WRAP, 1f))
         }
@@ -176,6 +184,22 @@ class MainActivity : Activity() {
         gravity = Gravity.BOTTOM
         addView(label(title, 28f, Palette.TEXT, HEAVY).apply { letterSpacing = -0.02f })
         if (sub.isNotEmpty()) addView(label(sub, 14f, Palette.TEXT2, BOLD).apply { setPadding(0, 0, 0, dp(5)) })
+    }
+
+    /** 메인 머리: 바로콜·버전, 오른쪽 위에 기록 한 칸 (시안). */
+    private fun homeHeader() = hbox(8).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(header("바로콜", Updater.currentVersion(this@MainActivity)), lp(0, WRAP, 1f))
+        addView(pillButton("기록 ▤", Palette.CARD, Palette.TEXT, heightDp = 40) { tab = 4; render(); scroll.scrollTo(0, 0) }
+            .apply { setPadding(dp(16), 0, dp(16), 0) }, lp(WRAP, dp(40)))
+    }
+
+    private fun backHeader(title: String) = hbox(8).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(label("‹ $title", 24f, Palette.TEXT, HEAVY).apply {
+            isClickable = true
+            setOnClickListener { tab = 0; render(); scroll.scrollTo(0, 0) }
+        })
     }
 
     private fun sectionTitle(title: String, action: String?, size: Float = 17f, onAction: () -> Unit = {}) = hbox().apply {
@@ -243,6 +267,11 @@ class MainActivity : Activity() {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
                     setColor(markBg)
                 })
+                // 완전한 원형으로 잘라 팔각형처럼 보이지 않게 (선우 12-18)
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
+                }
+                clipToOutline = true
                 contentDescription = if (playing) "메뉴 닫기" else "바로콜 시작하기"
                 setOnClickListener { toggleMenu() }
                 addView(StateIcon(context, dp(12).toFloat()).apply {
