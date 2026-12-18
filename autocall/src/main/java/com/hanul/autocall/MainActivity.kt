@@ -580,29 +580,29 @@ class MainActivity : Activity() {
     private fun showFareTable() {
         val rows = cfg.fareTable()
         val rural = rows.any { it.ruralFare != null }
-        // 글씨는 크게(분·요금 17~18, 기준·조정 14, 머리글 13), 줄 간격은 좁게 (선우 12-18).
-        fun cell(text: String, w: Float, color: Int = Palette.TEXT, face: Typeface = Typeface.DEFAULT, end: Boolean = false, size: Float = 14f) =
+        // 글씨는 전부 크고 굵게(분 20, 요금 21, 기준·조정·시외 17, 머리글 16), 줄 간격은 좁게 (선우 12-18).
+        fun cell(text: String, w: Float, color: Int = Palette.TEXT, face: Typeface = BOLD, end: Boolean = false, size: Float = 17f) =
             label(text, size, color, face).apply {
                 // 적용된 설정이 둘 이상이면 줄을 바꿔 여러 줄, 한 줄 안에서는 칸에 맞춰 글씨를 줄임
                 maxLines = text.count { it == '\n' } + 1
                 if (end) gravity = Gravity.END
                 setLineSpacing(0f, 1.1f)
                 // 칸보다 길면 글씨를 줄여 한 줄에 맞춘다 (최소 10sp).
-                setAutoSizeTextTypeUniformWithConfiguration(10, size.toInt(), 1, TypedValue.COMPLEX_UNIT_SP)
+                setAutoSizeTextTypeUniformWithConfiguration(13, size.toInt(), 1, TypedValue.COMPLEX_UNIT_SP)
             }.let { it to w }
         fun line(a: Pair<TextView, Float>, b: Pair<TextView, Float>, c: Pair<TextView, Float>, pad: Int = 9) = hbox(8).apply {
             setPadding(0, dp(pad), 0, dp(pad))
             listOf(a, b, c).forEach { (v, w) -> addView(v, lp(0, WRAP, w)) }
         }
         val box = vbox().apply {
-            setPadding(dp(20), dp(4), dp(20), 0)
-            addView(line(cell("분", 1.3f, Palette.TEXT2, size = 13f), cell("기준표 · 구간 조정", 5f, Palette.TEXT2, size = 13f), cell("요금", 3f, Palette.TEXT2, end = true, size = 13f), pad = 4))
+            setPadding(dp(14), dp(4), dp(14), 0)
+            addView(line(cell("분", 1.3f, Palette.TEXT2, size = 16f), cell("기준표 · 구간 조정", 5f, Palette.TEXT2, size = 16f), cell("요금", 3f, Palette.TEXT2, end = true, size = 16f), pad = 4))
             rows.forEach { r ->
                 addView(View(context).apply { setBackgroundColor(Palette.EDGE) }, lp(MATCH, 1))
                 addView(line(
-                    cell("${r.minutes}", 1.3f, face = BOLD, size = 17f),
+                    cell("${r.minutes}", 1.3f, face = BOLD, size = 20f),
                     cell("기준 %,d".format(r.base) + (if (r.adjust != 0) "\n구간 ${if (r.adjust > 0) "할증 +" else "할인 -"}%,d".format(Math.abs(r.adjust)) else ""), 5f),
-                    cell("%,d원".format(r.fare), 3f, if (r.adjust != 0) Palette.ACCENT else Palette.TEXT, BOLD, end = true, size = 18f),
+                    cell("%,d원".format(r.fare), 3f, if (r.adjust != 0) Palette.ACCENT else Palette.TEXT, BOLD, end = true, size = 21f),
                 ))
                 r.ruralFare?.let {
                     addView(line(cell("", 1.3f), cell("시외", 5f, Palette.TEXT2), cell("+%,d원".format(it), 3f, Palette.TEXT2, end = true), pad = 5))
