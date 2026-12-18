@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 바로콜 아이콘: 운전대를 뚫고 가는 큰 번개. 바탕은 메뉴 동그라미와 같은 빨강(#E00000). 마스크에 잘리지 않게 0.9배로 가운데 정렬. -->
+<!-- 바로콜 아이콘: 운전대를 뚫고 가는 큰 번개 (모양은 원래 그대로). 바탕은 밝은 빨강 그라데이션(#FF3B30→#E0001A), 번개는 쨍한 노랑 그라데이션. 마스크에 잘리지 않게 0.9배로 가운데 정렬. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <group android:pivotX="54" android:pivotY="54" android:scaleX="0.9" android:scaleY="0.9">
@@ -9,8 +10,15 @@
         <path android:fillColor="#00000000" android:strokeColor="#FFF5F2EC" android:strokeWidth="7"
             android:strokeLineCap="round"
             android:pathData="M23,54L42,54M66,54L85,54M54,66L54,87" />
-        <path android:fillColor="#FFE00000" android:strokeColor="#FFE00000" android:strokeWidth="10"
+        <path android:fillColor="#FFF01D25" android:strokeColor="#FFF01D25" android:strokeWidth="10"
             android:strokeLineJoin="round" android:pathData="M66,14L32,60L52,60L42,94L78,46L58,46Z" />
-        <path android:fillColor="#FFF2C94C" android:pathData="M66,14L32,60L52,60L42,94L78,46L58,46Z" />
+        <path android:pathData="M66,14L32,60L52,60L42,94L78,46L58,46Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="14" android:endX="0" android:endY="94">
+                    <item android:offset="0" android:color="#FFFFE033" />
+                    <item android:offset="1" android:color="#FFFFB800" />
+                </gradient>
+            </aapt:attr>
+        </path>
     </group>
 </vector>

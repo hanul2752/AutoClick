@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 팝업·대화상자 바탕: 흰색, 큰 모서리, 가는 선 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#FFFFFFFF" />
+    <corners android:radius="24dp" />
+    <stroke android:width="1dp" android:color="#FFF0EBE2" />
+</shape>
