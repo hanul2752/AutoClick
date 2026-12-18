@@ -12,6 +12,8 @@ html,body{margin:0;height:100%;background:#F5F2EC;color:#24211D;font:15px/1.4 sy
 button{flex:1;font:inherit;font-size:14px;white-space:nowrap;font-weight:700;border:0;border-radius:999px;min-height:44px;background:#fff;color:#24211D;box-shadow:0 1px 2px #0002}
 button.on{background:#24211D;color:#fff}
 button.edit.on{background:#E00000}
+button.dong.on{background:#C8461F;color:#fff}
+button.dong:disabled{opacity:.4}
 .dl{background:none;border:0;box-shadow:none;color:#000;font-weight:800;font-size:12px;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;pointer-events:none}
 #sets{position:absolute;left:10px;right:10px;bottom:120px;z-index:1100;background:#fff;border-radius:16px;padding:10px;box-shadow:0 2px 8px #0004;display:none;max-height:55%;overflow:auto}
 #sets .it{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #eee}
@@ -44,6 +46,7 @@ button.save.done{opacity:.5}
   </div>
   <div class="row">
     <button id="close">닫기</button>
+    <button id="dong" class="dong on">동단위 색칠하기</button>
     <button id="save" class="save done">저장됨</button>
   </div>
 </div>
@@ -56,6 +59,7 @@ const boundsOf=id=>{const [r,c]=id.split(':').map(Number);return [[LAT0+r*DLAT,L
 
 let saved=new Set(), cells=new Set();
 let editing=false;
+let dongOn=true; try{ dongOn=localStorage.getItem('dongOn')!=='0' }catch(e){}
 try{ (JSON.parse(window.Android?Android.load():'[]')||[]).forEach(id=>{saved.add(id);cells.add(id)}) }catch(e){}
 
 const map=L.map('map',{doubleClickZoom:false,zoomControl:false,attributionControl:true,tap:true}).setView([36.635,127.47],13);
@@ -82,11 +86,12 @@ function show(){
 function set(id,on){ if(on){ if(!cells.has(id)){cells.add(id);draw(id)} } else if(cells.has(id)){cells.delete(id);undraw(id)} }
 
 // 칸을 한 번 누르면 칠하고, 한 번 더 누르면 지운다. 지도는 손가락으로 끌고 두 손가락으로 확대·축소.
-// 편집모드를 켜야만 칠할 수 있다. 행정구역 경계(주황색 선) 안을 누르면 그 동·리의 칸(경계가 지나가는 칸 포함)을 모두 칠하거나 지우고,
+// 편집모드를 켜야만 칠할 수 있다. '동단위'가 켜져 있으면 행정구역 경계(주황색 선) 안을 누를 때 그 동·리의 칸(경계가 지나가는 칸 포함)을 모두 칠하거나 지우고,
 // 경계 정보가 없는 곳은 칸 하나씩 칠한다.
 map.on('click',e=>{
   if(!editing||map.getZoom()<12)return;
-  const a=adm.length?admAt(e.latlng.lat,e.latlng.lng):null;
+  const a=(dongOn&&adm.length)?admAt(e.latlng.lat,e.latlng.lng):null;
+  if(dongOn&&adm.length&&!a) tip('이곳은 경계 정보가 없어 칸 하나씩 칠해요');
   if(a){
     const all=admCells(a); const on=all.length>0&&all.every(c=>cells.has(c));
     all.forEach(c=>set(c,!on)); show(); return;
@@ -154,6 +159,14 @@ function mode(){
   document.getElementById('tip').style.display=editing?'none':'block';
 }
 document.getElementById('edit').onclick=()=>{ editing=!editing; mode() };
+// 동단위 색칠하기: 켬=동·리 전체를 한 번에, 끔=칸 하나씩. 경계 정보가 없으면 쓸 수 없다.
+function dongMode(){
+  const b=document.getElementById('dong'), ok=adm.length>0;
+  b.disabled=!ok; b.classList.toggle('on',ok&&dongOn);
+  b.textContent=!ok?'동단위(경계 없음)':(dongOn?'동단위 켬':'동단위 끔');
+}
+document.getElementById('dong').onclick=()=>{ dongOn=!dongOn; try{localStorage.setItem('dongOn',dongOn?'1':'0')}catch(e){} dongMode(); tip(dongOn?'동·리 단위로 한꺼번에 칠해요':'칸 하나씩 칠해요') };
+dongMode();
 mode(); drawAdm();
 
 // ---- 현재위치 ----
