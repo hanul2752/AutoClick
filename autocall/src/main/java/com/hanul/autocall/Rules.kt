@@ -149,6 +149,9 @@ class Config(
     /** 귀환모드 스위치 (메인 화면). 끄면 귀환모드 지역은 쓰지 않고 일반 판정만 한다. */
     var returnOn: Boolean = true
 
+    /** 운행이 끝난 뒤 '바로콜을 재시작 하시겠습니까?' 창 켜기/끄기 (앱 동작, 선우 12-18). 기본 켜짐. */
+    var restartAskOn: Boolean = true
+
     /**
      * 선호도착지 추가 거리 (선우, 12-11): 선호도착지 콜은 최대 출발지 거리보다 [preferKm]km 더 멀어도 잡는다.
      * 금액은 보통 콜과 같음(구간 할인 그대로). 0이면 안 씀.
@@ -207,7 +210,7 @@ class Config(
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeOpen", manualOpen).put("excludeAffiliate", manualAffiliate)
         .put("tmapPractice", tmapPractice).put("closeSec", closeSec).put("refreshSec", (refreshMs / 1000).toInt()).put("ruralFareOn", ruralFareOn)
-        .put("returnOn", returnOn)
+        .put("returnOn", returnOn).put("restartAskOn", restartAskOn)
         .put("stepDownOn", stepDownOn).put("ruralFare", ruralFare)
         .put("preferKm", preferKm).put("detailOn", detailOn)
         .put("nearPrice", nearPrice)
@@ -304,6 +307,7 @@ class Config(
             c.ruralFareOn = o.optBoolean("ruralFareOn", false)
             c.city = o.optString("city", "")
             c.returnOn = o.optBoolean("returnOn", true)
+            c.restartAskOn = o.optBoolean("restartAskOn", true)
             c.stepDownOn = o.optBoolean("stepDownOn", true)
             // 탈출모드를 없앴다: 탈출모드가 켜진 채 저장된 설정은 켜기 전 값(구간 할인·할증, 시외 할증)으로 되돌려 읽는다.
             if (o.optBoolean("escapeOn", false)) runCatching { JSONObject(o.optString("escapeSaved", "")) }.getOrNull()?.let { back ->
