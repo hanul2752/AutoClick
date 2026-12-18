@@ -63,7 +63,7 @@ class Config(
     var never: String = DEFAULT_NEVER,
     /** 맞는 콜이 없을 때 누를 버튼 글자와 간격. */
     var refreshText: String = "새로고침",
-    /** 새로고침 간격은 3초로 고정 (설정에서 바꾸지 않음). */
+    /** 새로고침 간격(ms). 앱 설정에서 1~10초(기본 3초)로 고르고, 실제로는 여기에 0~1초가 더해진다. */
     var refreshMs: Long = REFRESH_MS,
     /** 선호 도착지: 맞는 콜이 여럿이면 이 지역으로 가는 콜부터 연다 (쉼표로 여러 개). */
     var preferred: String = "",
@@ -206,7 +206,7 @@ class Config(
         .put("cells", JSONArray().apply { cells.forEach { put(it) } })
         .put("dislikes", JSONArray().apply { dislikes.forEach { put(it.toJson()) } })
         .put("refreshApps", refreshApps).put("excludeOpen", manualOpen).put("excludeAffiliate", manualAffiliate)
-        .put("tmapPractice", tmapPractice).put("closeSec", closeSec).put("ruralFareOn", ruralFareOn)
+        .put("tmapPractice", tmapPractice).put("closeSec", closeSec).put("refreshSec", (refreshMs / 1000).toInt()).put("ruralFareOn", ruralFareOn)
         .put("returnOn", returnOn)
         .put("stepDownOn", stepDownOn).put("ruralFare", ruralFare)
         .put("preferKm", preferKm).put("detailOn", detailOn)
@@ -300,6 +300,7 @@ class Config(
             c.manualAffiliate = o.optBoolean("excludeAffiliate", false)
             c.tmapPractice = o.optBoolean("tmapPractice", true)
             c.closeSec = o.optInt("closeSec", 3).coerceIn(1, 30)
+            c.refreshMs = o.optInt("refreshSec", (REFRESH_MS / 1000).toInt()).coerceIn(1, 10) * 1000L
             c.ruralFareOn = o.optBoolean("ruralFareOn", false)
             c.city = o.optString("city", "")
             c.returnOn = o.optBoolean("returnOn", true)

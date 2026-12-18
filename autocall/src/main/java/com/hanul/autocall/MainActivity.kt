@@ -432,6 +432,7 @@ class MainActivity : Activity() {
             "앱 동작" to listOf(
                 "시작" to "콜 리스트에 직접 들어간 뒤 ▶를 누릅니다. 바로콜은 콜 앱을 열거나 '콜 리스트'를 대신 누르지 않습니다.",
                 "찾는 순서" to "새로고침 → 팝업은 확인을 눌러 상세에서 판정 → 콜카드는 무조건 눌러 상세에서 판정 → 목록에서 맞을 만한 콜을 눌러 상세에서 판정합니다.",
+                "새로고침 간격" to "새로고침 버튼을 누르는 간격입니다(1~10초, 기본 3초). 눌렀다는 것을 들키지 않게 실제로는 여기에 0~1초가 더 붙습니다.",
                 "자동 닫기" to "안 맞는 콜과 창만 띄워 두는 콜은 정한 시간(기본 3초) 보여 준 뒤 닫습니다. 직접 다른 콜로 바꿔 열면 시간을 처음부터 다시 셉니다.",
                 "귀가지원콜" to "귀가지원콜 창은 알아보기만 하고 아무것도 누르지 않습니다. 수락·거절은 직접 누릅니다.",
                 "본 콜" to "상세에서 본 콜은 5분 동안 다시 열지 않습니다. 금액이 오르면 다시 엽니다.",
@@ -472,6 +473,7 @@ class MainActivity : Activity() {
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
         val rows = listOf(
             "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
+            "새로고침 간격" to "${c.refreshMs / 1000}초",
             "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
             "기본요금" to "${minSec(c.baseMinutes)}까지 %,d원".format(c.basePrice),
             "구간 할인·할증" to (if (c.stepDownOn && c.discounts.isNotEmpty()) Config.discountPlan(c.discounts).joinToString("\n") { (if (it.from == it.to) "${it.from}분" else "${it.from}~${it.to}분") + (if (it.plus) " 할증 " else " 할인 ") + "${Math.round(it.price / Discount.STEP.toDouble()).toInt().coerceAtLeast(1)}단계" }.ifEmpty { "안 함" } else "안 함"),
@@ -1140,6 +1142,7 @@ class MainActivity : Activity() {
         }
         c.discounts.forEach { addDiscountRow(it) }
         var refreshApps = c.refreshApps
+        val refreshSec = numberField(c.refreshMs / 1000)
         val closeSec = numberField(c.closeSec.toLong())
         // 새로고침 앱: 카카오·티맵 체크박스 (둘 다 체크 = 0.2초 차이로 하나씩). 둘 다 끄면 마지막 것을 다시 켬
         val appBoxes = mutableListOf<CheckBox>()
@@ -1231,6 +1234,7 @@ class MainActivity : Activity() {
                 addView(fixedBox, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("앱 동작", 0xFFECEAE6.toInt()) {
+                addView(inlineRow("새로고침 간격", refreshSec, "초", 72), lp(MATCH, WRAP))
                 addView(inlineRow("자동 닫기", closeSec, "초", 72), lp(MATCH, WRAP))
                 addView(fieldLabel("새로고침"))
                 addView(appGroup, lp(MATCH, WRAP))
@@ -1331,6 +1335,7 @@ class MainActivity : Activity() {
                 c.ruralFareOn = ruralFareOn
                 c.ruralFare = ruralFareField.longValue(Config.RURAL_FARE.toLong(), 0, 100_000).toInt()
                 c.refreshApps = refreshApps
+                c.refreshMs = refreshSec.longValue(3, 1, 10) * 1000L
                 c.closeSec = closeSec.longValue(3, 1, 30).toInt()
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
                 c.baseMinutes = baseMinField.longValue(0, 0, 10_000).toDouble()
