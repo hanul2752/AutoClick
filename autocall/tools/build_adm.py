@@ -1,4 +1,5 @@
 # 행정동 경계(vuski/admdongkor, 통계청 SGIS 공공누리 1유형) → 충북·충남·세종만 단순화해 autocall/src/main/assets/adm.json
+# 리 경계는 build_li.py 가 adm.json 뒤에 덧붙인다 (이 스크립트는 동 경계만 새로 만든다: 돌리면 리가 빠지므로 build_li.py 를 이어서 돌릴 것)
 import json, sys, math
 src, out = sys.argv[1], sys.argv[2]
 TOL = 0.00006
