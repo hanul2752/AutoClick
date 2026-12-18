@@ -43,9 +43,13 @@ object Flow {
     /** 상세의 수락 버튼 (카카오 '수락'·'단독배정 수락', 티맵 '콜 수락하기'). 귀가지원콜 '자동수락'은 아님. */
     fun accept(s: Snapshot): Node? = CallReader.acceptButton(s) ?: CallReader.tmapAccept(s)
 
-    /** 상세의 닫기 버튼: 티맵은 그 앱의 '거절'·'닫기', 카카오는 '닫기'. */
+    /**
+     * 상세의 닫기 버튼: 티맵은 그 앱의 '거절'·'닫기', 카카오는 '닫기'.
+     * 카카오 프로 단독배정 상세(제휴콜 등)는 '닫기'가 없고 '넘기기'·'단독배정 수락'만 있다: '넘기기'로 닫는다.
+     * (12-18 19:29 기록: 닫기가 없어 뒤로 가기만 보냈는데 창이 안 닫혀 시간이 끝날 때까지 4초마다 다시 3초 판단함)
+     */
     fun close(s: Snapshot, accept: Node?, tmap: Boolean): Node? =
-        if (tmap) s.only(accept?.pkg).let { if (booster(accept)) it.button("닫기") else it.button("거절") ?: it.button("닫기") } else s.button("닫기")
+        if (tmap) s.only(accept?.pkg).let { if (booster(accept)) it.button("닫기") else it.button("거절") ?: it.button("닫기") } else s.button("닫기") ?: s.button("넘기기")
 
     /**
      * 티맵 부스터 콜 상세: 수락 버튼이 '부스터 콜 수락' (앞에 카운트다운 숫자가 붙을 수 있음, 선우 12-17 6번).
