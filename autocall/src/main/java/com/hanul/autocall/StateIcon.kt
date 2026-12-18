@@ -19,6 +19,10 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         set(v) { field = v; invalidate() }
 
     /** 마크의 번개를 반짝일지 (찾는 중일 때만, 선우). */
+    /** 반짝임 주기(ms)와 가장 어두울 때의 밝기. 기본은 예전 그대로(1초, 25%); 메인 큰 마크만 느리게 쓴다. */
+    var blinkMs: Long = 1000L
+    var blinkMin: Float = 0.25f
+
     var blink: Boolean = false
         set(v) { field = v; invalidate() }
 
@@ -88,8 +92,8 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         path.moveTo(x(66f), y(14f)); path.lineTo(x(32f), y(60f)); path.lineTo(x(52f), y(60f))
         path.lineTo(x(42f), y(94f)); path.lineTo(x(78f), y(46f)); path.lineTo(x(58f), y(46f)); path.close()
         // 반짝임: 1초마다 밝았다 흐려짐 (선우 12-12, 예전 1.2초). 반짝이지 않을 때는 늘 밝게.
-        val t = (android.os.SystemClock.uptimeMillis() % 1000L) / 1000f
-        val glow = if (blink) 0.25f + 0.75f * (0.5f + 0.5f * kotlin.math.cos(t * 2f * Math.PI.toFloat())) else 1f
+        val t = (android.os.SystemClock.uptimeMillis() % blinkMs) / blinkMs.toFloat()
+        val glow = if (blink) blinkMin + (1f - blinkMin) * (0.5f + 0.5f * kotlin.math.cos(t * 2f * Math.PI.toFloat())) else 1f
         // 번개 바깥 테두리: 번개 끝이 바깥 동그라미 밖으로 튀어나오지 않게 가늘게 (선우 12-17, 10 → 6).
         // 깊이감 마크는 바탕과 같은 그라데이션으로 칠해 바탕에 녹아 고리만 끊어 보이게 한다.
         // noBoltEdge(메인 화면 마크만)가 켜지면 번개 바깥 테두리를 그리지 않아 링이 번개 뒤로 이어진다 (선우 12-18).

@@ -115,7 +115,12 @@ class MainActivity : Activity() {
         render()
     }
 
+    /** 메인 마크 후광 애니메이션 (작동 중에만). 앱이 뒤로 가면 멈춘다. */
+    private val haloAnims = mutableListOf<android.animation.Animator>()
+
     override fun onPause() {
+        haloAnims.forEach { it.cancel() }
+        haloAnims.clear()
         CallService.removeListener(listener)
         Updater.removeListener(listener)
         CallLog.removeListener(listener)
@@ -249,6 +254,7 @@ class MainActivity : Activity() {
     /** B형 홈: 큰 바로콜 마크 하나. 누르면 플로팅 메뉴를 띄우고(또는 닫고) 콜 화면으로 돌아간다. */
     private fun startCard() = card(28, 20).apply {
         gravity = Gravity.CENTER_HORIZONTAL
+        clipChildren = false // 후광이 마크 밖으로 퍼질 때 잘리지 않게
         val svc = CallService.instance
         // 마크 위 좌우: 티맵 수동(왼쪽)·카카오 수동(오른쪽). 상태 글자('대기 중' 등)는 뺐다 (선우 12-18).
         addView(boxRow(
@@ -270,6 +276,35 @@ class MainActivity : Activity() {
                 oval((if (test) TEST_GREEN else Palette.ACCENT) and 0xFFFFFF or 0x14000000),
             )).apply { setLayerInset(1, dp(9), dp(9), dp(9), dp(9)) }
             val playing = svc?.showing == true
+            // 퍼지는 후광 (선우 12-18): 작동 중일 때만, 3겹이 2.4초 주기로 0.8초씩 늦게 마크에서 바깥으로 퍼지며 옅어진다.
+            if (running && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                val haloColor = if (test) TEST_GREEN else Palette.ACCENT
+                haloAnims.forEach { it.cancel() }
+                haloAnims.clear()
+                for (i in 0 until 3) {
+                    val h = View(context).apply {
+                        background = oval(haloColor and 0xFFFFFF or 0x1F000000, dp(3), haloColor and 0xFFFFFF or 0x66000000)
+                        alpha = 0f
+                    }
+                    addView(h, FrameLayout.LayoutParams(dp(126), dp(126), Gravity.CENTER))
+                    val a = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+                        h,
+                        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.55f),
+                        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.55f),
+                        android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 0.9f, 0f),
+                    ).apply {
+                        duration = 2400
+                        startDelay = i * 800L
+                        repeatCount = android.animation.ValueAnimator.INFINITE
+                        interpolator = android.view.animation.DecelerateInterpolator()
+                    }
+                    haloAnims += a
+                    addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                        override fun onViewAttachedToWindow(v: View) { if (!a.isStarted) a.start() }
+                        override fun onViewDetachedFromWindow(v: View) { a.cancel() }
+                    })
+                }
+            }
             addView(FrameLayout(context).apply {
                 background = pressable(android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
@@ -290,6 +325,8 @@ class MainActivity : Activity() {
                     this.markBg = markBg
                     depth = true
                     noBoltEdge = true
+                    blinkMs = 1600L // 번개 반짝임: 1.6초 주기로 천천히, 100%↔35% (선우 12-18)
+                    blinkMin = 0.35f
                     blink = running
                 }, FrameLayout.LayoutParams(MATCH, MATCH))
             }, FrameLayout.LayoutParams(dp(126), dp(126), Gravity.CENTER))
