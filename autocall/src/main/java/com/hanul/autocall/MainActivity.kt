@@ -434,6 +434,7 @@ class MainActivity : Activity() {
                 "찾는 순서" to "새로고침 → 팝업은 확인을 눌러 상세에서 판정 → 콜카드는 무조건 눌러 상세에서 판정 → 목록에서 맞을 만한 콜을 눌러 상세에서 판정합니다.",
                 "새로고침 간격" to "새로고침 버튼을 누르는 간격입니다(1~10초, 기본 3초). 눌렀다는 것을 들키지 않게 실제로는 여기에 0~1초가 더 붙습니다.",
                 "자동 닫기" to "안 맞는 콜과 창만 띄워 두는 콜은 정한 시간(기본 3초) 보여 준 뒤 닫습니다. 직접 다른 콜로 바꿔 열면 시간을 처음부터 다시 셉니다.",
+                "운행 끝난 뒤 재시작 창" to "켜 두면(기본) 운행이 끝나고 30초 뒤에 '바로콜을 재시작 하시겠습니까?' 창이 뜹니다. 끄면 창을 띄우지 않습니다.",
                 "귀가지원콜" to "귀가지원콜 창은 알아보기만 하고 아무것도 누르지 않습니다. 수락·거절은 직접 누릅니다.",
                 "본 콜" to "상세에서 본 콜은 5분 동안 다시 열지 않습니다. 금액이 오르면 다시 엽니다.",
                 "수락 뒤" to "수락하면 찾기를 멈추고 플로팅 메뉴에 '운행 중'이 표시됩니다. 접었다 펴도 계속 보입니다. 운행이 끝나면 대기 상태가 되고 30초 뒤에 '바로콜을 재시작 하시겠습니까?' 창이 뜹니다. 재시작을 누르면 다시 시작하고 취소는 닫기만 합니다.",
@@ -1055,6 +1056,7 @@ class MainActivity : Activity() {
         val nearPrice = numberField(c.nearPrice.toLong())
         var nearOn = c.nearOn
         var returnOn = c.returnOn
+        var restartAskOn = c.restartAskOn
         val baseMinField = numberField(Math.round(c.baseMinutes))
         var stepDownOn = c.stepDownOn
         // 구간 할인·할증 줄: 시작 분·끝 분·단계 1~3 (+ 추가로 여러 줄, 길게 눌러 지움). 종류 버튼: 할인(녹색)↔할증(빨강) (선우 12-18)
@@ -1245,6 +1247,7 @@ class MainActivity : Activity() {
             addView(group("앱 동작", 0xFFECEAE6.toInt()) {
                 addView(inlineRow("새로고침 간격", refreshSec, "초", 72), lp(MATCH, WRAP))
                 addView(inlineRow("자동 닫기", closeSec, "초", 72), lp(MATCH, WRAP))
+                addView(excludeRow("운행 끝난 뒤 재시작 창", restartAskOn, null, "") { restartAskOn = it }, lp(MATCH, WRAP))
                 addView(fieldLabel("새로고침"))
                 addView(appGroup, lp(MATCH, WRAP))
                 // 누르면 바로 적용 (저장 안 눌러도 됨, 선우 12-12)
@@ -1356,6 +1359,7 @@ class MainActivity : Activity() {
                 c.nearPrice = nearPrice.longValue(0, 0, 100_000_000).toInt()
                 c.nearOn = nearOn
                 c.returnOn = returnOn
+                c.restartAskOn = restartAskOn
                 c.dislikes.clear()
                 (0 until dislikeBox.childCount).forEach { i ->
                     val (places, price) = dislikeBox.getChildAt(i).tag as Pair<*, *>
