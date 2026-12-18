@@ -236,7 +236,7 @@ class MainActivity : Activity() {
         val markBg = if (test) TEST_GREEN else Palette.ACCENT
         val soft = if (test) TEST_SOFT else Palette.ACCENT_SOFT
         val ring = FrameLayout(context).apply {
-            background = oval(0, dp(5), if (running) (if (test) TEST_GLOW else LIVE_GLOW) else soft)
+            background = oval(0, dp(10), if (running) (if (test) TEST_GLOW else LIVE_GLOW) else soft)
             val playing = svc?.showing == true
             addView(FrameLayout(context).apply {
                 background = pressable(android.graphics.drawable.GradientDrawable().apply {
@@ -245,15 +245,16 @@ class MainActivity : Activity() {
                 })
                 contentDescription = if (playing) "메뉴 닫기" else "바로콜 시작하기"
                 setOnClickListener { toggleMenu() }
-                addView(StateIcon(context, dp(4).toFloat()).apply {
+                addView(StateIcon(context, dp(12).toFloat()).apply {
                     shape = StateIcon.Shape.MARK
                     color = Palette.ON_DARK
                     this.markBg = markBg
                     blink = running
                 }, FrameLayout.LayoutParams(MATCH, MATCH))
-            }, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER))
+            }, FrameLayout.LayoutParams(dp(180), dp(180), Gravity.CENTER))
         }
-        addView(ring, lp(dp(75), dp(75)).apply { topMargin = dp(8) })
+        // 마크 크기: 예전(지름 60dp)의 3배 (선우 12-18).
+        addView(ring, lp(dp(225), dp(225)).apply { topMargin = dp(8) })
         // 테스트 모드일 때 안내 글자는 삭제 (선우). 자동 수락일 때만 표시. 마크와 '바로콜 시작하기' 글자 사이에 둔다 (선우 12-17).
         if (!cfg.practice) addView(label("자동 수락 모드", 13f, Palette.ACCENT, HEAVY).apply {
             gravity = Gravity.CENTER
@@ -985,10 +986,14 @@ class MainActivity : Activity() {
         sampleRow.addView(sample)
         val reload = Runnable { CallService.instance?.reloadController() }
         fun later() { removeCallbacks(reload); postDelayed(reload, 400) }
-        addView(fieldLabel("누르는 자리 동그라미 크기"))
-        addView(slider(Prefs.MARKER_MIN, Prefs.MARKER_MAX, p.markerDp, { "${it}dp" }) { p.markerDp = it; paint(); sample.requestLayout() }, lp(MATCH, WRAP))
-        addView(fieldLabel("동그라미 투명도"))
-        addView(slider(0, 100, p.markerTransparency, { "$it%" }) { p.markerTransparency = it; paint() }, lp(MATCH, WRAP))
+        // 이름과 슬라이더를 한 줄에 (선우 12-18: 크기·투명도 설정칸이 너무 큼)
+        fun sliderRow(name: String, bar: LinearLayout) = hbox(6).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label(name, 13f, Palette.TEXT2, MEDIUM), lp(dp(84), WRAP))
+            addView(bar, lp(0, WRAP, 1f))
+        }
+        addView(sliderRow("자리 크기", slider(Prefs.MARKER_MIN, Prefs.MARKER_MAX, p.markerDp, { "${it}dp" }) { p.markerDp = it; paint(); sample.requestLayout() }), lp(MATCH, WRAP))
+        addView(sliderRow("자리 투명도", slider(0, 100, p.markerTransparency, { "$it%" }) { p.markerTransparency = it; paint() }), lp(MATCH, WRAP))
         // 떠 있는 메뉴 견본: 접힌 동그라미를 실제 크기·투명도로 바로 보여 준다 (선우).
         val menuBox = FrameLayout(context)
         val menuSample = FrameLayout(context).apply {
@@ -1002,10 +1007,8 @@ class MainActivity : Activity() {
             menuSample.alpha = Prefs.alphaFor(p.controllerTransparency)
         }
         paintMenu()
-        addView(fieldLabel("떠 있는 메뉴 크기"))
-        addView(slider(Prefs.SCALE_MIN, Prefs.SCALE_MAX, p.controllerScale, { "$it%" }) { p.controllerScale = it; paintMenu(); later() }, lp(MATCH, WRAP))
-        addView(fieldLabel("떠 있는 메뉴 투명도"))
-        addView(slider(0, 100, p.controllerTransparency, { "$it%" }) { p.controllerTransparency = it; paintMenu(); later() }, lp(MATCH, WRAP))
+        addView(sliderRow("메뉴 크기", slider(Prefs.SCALE_MIN, Prefs.SCALE_MAX, p.controllerScale, { "$it%" }) { p.controllerScale = it; paintMenu(); later() }), lp(MATCH, WRAP))
+        addView(sliderRow("메뉴 투명도", slider(0, 100, p.controllerTransparency, { "$it%" }) { p.controllerTransparency = it; paintMenu(); later() }), lp(MATCH, WRAP))
         sampleRow.addView(menuBox, lp(dp(54 * Prefs.SCALE_MAX / 100f), dp(54 * Prefs.SCALE_MAX / 100f)).apply { marginStart = dp(36) })
     }
 
