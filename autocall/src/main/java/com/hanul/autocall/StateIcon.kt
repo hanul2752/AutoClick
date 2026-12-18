@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.RadialGradient
-import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Paint
 import android.graphics.Path
@@ -33,7 +32,7 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         set(v) { field = v; invalidate() }
 
     private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val arcBox = RectF()
+    private var midColor = Palette.RED
 
     private fun blend(a: Int, b: Int, t: Float): Int {
         fun ch(x: Int, y: Int) = (x + (y - x) * t).toInt().coerceIn(0, 255)
@@ -46,6 +45,7 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         val rad = minOf(width, height) / 2f
         val top = if (markBg == Palette.RED) 0xFFFF3B30.toInt() else blend(markBg, 0xFFFFFFFF.toInt(), 0.14f)
         val bottom = if (markBg == Palette.RED) 0xFFE0001A.toInt() else blend(markBg, 0xFF000000.toInt(), 0.16f)
+        midColor = blend(top, bottom, 0.5f)
         disc.style = Paint.Style.FILL
         disc.shader = LinearGradient(0f, cy - rad, 0f, cy + rad, top, bottom, Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, rad, disc)
@@ -75,17 +75,15 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         fun x(v: Float) = cx + (v - 54f) * 0.9f * k
         fun y(v: Float) = cy + (v - 54f) * 0.9f * k
         if (depth) drawDisc(canvas, cx, cy)
-        // 흰 링은 3시·9시 방향만 뚫린 두 개의 반원 (선우 12-18). 운전대 막대(9·3·6시)는 뺐다.
+        // 모양은 원래 바로콜 마크 그대로: 링 + 운전대 막대(9·3·6시). 깊이감 마크만 붉은 그림자를 더한다 (선우 12-18).
         val shadowR = 2.4f * k
         line.color = color
-        line.style = Paint.Style.STROKE
         line.strokeWidth = 7f * 0.9f * k
         if (depth) line.setShadowLayer(shadowR, 0f, 1.8f * k, 0x66A00014)
-        val rr = 33f * 0.9f * k
-        arcBox.set(cx - rr, cy - rr, cx + rr, cy + rr)
-        // 안드로이드 각도는 3시가 0도, 시계 방향. 뚫린 폭은 둥근 끝을 감안해 48도.
-        canvas.drawArc(arcBox, 24f, 132f, false, line)
-        canvas.drawArc(arcBox, 204f, 132f, false, line)
+        canvas.drawCircle(cx, cy, 33f * 0.9f * k, line)
+        canvas.drawLine(x(23f), y(54f), x(42f), y(54f), line)
+        canvas.drawLine(x(66f), y(54f), x(85f), y(54f), line)
+        canvas.drawLine(x(54f), y(66f), x(54f), y(87f), line)
         line.clearShadowLayer()
         path.reset()
         path.moveTo(x(66f), y(14f)); path.lineTo(x(32f), y(60f)); path.lineTo(x(52f), y(60f))
@@ -93,10 +91,15 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         // 반짝임: 1초마다 밝았다 흐려짐 (선우 12-12, 예전 1.2초). 반짝이지 않을 때는 늘 밝게.
         val t = (android.os.SystemClock.uptimeMillis() % 1000L) / 1000f
         val glow = if (blink) 0.25f + 0.75f * (0.5f + 0.5f * kotlin.math.cos(t * 2f * Math.PI.toFloat())) else 1f
-        // 번개는 테두리 없이 링 위에 그대로 얹는다 (링이 번개 때문에 끊기지 않게, 선우 12-18).
+        // 번개 바깥 테두리: 번개 끝이 바깥 동그라미 밖으로 튀어나오지 않게 가늘게 (선우 12-17, 10 → 6).
+        // 깊이감 마크는 그라데이션 바탕의 가운데 색으로 칠해 번개 테두리가 도드라지지 않게 한다.
+        val under = if (depth) midColor else markBg
+        line.color = under
+        line.strokeWidth = 6f * 0.9f * k
+        canvas.drawPath(path, line)
         // 번개 안쪽은 바탕색으로 먼저 채운다: 번개가 흐려질 때 뒤의 운전대가 흰 점처럼 비쳐 보였다 (선우 12-17, 5번).
         // 운전대는 번개 바깥에 그대로 둔다.
-        paint.color = markBg
+        paint.color = under
         paint.alpha = 255
         canvas.drawPath(path, paint)
         // 번개: 위 #FFE033 → 아래 #FFB800 쨍한 노랑, 깊이감 마크는 붉은 그림자
