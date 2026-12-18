@@ -89,7 +89,7 @@ class Controller(private val service: CallService) {
         override fun run() {
             if (!shown) return
             val now = screen()
-            if (now != lastScreen) onScreenChanged() else if (offScreen()) { measureOffset(); clamp() }
+            if (now != lastScreen) onScreenChanged() else if (offScreen()) clamp()
             root.postDelayed(this, 2000)
         }
     }
@@ -100,7 +100,9 @@ class Controller(private val service: CallService) {
         val s = screen()
         val l = IntArray(2)
         root.getLocationOnScreen(l)
-        return l[0] < 0 || l[1] < 0 || l[0] + root.width > s.x || l[1] + root.height > s.y
+        // 1~2px 오차(반올림·시스템 밀기)로 구석에서 2초마다 다시 놓여 튀지 않게, 확실히 나갔을 때만.
+        val tol = 2
+        return l[0] < -tol || l[1] < -tol || l[0] + root.width > s.x + tol || l[1] + root.height > s.y + tol
     }
 
     private fun key(): String {
@@ -413,8 +415,11 @@ class Controller(private val service: CallService) {
         // 화면 끝은 실제 화면 좌표, 메뉴 자리(params)는 창 좌표라 둘의 차이(상태바·노치)를 뺀다.
         val maxX = scr.x - offX - w
         val maxY = scr.y - offY - h
-        params.x = params.x.coerceIn(0, maxX.coerceAtLeast(0))
-        params.y = params.y.coerceIn(top, maxY.coerceAtLeast(top))
+        val nx = params.x.coerceIn(0, maxX.coerceAtLeast(0))
+        val ny = params.y.coerceIn(top, maxY.coerceAtLeast(top))
+        if (nx == params.x && ny == params.y) return
+        params.x = nx
+        params.y = ny
         update()
     }
 
@@ -428,8 +433,9 @@ class Controller(private val service: CallService) {
         val dx = l[0] - params.x
         val dy = l[1] - params.y
         // 끝에 붙어 시스템이 밀어낸 경우 등 이상한 값은 버린다.
-        if (kotlin.math.abs(dx) <= ctx.dp(80)) offX = dx
-        if (kotlin.math.abs(dy) <= ctx.dp(80)) offY = dy
+        // 1~2px 차이는 무시: 구석에서 오프셋이 오락가락하며 위치가 흔들리는 것을 막는다.
+        if (kotlin.math.abs(dx) <= ctx.dp(80) && kotlin.math.abs(dx - offX) > 2) offX = dx
+        if (kotlin.math.abs(dy) <= ctx.dp(80) && kotlin.math.abs(dy - offY) > 2) offY = dy
     }
 
     private fun savePos() = prefs.setControllerPos(key(), params.x, params.y)
