@@ -63,6 +63,9 @@ class GridActivity : Activity() {
         @JavascriptInterface
         fun deleteSet(name: String) { runCatching { MapSets.delete(this@GridActivity, name) } }
 
+        @JavascriptInterface
+        fun renameSet(old: String, new: String) { runCatching { MapSets.rename(this@GridActivity, old, new) } }
+
         /** 현재위치를 한 번 가져와 지도로 알린다 (권한이 없으면 먼저 묻는다). */
         @JavascriptInterface
         fun locate() { runOnUiThread { locateNow() } }

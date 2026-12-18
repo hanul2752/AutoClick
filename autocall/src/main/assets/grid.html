@@ -35,7 +35,7 @@ button.save.done{opacity:.5}
 <div id="tip">편집모드를 켜면 칠할 수 있어요</div>
 <div id="sets"></div>
 <div id="ask"><div class="box"><div class="t">저장되지 않았습니다</div><div class="row"><button id="askSave" class="save">저장하기</button><button id="askLeave">나가기</button></div></div></div>
-<div id="ask2"><div class="box"><div class="t" id="ask2t"></div><div class="row"><button id="ask2Ok" class="save">확인</button><button id="ask2No">취소</button></div></div></div>
+<div id="ask2"><div class="box"><div class="t" id="ask2t"></div><input type="text" id="ask2In" style="display:none;width:100%;box-sizing:border-box;font:inherit;border:1px solid #ccc;border-radius:999px;padding:10px 14px;margin-bottom:12px"><div class="row"><button id="ask2Ok" class="save">확인</button><button id="ask2No">취소</button></div></div></div>
 <div id="bar">
   <div class="row">
     <button id="edit" class="edit">편집모드</button>
@@ -171,10 +171,11 @@ const setsBox=document.getElementById('sets');
 function esc(t){ return t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])) }
 // 다시 묻는 창 (웹뷰는 confirm 창을 못 띄워서 앱 안 창으로)
 const ask2=document.getElementById('ask2');
-function confirmBox(title,okText,fn){
+function confirmBox(title,okText,fn,input){
   document.getElementById('ask2t').textContent=title;
+  const inp=document.getElementById('ask2In'); inp.style.display=input==null?'none':'block'; if(input!=null) inp.value=input;
   const ok=document.getElementById('ask2Ok'); ok.textContent=okText;
-  ok.onclick=()=>{ ask2.style.display='none'; fn() };
+  ok.onclick=()=>{ const v=inp.value.trim(); if(input!=null&&!v){tip('이름을 넣어 주세요');return} ask2.style.display='none'; fn(v) };
   document.getElementById('ask2No').onclick=()=>{ ask2.style.display='none' };
   ask2.style.display='flex';
 }
@@ -184,11 +185,16 @@ function renderSets(){
   let h='<div class="top"><button id="setClose">닫기</button></div><div class="it"><input type="text" id="setName" placeholder="세팅 이름"><button id="setSave" class="save">지금 칸 저장</button></div>';
   const names=Object.keys(all);
   if(!names.length) h+='<div class="it"><span>저장한 세팅이 없어요</span></div>';
-  names.forEach((n,i)=>{ h+='<div class="it"><span>'+esc(n)+'</span><button data-l="'+i+'">불러오기</button><button data-d="'+i+'">삭제</button></div>' });
+  names.forEach((n,i)=>{ h+='<div class="it"><span>'+esc(n)+'</span><button data-l="'+i+'">불러오기</button><button data-r="'+i+'">이름 바꾸기</button><button data-d="'+i+'">삭제</button></div>' });
   setsBox.innerHTML=h;
   document.getElementById('setClose').onclick=()=>{ setsBox.style.display='none' };
   document.getElementById('setSave').onclick=()=>{ const n=document.getElementById('setName').value.trim(); if(!n){tip('이름을 넣어 주세요');return} const go=()=>{ if(window.Android)Android.saveSet(n,JSON.stringify([...cells])); renderSets(); show(); tip('"'+n+'" 저장') }; if(Object.prototype.hasOwnProperty.call(all,n)) confirmBox('"'+n+'"에 덮어쓰시겠습니까?','덮어쓰기',go); else go() };
-  setsBox.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{ const n=names[+b.dataset.l]; const go=()=>{ cells=new Set(all[n]); rects.forEach((r,id)=>{paint.removeLayer(r)}); rects.clear(); cells.forEach(draw); show(); setsBox.style.display='none'; tip('"'+n+'" 불러옴 (저장을 눌러야 적용돼요)') }; if(dirty()) confirmBox('지금 칠한 칸이 바뀝니다. 불러오시겠습니까?','불러오기',go); else go() });
+  setsBox.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{ const n=names[+b.dataset.l]; confirmBox('"'+n+'" 세팅을 적용하시겠습니까?','적용',()=>{ cells=new Set(all[n]); rects.forEach((r,id)=>{paint.removeLayer(r)}); rects.clear(); cells.forEach(draw); doSave(); setsBox.style.display='none'; tip('"'+n+'" 적용됨') }) });
+  setsBox.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{ const n=names[+b.dataset.r]; confirmBox('"'+n+'" 새 이름','바꾸기',nn=>{
+    if(nn===n) return;
+    const go=()=>{ if(window.Android)Android.renameSet(n,nn); renderSets(); show(); tip('"'+nn+'"(으)로 바꿈') };
+    if(Object.prototype.hasOwnProperty.call(all,nn)) confirmBox('"'+nn+'"에 덮어쓰시겠습니까?','덮어쓰기',go); else go();
+  },n) });
   setsBox.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{ const n=names[+b.dataset.d]; confirmBox('"'+n+'" 세팅을 삭제하시겠습니까?','삭제',()=>{ if(window.Android)Android.deleteSet(n); renderSets(); show() }) });
 }
 document.getElementById('setBtn').onclick=()=>{ if(setsBox.style.display==='block'){setsBox.style.display='none';return} renderSets(); setsBox.style.display='block' };
