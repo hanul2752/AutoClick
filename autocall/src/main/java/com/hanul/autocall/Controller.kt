@@ -101,7 +101,7 @@ class Controller(private val service: CallService) {
         val l = IntArray(2)
         root.getLocationOnScreen(l)
         // 1~2px 오차(반올림·시스템 밀기)로 구석에서 2초마다 다시 놓여 튀지 않게, 확실히 나갔을 때만.
-        val tol = ctx.dp(3)
+        val tol = 2
         return l[0] < -tol || l[1] < -tol || l[0] + root.width > s.x + tol || l[1] + root.height > s.y + tol
     }
 
