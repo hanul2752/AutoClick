@@ -18,6 +18,14 @@ object MapSets {
 
     fun delete(c: Context, name: String) = write(c, all(c).also { it.remove(name) })
 
+    /** 이름을 바꾼다 (새 이름이 이미 있으면 그 세팅을 덮어쓴다). */
+    fun rename(c: Context, old: String, new: String) {
+        val o = all(c)
+        val a = o.optJSONArray(old) ?: return
+        if (old == new || new.isBlank()) return
+        o.remove(old); o.put(new, a); write(c, o)
+    }
+
     /** 파일에서 가져온 세팅을 더한다 (같은 이름이면 가져온 것으로). */
     fun merge(c: Context, add: JSONObject) {
         val o = all(c)
