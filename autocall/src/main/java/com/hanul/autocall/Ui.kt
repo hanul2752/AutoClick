@@ -245,6 +245,9 @@ fun roundRect(color: Int, radius: Float, strokeWidth: Int = 0, strokeColor: Int 
     if (strokeWidth > 0) setStroke(strokeWidth, strokeColor)
 }
 
+/** 바꿀 수 있는 값(입력 칸)의 바탕: 옅은 연분홍 + 붉은 얇은 테두리. 그냥 글씨와 구분된다 (선우 12-18). */
+fun Context.inputBg(radiusDp: Int = 14) = roundRect(0xFFFFF3F0.toInt(), dp(radiusDp).toFloat(), dp(1), 0xFFEBA39B.toInt())
+
 fun oval(color: Int, strokeWidth: Int = 0, strokeColor: Int = 0) = GradientDrawable().apply {
     shape = GradientDrawable.OVAL
     setColor(color)
@@ -345,7 +348,7 @@ fun Context.numberField(value: Long) = EditText(this).apply {
     setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
     setTextColor(Palette.TEXT)
     typeface = BOLD
-    background = roundRect(Palette.BG, dp(14).toFloat(), dp(1), Palette.LINE)
+    background = inputBg()
     setPadding(dp(14), dp(10), dp(14), dp(10))
     minHeight = dp(48)
     setSingleLine()

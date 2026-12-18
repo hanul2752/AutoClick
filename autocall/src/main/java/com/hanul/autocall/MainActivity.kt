@@ -467,6 +467,7 @@ class MainActivity : Activity() {
                 "콜 제외 단어" to "해당 단어가 있으면 콜을 제외합니다. '탁송'·'예약'은 설정과 상관없이 늘 제외합니다.",
                 "동단위 색칠하기" to "지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠합니다. 칠한 곳으로 가는 콜은 조건이 맞으면 자동 수락합니다. 칠하지 않은 곳은 조건이 맞아도 상세 창만 띄워 두고 수락은 직접 누릅니다. 다만 비선호지역이고 설정 금액 이상이면 자동 수락합니다. 아래 '편집모드'를 켜야만 칠할 수 있습니다. 지도에 주황색 행정구역 경계가 보입니다. 아래 '동단위' 단추를 켜면 경계 안을 누를 때 그 동·리의 칸(경계가 지나가는 칸 포함)이 모두 칠해지거나 지워지고, 끄면 칸 하나씩 칠하고 지웁니다. 경계 정보가 없는 곳은 켜 둬도 칸 하나씩 칠합니다. '지도 세팅'에서 이름을 붙여 여러 개 저장하고 불러옵니다(삭제·같은 이름 덮어쓰기·칠한 칸을 저장하지 않고 불러올 때는 확인 창이 뜹니다). 지도 '저장'도 확인 후 저장됩니다. '현재위치'는 내 위치로 지도를 옮깁니다. 지도를 볼 때만 인터넷을 씁니다.",
                 "선호도착지" to "출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다립니다. 수락은 직접 누릅니다. 잡을 수 있는 콜이 여럿이면 자동 수락할 콜을 먼저 고릅니다. 다만 맨 앞이 비선호지역으로 가는 콜이면 선호도착지 콜을 잡습니다. (예: 선호도착지 12,000원, 일반 20,000원 → 20,000원)",
+                "선호도착지 할인 요금" to "선호도착지로 가는 콜은 기준 금액(구간 할인·할증 반영)보다 정한 금액(800·1,600·2,400원)만큼 싸도 자동 수락합니다. 선호도착지 전체에 값 하나입니다. 안 함이면 예전처럼 금액이 모자라면 상세를 열어 두고 수락은 직접 합니다. (예: 기준 20,000원, 할인 800원 → 19,200원부터 수락) 비선호지역 설정 금액과 기본요금 이하 수동 수락 규칙은 그대로입니다.",
                 "선호도착지 추가 거리" to "선호도착지 콜은 최대 출발지 거리보다 '추가 거리'만큼 더 멀어도 잡습니다. 금액은 다른 콜과 같게 판단합니다(구간 할인·할증 그대로). 비워 두면 쓰지 않습니다. (예: 최대 3km, 추가 0.5km → 선호도착지 콜은 3.5km까지)",
             ),
             "요금설정" to listOf(
@@ -533,7 +534,7 @@ class MainActivity : Activity() {
             ),
             "상세 설정" to listOf(
                 "상세 설정" to if (c.detailOn) "켜짐" else "꺼짐",
-                "선호도착지" to (Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" } + (if (c.preferKm > 0) " · 추가 +${Text.km(c.preferKm)}km" else "")),
+                "선호도착지" to (Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" } + (if (c.preferKm > 0) " · 추가 ${Text.km(c.preferKm)}km" else "") + (if (c.preferDiscount > 0) " · 할인 %,d원".format(c.preferDiscount) else "")),
                 "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
                 "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
                 "시내로 보기" to Text.words(c.city).joinToString(", ").ifEmpty { "없음" },
@@ -556,8 +557,13 @@ class MainActivity : Activity() {
                 if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.EDGE) }, lp(MATCH, 1))
                 addView(hbox(12).apply {
                     setPadding(0, dp(8), 0, dp(8))
-                    addView(label(k, 13f, Palette.TEXT2))
-                    addView(label(v, 13f, Palette.TEXT, BOLD).apply { gravity = Gravity.END }, lp(0, WRAP, 1f))
+                    addView(label(k, 13f, Palette.TEXT2), lp(0, WRAP, 1f))
+                    // 바꿀 수 있는 값은 옅은 분홍 칩 + 붉은 테두리로 (그냥 글씨처럼 보이지 않게, 선우 12-18)
+                    addView(label(v, 13f, Palette.TEXT, BOLD).apply {
+                        gravity = Gravity.END
+                        background = inputBg(10)
+                        setPadding(dp(10), dp(4), dp(10), dp(4))
+                    }, lp(WRAP, WRAP).apply { marginStart = dp(12) })
                 }, lp(MATCH, WRAP))
             }
         }
@@ -580,29 +586,29 @@ class MainActivity : Activity() {
     private fun showFareTable() {
         val rows = cfg.fareTable()
         val rural = rows.any { it.ruralFare != null }
-        // 글씨는 크게(분·요금 17~18, 기준·조정 14, 머리글 13), 줄 간격은 좁게 (선우 12-18).
-        fun cell(text: String, w: Float, color: Int = Palette.TEXT, face: Typeface = Typeface.DEFAULT, end: Boolean = false, size: Float = 14f) =
+        // 글씨는 전부 크고 굵게(분 20, 요금 21, 기준·조정·시외 17, 머리글 16), 줄 간격은 좁게 (선우 12-18).
+        fun cell(text: String, w: Float, color: Int = Palette.TEXT, face: Typeface = BOLD, end: Boolean = false, size: Float = 17f) =
             label(text, size, color, face).apply {
                 // 적용된 설정이 둘 이상이면 줄을 바꿔 여러 줄, 한 줄 안에서는 칸에 맞춰 글씨를 줄임
                 maxLines = text.count { it == '\n' } + 1
                 if (end) gravity = Gravity.END
                 setLineSpacing(0f, 1.1f)
                 // 칸보다 길면 글씨를 줄여 한 줄에 맞춘다 (최소 10sp).
-                setAutoSizeTextTypeUniformWithConfiguration(10, size.toInt(), 1, TypedValue.COMPLEX_UNIT_SP)
+                setAutoSizeTextTypeUniformWithConfiguration(13, size.toInt(), 1, TypedValue.COMPLEX_UNIT_SP)
             }.let { it to w }
         fun line(a: Pair<TextView, Float>, b: Pair<TextView, Float>, c: Pair<TextView, Float>, pad: Int = 9) = hbox(8).apply {
             setPadding(0, dp(pad), 0, dp(pad))
             listOf(a, b, c).forEach { (v, w) -> addView(v, lp(0, WRAP, w)) }
         }
         val box = vbox().apply {
-            setPadding(dp(20), dp(4), dp(20), 0)
-            addView(line(cell("분", 1.3f, Palette.TEXT2, size = 13f), cell("기준표 · 구간 조정", 5f, Palette.TEXT2, size = 13f), cell("요금", 3f, Palette.TEXT2, end = true, size = 13f), pad = 4))
+            setPadding(dp(14), dp(4), dp(14), 0)
+            addView(line(cell("분", 1.3f, Palette.TEXT2, size = 16f), cell("기준표 · 구간 조정", 5f, Palette.TEXT2, size = 16f), cell("요금", 3f, Palette.TEXT2, end = true, size = 16f), pad = 4))
             rows.forEach { r ->
                 addView(View(context).apply { setBackgroundColor(Palette.EDGE) }, lp(MATCH, 1))
                 addView(line(
-                    cell("${r.minutes}", 1.3f, face = BOLD, size = 17f),
+                    cell("${r.minutes}", 1.3f, face = BOLD, size = 20f),
                     cell("기준 %,d".format(r.base) + (if (r.adjust != 0) "\n구간 ${if (r.adjust > 0) "할증 +" else "할인 -"}%,d".format(Math.abs(r.adjust)) else ""), 5f),
-                    cell("%,d원".format(r.fare), 3f, if (r.adjust != 0) Palette.ACCENT else Palette.TEXT, BOLD, end = true, size = 18f),
+                    cell("%,d원".format(r.fare), 3f, if (r.adjust != 0) Palette.ACCENT else Palette.TEXT, BOLD, end = true, size = 21f),
                 ))
                 r.ruralFare?.let {
                     addView(line(cell("", 1.3f), cell("시외", 5f, Palette.TEXT2), cell("+%,d원".format(it), 3f, Palette.TEXT2, end = true), pad = 5))
@@ -1036,7 +1042,7 @@ class MainActivity : Activity() {
     /** 체크 줄에 '1분 [150]원' 칸을 이름과 체크 사이에 끼운다: '시외 할증  1분 [150]원  ☑' (선우 12-12). */
     private fun fareRow(row: LinearLayout, field: EditText): LinearLayout = row.apply {
         compact(field)
-        addView(label("1분 +", 16f, Palette.TEXT, BOLD), 1)
+        addView(label("1분", 16f, Palette.TEXT, BOLD), 1)
         addView(field, 2, lp(dp(72), WRAP).apply { marginStart = dp(6); marginEnd = dp(4) })
         addView(label("원", 16f, Palette.TEXT, BOLD), 3)
     }
@@ -1044,7 +1050,7 @@ class MainActivity : Activity() {
     /** 좁은 입력 칸: 흰 바탕, 가운데 정렬, 옆 여백 작게 (숫자가 잘리지 않게). */
     private fun compact(e: EditText) {
         e.tag = COMPACT
-        e.background = roundRect(Palette.CARD, dp(14).toFloat())
+        e.background = inputBg()
         e.setPadding(dp(4), dp(10), dp(4), dp(10))
         e.minHeight = dp(48)
         e.gravity = Gravity.CENTER
@@ -1249,11 +1255,14 @@ class MainActivity : Activity() {
         }
         drawFixed()
         // 비슷한 기능끼리 다섯 묶음, 묶음마다 배경 음영 (선우)
-        fun group(title: String, color: Int, action: String? = null, onAction: () -> Unit = {}, body: LinearLayout.() -> Unit) = vbox(2).apply {
-            asCard() // 묶음 바탕색([color])은 쓰지 않는다: 모두 같은 흰 카드 (깊이감 디자인)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            // 큰 제목(1~5번)은 크게 (선우)
-            addView(if (action == null) label(title, 20f, Palette.ACCENT, HEAVY).apply { setPadding(0, 0, 0, dp(2)) }
+        fun group(title: String, color: Int, action: String? = null, onAction: () -> Unit = {}, plain: Boolean = false, body: LinearLayout.() -> Unit) = vbox(2).apply {
+            // plain: 상세 설정처럼 바깥 카드가 이미 있는 묶음은 카드·제목 없이 내용만 (선우 12-18: 묶음 모양 통일)
+            if (!plain) {
+                asCard() // 묶음 바탕색([color])은 쓰지 않는다: 모두 같은 흰 카드 (깊이감 디자인)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+            }
+            // 묶음 제목은 모두 빨강 20 굵게 (선우)
+            if (!plain) addView(if (action == null) label(title, 20f, Palette.ACCENT, HEAVY).apply { setPadding(0, 0, 0, dp(2)) }
                 else sectionTitle(title, action, 20f, onAction).apply { (getChildAt(0) as? android.widget.TextView)?.setTextColor(Palette.ACCENT) }, lp(MATCH, WRAP))
             body()
         }
@@ -1342,7 +1351,7 @@ class MainActivity : Activity() {
             if (v === discountBox) return // 구간 할인 칸은 좁아서 따로 여백을 정함
             if (v is EditText && v.tag == COMPACT) return // 좁은 칸은 compact()가 정함
             if (v is EditText) {
-                v.background = roundRect(Palette.CARD, dp(14).toFloat())
+                v.background = inputBg()
                 v.setPadding(dp(14), dp(10), dp(14), dp(10))
                 v.minHeight = dp(48)
             } else if (v is android.view.ViewGroup) for (i in 0 until v.childCount) whiten(v.getChildAt(i))
@@ -1360,13 +1369,15 @@ class MainActivity : Activity() {
         val detail = vbox(10).apply {
             setPadding(dp(10), dp(10), dp(10), dp(10))
             fun paint() {
-                background = roundRect(if (detailOn) 0xFFFFF8F6.toInt() else 0xFFEFEBE4.toInt(), dp(22).toFloat(), dp(2), if (detailOn) Palette.ACCENT else 0xFFCFC8BD.toInt())
+                // 다른 묶음과 같은 흰 카드(빨간 테두리 없음). 꺼지면 크림색으로 가라앉는다.
+                asCard()
+                if (!detailOn) background = roundRect(0xFFEFEBE4.toInt(), dp(Look.CARD_RADIUS).toFloat(), dp(1), Palette.LINE)
                 detailBody.alpha = if (detailOn) 1f else 0.4f
             }
             addView(hbox().apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(4), 0, 0, 0)
-                addView(label("상세 설정", 22f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
+                addView(label("상세 설정", 20f, Palette.ACCENT, HEAVY), lp(0, WRAP, 1f))
                 // 켜고 끄는 모양은 앱 전체에서 오른쪽 빨간 체크 하나 (선우 12-12)
                 addView(CheckBox(context).apply {
                     isChecked = detailOn
@@ -1380,18 +1391,42 @@ class MainActivity : Activity() {
         }
         // 선호도착지·비선호지역·시내로 보기: 상세 설정 안에 나란히, 같은 모양 (선우 12-12). 저장은 아래 '저장'으로.
         val areaColor = 0xFFF2E6E1.toInt()
+        val cityField = textField(c.city, "예: 가마리", multi = true)
         val prefField = textField(c.preferred, "예: 복대동, 가경동", multi = true)
         val prefKm = decimalField(c.preferKm)
+        var prefDiscount = c.preferDiscount
         val dislikeBox = vbox(8)
         c.dislikes.forEach { addDislikeRow(dislikeBox, Text.words(it.places).joinToString(", "), it.price) }
         if (c.dislikes.isEmpty()) addDislikeRow(dislikeBox, "", 0)
-        detailBody.addView(group("선호 · 비선호", areaColor) {
+        detailBody.addView(group("", areaColor, plain = true) {
             // 선호(초록)와 비선호(빨강)는 제목 색으로 구분하고, 둘 다 흰 박스에 같은 모양으로 담는다 (선우).
             addView(subTitle("선호도착지", TEST_GREEN))
             addView(whiteBox {
                 addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
                 addView(prefField, lp(MATCH, WRAP))
-                addView(inlineRow("추가 거리 +", prefKm, "km", 72, 16f), lp(MATCH, WRAP))
+                addView(inlineRow("추가 거리", prefKm, "km", 72, 16f), lp(MATCH, WRAP))
+                // 할인 요금: 선호도착지 전체에 값 하나, 800원 단위로 고름 (선우 12-18).
+                val discBtn = label("", 14f, Palette.TEXT, HEAVY).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(10), 0, dp(10), 0)
+                    isClickable = true
+                    background = pressable(raised(Palette.RAISED_TOP, Palette.RAISED_BOTTOM, Palette.RAISED_EDGE, dp(16).toFloat(), 0x1A))
+                    lift(3f, Palette.SHADOW_WARM, 0x38)
+                }
+                fun paintDisc() { discBtn.text = (if (prefDiscount > 0) "%,d원".format(prefDiscount) else "안 함") + " ▾" }
+                paintDisc()
+                discBtn.setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("선호도착지 할인 요금")
+                        .setItems(arrayOf("안 함", "800원", "1,600원", "2,400원")) { _, i -> prefDiscount = i * 800; paintDisc() }
+                        .showTinted()
+                }
+                addView(hbox(8).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(52)
+                    addView(this@MainActivity.label("할인 요금", 16f, Palette.TEXT, BOLD), lp(0, WRAP, 1f))
+                    addView(discBtn, lp(WRAP, dp(36)))
+                }, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(hbox(8).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -1404,15 +1439,14 @@ class MainActivity : Activity() {
                 addView(this@MainActivity.fieldLabel("단어 · 쉼표로 여러 개"))
                 addView(never, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
-        }, lp(MATCH, WRAP))
-        whiten(never)
-        val cityField = textField(c.city, "예: 가마리", multi = true)
-        detailBody.addView(group("시내로 보기", areaColor) {
+            // 시내로 보기도 같은 작은 제목 + 박스 (따로 큰 제목 없음)
+            addView(subTitle("시내로 보기"))
             addView(whiteBox {
                 addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
                 addView(cityField, lp(MATCH, WRAP))
-            }, lp(MATCH, WRAP).apply { topMargin = dp(6) })
+            }, lp(MATCH, WRAP))
         }, lp(MATCH, WRAP))
+        whiten(never)
         // 앱 동작은 상세 설정 밖, 늘 적용 (선우)
         box.addView(detail, lp(MATCH, WRAP).apply { topMargin = dp(6) })
         box.addView(groups[2], lp(MATCH, WRAP).apply { topMargin = dp(6) })
@@ -1432,6 +1466,7 @@ class MainActivity : Activity() {
                 c.stepDownOn = stepDownOn
                 c.detailOn = detailOn
                 c.preferKm = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
+                c.preferDiscount = prefDiscount
                 c.preferred = prefField.text.toString().trim()
                 c.city = Text.words(cityField.text.toString()).joinToString(", ")
                 c.nearPrice = nearPrice.longValue(0, 0, 100_000_000).toInt()

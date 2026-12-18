@@ -3,7 +3,6 @@ package com.hanul.autocall
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
-import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Paint
 import android.graphics.Path
@@ -33,6 +32,7 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
 
     private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
     private var midColor = Palette.RED
+    private var discShader: Shader? = null
 
     private fun blend(a: Int, b: Int, t: Float): Int {
         fun ch(x: Int, y: Int) = (x + (y - x) * t).toInt().coerceIn(0, 255)
@@ -47,15 +47,13 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         val bottom = if (markBg == Palette.RED) 0xFFE0001A.toInt() else blend(markBg, 0xFF000000.toInt(), 0.16f)
         midColor = blend(top, bottom, 0.5f)
         disc.style = Paint.Style.FILL
-        disc.shader = LinearGradient(0f, cy - rad, 0f, cy + rad, top, bottom, Shader.TileMode.CLAMP)
+        discShader = LinearGradient(0f, cy - rad, 0f, cy + rad, top, bottom, Shader.TileMode.CLAMP)
+        disc.shader = discShader
         canvas.drawCircle(cx, cy, rad, disc)
-        disc.shader = RadialGradient(cx, cy - rad * 0.9f, rad * 1.5f, 0x29FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
-        canvas.drawCircle(cx, cy, rad, disc)
+        // 윗면 하이라이트는 뺀다: 번개 테두리(바탕과 같은 그라데이션)가 바탕에 녹아야 플로팅 마크와 같은 모양으로 보인다.
         disc.shader = null
         disc.style = Paint.Style.STROKE
         disc.strokeWidth = rad * 0.02f
-        disc.color = 0x40FFFFFF
-        canvas.drawCircle(cx, cy, rad * 0.985f, disc)
         disc.color = 0xB3D0001A.toInt()
         canvas.drawCircle(cx, cy, rad * 0.995f, disc)
     }
@@ -75,16 +73,13 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         fun x(v: Float) = cx + (v - 54f) * 0.9f * k
         fun y(v: Float) = cy + (v - 54f) * 0.9f * k
         if (depth) drawDisc(canvas, cx, cy)
-        // 모양은 원래 바로콜 마크 그대로: 링 + 운전대 막대(9·3·6시). 깊이감 마크만 붉은 그림자를 더한다 (선우 12-18).
-        val shadowR = 2.4f * k
+        // 모양은 원래 바로콜 마크 그대로: 링 + 운전대 막대(9·3·6시). 깊이감은 바탕 그라데이션·테두리·바깥 그림자로만 주고, 링·번개 모양과 비율은 플로팅 마크와 같다 (선우 12-18).
         line.color = color
         line.strokeWidth = 7f * 0.9f * k
-        if (depth) line.setShadowLayer(shadowR, 0f, 1.8f * k, 0x66A00014)
         canvas.drawCircle(cx, cy, 33f * 0.9f * k, line)
         canvas.drawLine(x(23f), y(54f), x(42f), y(54f), line)
         canvas.drawLine(x(66f), y(54f), x(85f), y(54f), line)
         canvas.drawLine(x(54f), y(66f), x(54f), y(87f), line)
-        line.clearShadowLayer()
         path.reset()
         path.moveTo(x(66f), y(14f)); path.lineTo(x(32f), y(60f)); path.lineTo(x(52f), y(60f))
         path.lineTo(x(42f), y(94f)); path.lineTo(x(78f), y(46f)); path.lineTo(x(58f), y(46f)); path.close()
@@ -95,20 +90,23 @@ class StateIcon(context: Context, private val inset: Float) : View(context) {
         // 깊이감 마크는 그라데이션 바탕의 가운데 색으로 칠해 번개 테두리가 도드라지지 않게 한다.
         val under = if (depth) midColor else markBg
         line.color = under
+        // 바탕과 같은 그라데이션으로 칠해, 예전처럼 바탕에 녹아 고리만 끊어 보이게 한다 (모양 그대로).
+        if (depth) line.shader = discShader
         line.strokeWidth = 6f * 0.9f * k
         canvas.drawPath(path, line)
+        line.shader = null
         // 번개 안쪽은 바탕색으로 먼저 채운다: 번개가 흐려질 때 뒤의 운전대가 흰 점처럼 비쳐 보였다 (선우 12-17, 5번).
         // 운전대는 번개 바깥에 그대로 둔다.
         paint.color = under
         paint.alpha = 255
+        if (depth) paint.shader = discShader
         canvas.drawPath(path, paint)
+        paint.shader = null
         // 번개: 위 #FFE033 → 아래 #FFB800 쨍한 노랑, 깊이감 마크는 붉은 그림자
         paint.color = BOLT
         paint.shader = LinearGradient(0f, y(14f), 0f, y(94f), 0xFFFFE033.toInt(), 0xFFFFB800.toInt(), Shader.TileMode.CLAMP)
-        if (depth) paint.setShadowLayer(shadowR, 0f, 1.8f * k, 0x66A00014)
         paint.alpha = (glow * 255).toInt()
         canvas.drawPath(path, paint)
-        paint.clearShadowLayer()
         paint.shader = null
         paint.alpha = 255
         if (blink) postInvalidateDelayed(50)
