@@ -83,7 +83,6 @@ class MainActivity : Activity() {
                 shape = StateIcon.Shape.MARK
                 color = Palette.ON_DARK
                 markBg = Palette.ACCENT
-                depth = true
                 blink = true
             }, FrameLayout.LayoutParams(MATCH, MATCH))
         }
@@ -115,7 +114,12 @@ class MainActivity : Activity() {
         render()
     }
 
+    /** 메인 마크 후광 애니메이션 (작동 중에만). 앱이 뒤로 가면 멈춘다. */
+    private val haloAnims = mutableListOf<android.animation.Animator>()
+
     override fun onPause() {
+        haloAnims.forEach { it.cancel() }
+        haloAnims.clear()
         CallService.removeListener(listener)
         Updater.removeListener(listener)
         CallLog.removeListener(listener)
@@ -249,6 +253,7 @@ class MainActivity : Activity() {
     /** B형 홈: 큰 바로콜 마크 하나. 누르면 플로팅 메뉴를 띄우고(또는 닫고) 콜 화면으로 돌아간다. */
     private fun startCard() = card(28, 20).apply {
         gravity = Gravity.CENTER_HORIZONTAL
+        clipChildren = false // 후광이 마크 밖으로 퍼질 때 잘리지 않게
         val svc = CallService.instance
         // 마크 위 좌우: 티맵 수동(왼쪽)·카카오 수동(오른쪽). 상태 글자('대기 중' 등)는 뺐다 (선우 12-18).
         addView(boxRow(
@@ -263,13 +268,38 @@ class MainActivity : Activity() {
         val ring = FrameLayout(context).apply {
             clipChildren = false
             clipToPadding = false
-            // 후광 (깊이감 디자인): 겹겹의 옅은 원. 작동 중이면 예전처럼 진한 테두리 빛.
-            background = if (running) oval(0, dp(7), if (test) TEST_GLOW else LIVE_GLOW)
-            else android.graphics.drawable.LayerDrawable(arrayOf<Drawable>(
-                oval((if (test) TEST_GREEN else Palette.ACCENT) and 0xFFFFFF or 0x0D000000),
-                oval((if (test) TEST_GREEN else Palette.ACCENT) and 0xFFFFFF or 0x14000000),
-            )).apply { setLayerInset(1, dp(9), dp(9), dp(9), dp(9)) }
+            // 원래 평면 마크 그대로 (2.54.0): 후광은 옅은 테두리 원. 작동 중이면 진한 테두리 빛.
+            background = oval(0, dp(7), if (running) (if (test) TEST_GLOW else LIVE_GLOW) else soft)
             val playing = svc?.showing == true
+            // 퍼지는 후광 (선우 12-18): 작동 중일 때만, 3겹이 2.4초 주기로 0.8초씩 늦게 마크에서 바깥으로 퍼지며 옅어진다.
+            if (running && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                val haloColor = if (test) TEST_GREEN else Palette.ACCENT
+                haloAnims.forEach { it.cancel() }
+                haloAnims.clear()
+                for (i in 0 until 3) {
+                    val h = View(context).apply {
+                        background = oval(haloColor and 0xFFFFFF or 0x1F000000, dp(3), haloColor and 0xFFFFFF or 0x66000000)
+                        alpha = 0f
+                    }
+                    addView(h, FrameLayout.LayoutParams(dp(126), dp(126), Gravity.CENTER))
+                    val a = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+                        h,
+                        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.55f),
+                        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.55f),
+                        android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 0.9f, 0f),
+                    ).apply {
+                        duration = 2400
+                        startDelay = i * 800L
+                        repeatCount = android.animation.ValueAnimator.INFINITE
+                        interpolator = android.view.animation.DecelerateInterpolator()
+                    }
+                    haloAnims += a
+                    addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                        override fun onViewAttachedToWindow(v: View) { if (!a.isStarted) a.start() }
+                        override fun onViewDetachedFromWindow(v: View) { a.cancel() }
+                    })
+                }
+            }
             addView(FrameLayout(context).apply {
                 background = pressable(android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
@@ -280,15 +310,14 @@ class MainActivity : Activity() {
                     override fun getOutline(v: View, o: android.graphics.Outline) { o.setOval(0, 0, v.width, v.height) }
                 }
                 clipToOutline = true
-                // 마크 아래 부드러운 그림자 (마크 모양·색은 그대로)
-                lift(10f, if (test) TEST_GREEN else Palette.SHADOW_RED, 0x73)
                 contentDescription = if (playing) "메뉴 닫기" else "바로콜 시작하기"
                 setOnClickListener { toggleMenu() }
                 addView(StateIcon(context, dp(8).toFloat()).apply {
                     shape = StateIcon.Shape.MARK
                     color = Palette.ON_DARK
                     this.markBg = markBg
-                    depth = true
+                    blinkMs = 1600L // 번개 반짝임: 1.6초 주기로 천천히, 100%↔35% (선우 12-18)
+                    blinkMin = 0.35f
                     blink = running
                 }, FrameLayout.LayoutParams(MATCH, MATCH))
             }, FrameLayout.LayoutParams(dp(126), dp(126), Gravity.CENTER))
@@ -525,7 +554,7 @@ class MainActivity : Activity() {
             addView(label("기본설정 변경", 17f, Palette.ACCENT, HEAVY), lp(0, WRAP, 1f))
             addView(label("›", 20f, Palette.ACCENT, HEAVY))
         }, lp(MATCH, WRAP).apply { bottomMargin = dp(4) })
-        // 묶음 (선우 12-18): 기본설정 창과 같은 순서·이름. 요금설정 → 상세 설정 → 수동 수락 → 앱 동작(맨 아래). 새로고침 앱과 간격은 한 줄.
+        // 순서 (선우 12-18): 기본설정 창과 같은 순서. 요금설정 → 상세 설정 → 수동 수락 → 앱 동작(맨 아래). 새로고침 앱과 간격은 한 줄.
         val groups = listOf(
             "요금설정" to listOf(
                 "최대 출발지 거리" to Text.km(c.maxStartKm) + "km",
@@ -550,22 +579,14 @@ class MainActivity : Activity() {
                 "자동 닫기" to "안 맞는 콜 ${c.closeSec}초 뒤",
             ),
         )
-        groups.forEachIndexed { gi, (title, rows) ->
-            if (gi > 0) addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, dp(2)).apply { topMargin = dp(8) })
-            addView(label(title, 13f, Palette.ACCENT, HEAVY).apply { setPadding(0, dp(8), 0, 0) })
-            rows.forEachIndexed { i, (k, v) ->
-                if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.EDGE) }, lp(MATCH, 1))
-                addView(hbox(12).apply {
-                    setPadding(0, dp(8), 0, dp(8))
-                    addView(label(k, 13f, Palette.TEXT2), lp(0, WRAP, 1f))
-                    // 바꿀 수 있는 값은 옅은 분홍 칩 + 붉은 테두리로 (그냥 글씨처럼 보이지 않게, 선우 12-18)
-                    addView(label(v, 13f, Palette.TEXT, BOLD).apply {
-                        gravity = Gravity.END
-                        background = inputBg(10)
-                        setPadding(dp(10), dp(4), dp(10), dp(4))
-                    }, lp(WRAP, WRAP).apply { marginStart = dp(12) })
-                }, lp(MATCH, WRAP))
-            }
+        // 묶음 제목·굵은 선·값 칩은 쓰지 않는다: 순서만 묶음대로 이어 붙이고, 줄 모양은 2.54.0과 같다 (선우 12-18).
+        groups.flatMap { it.second }.forEachIndexed { i, (k, v) ->
+            if (i > 0) addView(View(context).apply { setBackgroundColor(Palette.LINE) }, lp(MATCH, 1))
+            addView(hbox(12).apply {
+                setPadding(0, dp(8), 0, dp(8))
+                addView(label(k, 13f, Palette.TEXT2))
+                addView(label(v, 13f, Palette.TEXT, BOLD).apply { gravity = Gravity.END }, lp(0, WRAP, 1f))
+            }, lp(MATCH, WRAP))
         }
         isClickable = true
         asCard(press = true)
@@ -1255,14 +1276,11 @@ class MainActivity : Activity() {
         }
         drawFixed()
         // 비슷한 기능끼리 다섯 묶음, 묶음마다 배경 음영 (선우)
-        fun group(title: String, color: Int, action: String? = null, onAction: () -> Unit = {}, plain: Boolean = false, body: LinearLayout.() -> Unit) = vbox(2).apply {
-            // plain: 상세 설정처럼 바깥 카드가 이미 있는 묶음은 카드·제목 없이 내용만 (선우 12-18: 묶음 모양 통일)
-            if (!plain) {
-                asCard() // 묶음 바탕색([color])은 쓰지 않는다: 모두 같은 흰 카드 (깊이감 디자인)
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-            }
-            // 묶음 제목은 모두 빨강 20 굵게 (선우)
-            if (!plain) addView(if (action == null) label(title, 20f, Palette.ACCENT, HEAVY).apply { setPadding(0, 0, 0, dp(2)) }
+        fun group(title: String, color: Int, action: String? = null, onAction: () -> Unit = {}, body: LinearLayout.() -> Unit) = vbox(2).apply {
+            asCard() // 묶음 바탕색([color])은 쓰지 않는다: 모두 같은 흰 카드 (깊이감 디자인)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            // 큰 제목(1~5번)은 크게 (선우)
+            if (title.isNotEmpty()) addView(if (action == null) label(title, 20f, Palette.ACCENT, HEAVY).apply { setPadding(0, 0, 0, dp(2)) }
                 else sectionTitle(title, action, 20f, onAction).apply { (getChildAt(0) as? android.widget.TextView)?.setTextColor(Palette.ACCENT) }, lp(MATCH, WRAP))
             body()
         }
@@ -1369,15 +1387,13 @@ class MainActivity : Activity() {
         val detail = vbox(10).apply {
             setPadding(dp(10), dp(10), dp(10), dp(10))
             fun paint() {
-                // 다른 묶음과 같은 흰 카드(빨간 테두리 없음). 꺼지면 크림색으로 가라앉는다.
-                asCard()
-                if (!detailOn) background = roundRect(0xFFEFEBE4.toInt(), dp(Look.CARD_RADIUS).toFloat(), dp(1), Palette.LINE)
+                background = roundRect(if (detailOn) 0xFFFFF8F6.toInt() else 0xFFEFEBE4.toInt(), dp(22).toFloat(), dp(2), if (detailOn) Palette.ACCENT else 0xFFCFC8BD.toInt())
                 detailBody.alpha = if (detailOn) 1f else 0.4f
             }
             addView(hbox().apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(4), 0, 0, 0)
-                addView(label("상세 설정", 20f, Palette.ACCENT, HEAVY), lp(0, WRAP, 1f))
+                addView(label("상세 설정", 22f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
                 // 켜고 끄는 모양은 앱 전체에서 오른쪽 빨간 체크 하나 (선우 12-12)
                 addView(CheckBox(context).apply {
                     isChecked = detailOn
@@ -1398,7 +1414,7 @@ class MainActivity : Activity() {
         val dislikeBox = vbox(8)
         c.dislikes.forEach { addDislikeRow(dislikeBox, Text.words(it.places).joinToString(", "), it.price) }
         if (c.dislikes.isEmpty()) addDislikeRow(dislikeBox, "", 0)
-        detailBody.addView(group("", areaColor, plain = true) {
+        detailBody.addView(group("", areaColor) {
             // 선호(초록)와 비선호(빨강)는 제목 색으로 구분하고, 둘 다 흰 박스에 같은 모양으로 담는다 (선우).
             addView(subTitle("선호도착지", TEST_GREEN))
             addView(whiteBox {
@@ -1439,14 +1455,14 @@ class MainActivity : Activity() {
                 addView(this@MainActivity.fieldLabel("단어 · 쉼표로 여러 개"))
                 addView(never, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
-            // 시내로 보기도 같은 작은 제목 + 박스 (따로 큰 제목 없음)
-            addView(subTitle("시내로 보기"))
+        }, lp(MATCH, WRAP))
+        whiten(never)
+        detailBody.addView(group("시내로 보기", areaColor) {
             addView(whiteBox {
                 addView(this@MainActivity.fieldLabel("지역명 · 쉼표로 여러 개"))
                 addView(cityField, lp(MATCH, WRAP))
-            }, lp(MATCH, WRAP))
+            }, lp(MATCH, WRAP).apply { topMargin = dp(6) })
         }, lp(MATCH, WRAP))
-        whiten(never)
         // 앱 동작은 상세 설정 밖, 늘 적용 (선우)
         box.addView(detail, lp(MATCH, WRAP).apply { topMargin = dp(6) })
         box.addView(groups[2], lp(MATCH, WRAP).apply { topMargin = dp(6) })
