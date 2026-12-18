@@ -18,6 +18,9 @@ class Position(private val context: Context) {
         /** 가장 최근에 얻은 위치 (없으면 null). */
         @Volatile var last: Location? = null
             private set
+
+        /** 최근(10분 안)에 얻은 위치만, 없으면 null (오래된 위치는 쓰지 않는다). */
+        fun fresh(): Location? = last?.takeIf { System.currentTimeMillis() - it.time < 10 * 60_000L }
     }
 
     private val main = Handler(Looper.getMainLooper())
