@@ -114,12 +114,7 @@ class MainActivity : Activity() {
         render()
     }
 
-    /** 메인 마크 후광 애니메이션 (작동 중에만). 앱이 뒤로 가면 멈춘다. */
-    private val haloAnims = mutableListOf<android.animation.Animator>()
-
     override fun onPause() {
-        haloAnims.forEach { it.cancel() }
-        haloAnims.clear()
         CallService.removeListener(listener)
         Updater.removeListener(listener)
         CallLog.removeListener(listener)
@@ -271,35 +266,8 @@ class MainActivity : Activity() {
             // 원래 평면 마크 그대로 (2.54.0): 후광은 옅은 테두리 원. 작동 중이면 진한 테두리 빛.
             background = oval(0, dp(7), if (running) (if (test) TEST_GLOW else LIVE_GLOW) else soft)
             val playing = svc?.showing == true
-            // 퍼지는 후광 (선우 12-18): 작동 중일 때만, 3겹이 2.4초 주기로 0.8초씩 늦게 마크에서 바깥으로 퍼지며 옅어진다.
-            if (running && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                val haloColor = if (test) TEST_GREEN else Palette.ACCENT
-                haloAnims.forEach { it.cancel() }
-                haloAnims.clear()
-                for (i in 0 until 3) {
-                    val h = View(context).apply {
-                        background = oval(haloColor and 0xFFFFFF or 0x1F000000, dp(3), haloColor and 0xFFFFFF or 0x66000000)
-                        alpha = 0f
-                    }
-                    addView(h, FrameLayout.LayoutParams(dp(126), dp(126), Gravity.CENTER))
-                    val a = android.animation.ObjectAnimator.ofPropertyValuesHolder(
-                        h,
-                        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.55f),
-                        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.55f),
-                        android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 0.9f, 0f),
-                    ).apply {
-                        duration = 2400
-                        startDelay = i * 800L
-                        repeatCount = android.animation.ValueAnimator.INFINITE
-                        interpolator = android.view.animation.DecelerateInterpolator()
-                    }
-                    haloAnims += a
-                    addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                        override fun onViewAttachedToWindow(v: View) { if (!a.isStarted) a.start() }
-                        override fun onViewDetachedFromWindow(v: View) { a.cancel() }
-                    })
-                }
-            }
+            // 퍼지는 후광 (선우 12-19): 자동·수동 수락 상태와 상관없이 메인 화면이 보이는 동안 늘 퍼져나간다.
+            addView(HaloView(context, if (test) TEST_GREEN else Palette.ACCENT), FrameLayout.LayoutParams(dp(200), dp(200), Gravity.CENTER))
             addView(FrameLayout(context).apply {
                 background = pressable(android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
@@ -318,7 +286,7 @@ class MainActivity : Activity() {
                     this.markBg = markBg
                     blinkMs = 1600L // 번개 반짝임: 1.6초 주기로 천천히, 100%↔35% (선우 12-18)
                     blinkMin = 0.35f
-                    blink = running
+                    blink = true // 번개 반짝임도 상태와 상관없이 늘 (선우 12-19)
                 }, FrameLayout.LayoutParams(MATCH, MATCH))
             }, FrameLayout.LayoutParams(dp(126), dp(126), Gravity.CENTER))
         }
