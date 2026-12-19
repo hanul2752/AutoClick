@@ -91,7 +91,10 @@ class Controller(private val service: CallService) {
         override fun run() {
             if (!shown) return
             val now = screen()
-            if (now != lastScreen) onScreenChanged() else if (offScreen()) clamp()
+            // 화면 크기가 1~2px만 달라진 것(잴 때의 반올림)은 바뀐 것으로 보지 않는다: 접힌 채 조금씩 흔들리지 않게.
+            val last = lastScreen
+            val changed = last == null || kotlin.math.abs(now.x - last.x) > 3 || kotlin.math.abs(now.y - last.y) > 3
+            if (changed) onScreenChanged() else if (offScreen()) clamp()
             root.postDelayed(this, 2000)
         }
     }
@@ -332,10 +335,10 @@ class Controller(private val service: CallService) {
                 val scr = screen()
                 params.x = if (ax + bw / 2 > scr.x / 2) ax + bw - root.width else ax
                 params.y = if (ay + bh / 2 > scr.y / 2) ay + bh - root.height else ay
-                // 펼친 크기로 다시 잰 화면 차이(상태바·노치)로 맞춘 뒤 화면 안으로, 늦게 정해지는 폰은 조금 뒤 한 번 더.
-                measureOffset(); clamp()
-                root.removeCallbacks(reclamp)
-                root.postDelayed(reclamp, 150)
+                // 새 자리를 바로 적용하고 화면 안으로. 창이 아직 옮겨지기 전에 위치 차이를 재면 값이 틀어져
+                // 가장자리에서 안쪽으로 들어왔다 돌아온다. 그래서 펼칠 때는 재지 않고 2.62.0처럼 이미 잰 값으로 맞춘다.
+                update()
+                clamp()
             }
         } else {
             // 접기: 펼친 뒤 옮기지 않았으면 원래 원 자리로, 옮겼으면 메뉴의 가까운 모서리로.
@@ -358,6 +361,7 @@ class Controller(private val service: CallService) {
                     val scr = screen()
                     params.x = if (mx + mw / 2 > scr.x / 2) mx + mw - root.width else mx
                     params.y = if (my + mh / 2 > scr.y / 2) my + mh - root.height else my
+                    update()
                     clamp()
                     savePos()
                 }
