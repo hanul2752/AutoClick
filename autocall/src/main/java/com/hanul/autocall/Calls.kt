@@ -206,8 +206,9 @@ object CallReader {
         return s.nodes.filter { !it.clickable && ok(it.text) }.distinctBy { it.bounds }.singleOrNull()
     }
 
-    /** 거리: '1.2km' 또는 '850m'·'1,200m' (m는 km로 바꿔 쓴다). */
-    private val KM = Regex("""(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(km|m)(?![a-z])""", RegexOption.IGNORE_CASE)
+    /** 거리: '1.2km' 또는 '850m'·'1,200m' (m는 km로 바꿔 쓴다). '11,2km'처럼 쉼표 뒤 1~2자리 + km는 쉼표 소수점. */
+    private val KM = Regex("""((?<![\d,])\d+,\d{1,2}(?=\s*km(?![a-z]))|\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(km|m)(?![a-z])""", RegexOption.IGNORE_CASE)
+    private val DECIMAL_COMMA = Regex("""\d+,\d{1,2}""")
     private val PRICE = Regex("""(?<![\d.])(\d{1,3}(?:,\d{3})+)(?![\d,])""")
     /** 운행 시간: '24분', '1시간 20분', '1시간' (시간은 분으로 바꿔 계산). */
     private const val HM = """(?:(\d+)\s*시간\s*)?(?:(\d+)\s*분)?"""
@@ -242,7 +243,8 @@ object CallReader {
 
     fun km(t: String): Double? {
         val m = KM.find(t) ?: return null
-        val v = m.groupValues[1].replace(",", "").toDoubleOrNull() ?: return null
+        val num = m.groupValues[1]
+        val v = (if (DECIMAL_COMMA.matches(num)) num.replace(",", ".") else num.replace(",", "")).toDoubleOrNull() ?: return null
         return if (m.groupValues[2].equals("m", ignoreCase = true)) v / 1000.0 else v
     }
 
@@ -837,6 +839,15 @@ object Judge {
             ?: return null
         return a to (c.price != null && c.price >= a.price)
     }
+
+    /**
+     * 상세 판정이 '출발지 거리 초과' SKIP일 때 3초 보여 주지 않고 바로 닫을지 (선우 12-19).
+     * 바로콜이 방금 눌러 연 상세([fresh])이고, 연 콜([src])에서 출발지 거리를 못 읽어 상세 거리로 처음 알게 된 경우만.
+     * 사용자가 직접 연 상세([src]가 없거나 [fresh]가 아님)는 거리 초과여도 기존대로 3초 보여 준다.
+     */
+    fun closeAtOnce(src: Call?, detail: Call, j: Judgement, fresh: Boolean): Boolean =
+        fresh && src != null && src.startKm == null && detail.startKm != null &&
+            j.verdict == Verdict.SKIP && j.reason.startsWith("출발지 ")
 
     /**
      * 목록에서 '잡기'로 본 콜을 상세에서 빨리 확인한다 (같은 판정을 다시 하지 않게).
