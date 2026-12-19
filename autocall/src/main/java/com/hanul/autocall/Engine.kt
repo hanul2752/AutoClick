@@ -533,7 +533,14 @@ class Engine(
                 // 열기만(제휴·경유·군·읍·면·비선호)·직접 판단: 수락은 직접. 자동 닫기 시간 안에 수락하지 않으면 닫고 콜 대기로 돌아간다.
                 Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
                 // 안 맞는 콜: 바로 닫지 않고 자동 닫기 시간(설정, 기본 3초) 보여 준 뒤 닫는다.
-                Verdict.SKIP -> hold(j, call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
+                Verdict.SKIP ->
+                    // 목록에서 출발지 거리를 못 읽어 연 콜이 상세에서 읽은 거리로 '최대 출발지 거리 초과'면 3초 보여 주지 않고 바로 닫는다
+                    // (선우 12-19: 상세가 열려 있으면 도착지·금액만 보고 멀리 있는 콜을 잘못 수락할 수 있음). 다른 SKIP 사유는 그대로 3초.
+                    if (src != null && src.startKm == null && call.startKm != null && j.reason.startsWith("출발지 ")) {
+                        markSeen(call, now)
+                        record(j, call, s, "상세 → 출발지 거리 초과: 바로 닫음", pkg = accept.pkg)
+                        closeDetail(call, close, now)
+                    } else hold(j, call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
             }
             return
         }
