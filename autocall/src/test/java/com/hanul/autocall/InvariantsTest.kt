@@ -85,14 +85,15 @@ class InvariantsTest {
     // ---------- 플로팅 메뉴 크기·위치·모양 ----------
     @Test fun floatingMenuGeometry() {
         mustContain("Controller.kt", "플로팅 메뉴 치수·색", listOf(
-            // 접힌 동그라미 54dp, 펼친 알약 안 마크 42dp·테두리 50dp·반지름 24dp·안쪽 여백 4/6dp
-            "root.addView(bubble, FrameLayout.LayoutParams(sdp(54), sdp(54)))",
+            // 접힌 동그라미 50dp(2.62.1에서 54→50, 마크 반지름 16dp로 펼친 쪽과 같음), 펼친 알약 안 마크 42dp·테두리 50dp·반지름 24dp·안쪽 여백 4/6dp
+            "private val BUBBLE get() = sdp(50)",
+            "root.addView(bubble, FrameLayout.LayoutParams(BUBBLE, BUBBLE))",
             "pill.background = roundRect(dark, sdp(24).toFloat())",
             "pill.setPadding(sdp(4), sdp(6), sdp(4), sdp(6))",
             "pill.elevation = sdp(10).toFloat()",
             "bubble.elevation = sdp(10).toFloat()",
             "playIcon = StateIcon(ctx, sdp(5).toFloat())",
-            "bubbleIcon = StateIcon(ctx, sdp(3).toFloat() + sdp(4).toFloat())",
+            "bubbleIcon = StateIcon(ctx, sdp(9).toFloat())",
             "playBox.addView(play, FrameLayout.LayoutParams(sdp(42), sdp(42), Gravity.CENTER))",
             "playSpin = Spinner(ctx, sdp(3).toFloat(), Palette.ON_DARK)",
             "playBox.addView(playSpin, FrameLayout.LayoutParams(sdp(50), sdp(50), Gravity.CENTER))",
