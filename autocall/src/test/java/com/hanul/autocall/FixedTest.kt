@@ -75,4 +75,21 @@ class FixedTest {
             assertEquals(w, Verdict.SKIP, g(w, "청주시 흥덕구 봉명동"))
         }
     }
+
+    /** 귀환모드는 전국 어디든 같게 (선우 12-19): 시·도 이름 하나로 그 안의 모든 구·동·읍·면·리. 콜수락지역 지도와는 별개. */
+    @Test fun nationwideRegionNames() {
+        Regions.use(Regions.build(java.io.File("src/main/assets/regions.tsv").readLines()))
+        Korea.use(Korea.build(java.io.File("src/main/assets/korea.tsv").readLines()))
+        fun g(place: String, dest: String): Verdict {
+            val c = Config.defaults().apply { fixedAreas += FixedArea(name = place, places = place, price = 30000) }
+            return Judge.judge(null, Call(2.0, 60, 30000, "출발", dest, dest), c, true).verdict
+        }
+        assertEquals(Verdict.GRAB, g("부산시", "부산 해운대구 우동"))
+        assertEquals(Verdict.GRAB, g("부산광역시", "부산광역시 기장군 기장읍"))
+        assertEquals(Verdict.GRAB, g("경기도", "경기 수원시 영통구 매탄동"))
+        assertEquals(Verdict.GRAB, g("전남", "전라남도 순천시 조례동"))
+        assertEquals(Verdict.GRAB, g("대전시", "대전 서구 둔산동"))
+        assertEquals(Verdict.SKIP, g("부산시", "대전 서구 둔산동"))
+        assertEquals(Verdict.SKIP, g("대전시", "광주 서구 치평동"))
+    }
 }
