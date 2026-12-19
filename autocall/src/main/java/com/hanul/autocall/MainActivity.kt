@@ -584,7 +584,6 @@ class MainActivity : Activity() {
         }
         val box = vbox().apply {
             setPadding(dp(14), dp(4), dp(14), 0)
-            addView(line(cell("분", 1.3f, Palette.TEXT2, size = 16f), cell("기준표 · 구간 조정", 5f, Palette.TEXT2, size = 16f), cell("요금", 3f, Palette.TEXT2, end = true, size = 16f), pad = 4))
             rows.forEach { r ->
                 addView(View(context).apply { setBackgroundColor(Palette.EDGE) }, lp(MATCH, 1))
                 addView(line(
@@ -599,7 +598,14 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle("현재 적용된 요금표")
-            .setView(ScrollView(this).apply { addView(box) })
+            .setView(vbox().apply {
+                // 머리글(분·기준표·요금)은 스크롤 밖에 두어 항상 위에 고정 (선우 12-19)
+                addView(vbox().apply {
+                    setPadding(dp(14), dp(4), dp(14), 0)
+                    addView(line(cell("분", 1.3f, Palette.TEXT2, size = 16f), cell("기준표 · 구간 조정", 5f, Palette.TEXT2, size = 16f), cell("요금", 3f, Palette.TEXT2, end = true, size = 16f), pad = 4))
+                }, lp(MATCH, WRAP))
+                addView(ScrollView(context).apply { addView(box) }, lp(MATCH, WRAP))
+            })
             .setPositiveButton("닫기", null)
             .showTinted()
     }
