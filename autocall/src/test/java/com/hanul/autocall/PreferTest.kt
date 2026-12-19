@@ -21,11 +21,13 @@ class PreferTest {
     }
 
     @Test fun priceSameAsOthers() {
-        // 금액은 구간 할인·할증 그대로: 운행 20분 기준 18,400원, 할인 800원 → 17,600원 이상 수락
+        // 선호도착지는 구간 할인·할증을 적용하지 않음(할인 요금과 겹치지 않게): 18,400원 미만은 창만
         val c = cfg().apply { discounts += Discount(6, 23, 800) }
-        assertEquals(Verdict.GRAB, v(3.4, 20, 17_600, c))
+        assertEquals(Verdict.OPEN, v(3.4, 20, 17_600, c))
         // 선호도착지 할인 요금이 없으면 구간 할인만 적용: 17,500원은 창만
-        assertEquals(Verdict.OPEN, v(3.4, 20, 17_500, c))
+        assertEquals(Verdict.GRAB, v(3.4, 20, 18_400, c))
+        // 구간 할증도 선호도착지에는 더하지 않음
+        assertEquals(Verdict.GRAB, v(3.4, 20, 18_400, cfg().apply { discounts += Discount(6, 23, 800, plus = true) }))
         assertEquals(Verdict.GRAB, v(3.4, 20, 18_400, cfg()))
         assertEquals(Verdict.OPEN, v(3.4, 20, 17_600, cfg()))
         // 선호도착지가 아니면 기준 금액 미만은 잡지 않음
@@ -46,6 +48,10 @@ class PreferTest {
         assertEquals(16_000, FareTable.base(14))
         assertEquals(Verdict.GRAB, v(3.4, 14, 15_200, d))
         assertEquals(Verdict.OPEN, v(3.4, 14, 15_100, d))
+        assertEquals(Verdict.OPEN, v(3.4, 14, 14_400, d))
+        // 구간 할인 800원이 있어도 겹치지 않음: 15,200원 자동수락, 14,400원 창만
+        d.discounts += Discount(6, 23, 800)
+        assertEquals(Verdict.GRAB, v(3.4, 14, 15_200, d))
         assertEquals(Verdict.OPEN, v(3.4, 14, 14_400, d))
         // 기본요금(12,000원) 이하는 할인 요금이 커도 자동수락 안 함
         assertEquals(Verdict.OPEN, v(3.4, 5, 12_000, cfg().apply { preferDiscount = 2400 }))
