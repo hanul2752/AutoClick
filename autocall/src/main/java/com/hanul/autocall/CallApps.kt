@@ -34,13 +34,12 @@ object CallApps {
         return "kakao.talk" !in p && ("kakao" in p || "tmap" in p || "driver" in p)
     }
 
-    /** 폰에 설치된 카카오 대리 콜 앱(패키지 이름으로 찾음: kakao·driver, 카카오톡·티맵·바로콜 제외)의 실행 인텐트. 없으면 null. */
-    fun kakaoLaunchIntent(pm: android.content.pm.PackageManager, self: String): android.content.Intent? {
-        val main = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
-        val pkg = pm.queryIntentActivities(main, 0).map { it.activityInfo.packageName }.distinct()
-            .firstOrNull { it != self && isCallName(it) && "tmap" !in it.lowercase() } ?: return null
-        return pm.getLaunchIntentForPackage(pkg)?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
+    /** 카카오 T 대리 기사 앱 패키지 (실제 화면 기록 테스트와 같은 이름). 이 앱만 연다. */
+    const val KAKAO_DRIVER = "com.kakao.wheel.driver"
+
+    /** 카카오 대리 기사 앱의 실행 인텐트. 설치돼 있지 않으면 null (다른 앱은 절대 열지 않음). */
+    fun kakaoLaunchIntent(pm: android.content.pm.PackageManager): android.content.Intent? =
+        pm.getLaunchIntentForPackage(KAKAO_DRIVER)?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /** 콜 앱마다 화면에 보이는 새로고침 글자 노드 (아이콘의 숨은 이름표는 빼고, 맨 아래 것). 콜 앱이 아닌 앱은 빼고. */
     fun refreshButtons(s: Snapshot, words: List<String>): Map<String, Node> {
