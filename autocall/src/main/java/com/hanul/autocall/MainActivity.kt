@@ -393,7 +393,7 @@ class MainActivity : Activity() {
             if (kakao != null && runCatching { startActivity(kakao) }.isSuccess) {
                 Toast.makeText(this, "콜 리스트 화면에서 ▶를 누르십시오", Toast.LENGTH_LONG).show()
             } else {
-                Toast.makeText(this, "카카오 기사 앱을 찾지 못했습니다. 콜 앱을 직접 여십시오", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "'${CallApps.KAKAO_APP_NAME}' 앱을 찾지 못했습니다. 콜 앱을 직접 여십시오", Toast.LENGTH_LONG).show()
                 moveTaskToBack(true)
             }
         }

@@ -34,12 +34,20 @@ object CallApps {
         return "kakao.talk" !in p && ("kakao" in p || "tmap" in p || "driver" in p)
     }
 
-    /** 카카오 T 대리 기사 앱 패키지 (실제 화면 기록 테스트와 같은 이름). 이 앱만 연다. */
-    const val KAKAO_DRIVER = "com.kakao.wheel.driver"
+    /** 열어야 하는 앱 이름 (선우 12-19). 폰에 표시되는 이름이 이것과 같은 앱만 연다. */
+    const val KAKAO_APP_NAME = "카카오 T 대리 기사용"
 
-    /** 카카오 대리 기사 앱의 실행 인텐트. 설치돼 있지 않으면 null (다른 앱은 절대 열지 않음). */
-    fun kakaoLaunchIntent(pm: android.content.pm.PackageManager): android.content.Intent? =
-        pm.getLaunchIntentForPackage(KAKAO_DRIVER)?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    /** 앱 이름 비교용: 띄어쓰기만 없앤다 (부분 일치는 쓰지 않음). */
+    fun sameAppName(label: String, wanted: String = KAKAO_APP_NAME): Boolean =
+        label.filterNot { it.isWhitespace() } == wanted.filterNot { it.isWhitespace() }
+
+    /** 표시 이름이 정확히 '카카오 T 대리 기사용'인 앱의 실행 인텐트. 없으면 null (다른 앱은 절대 열지 않음). */
+    fun kakaoLaunchIntent(pm: android.content.pm.PackageManager): android.content.Intent? {
+        val main = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        val hit = pm.queryIntentActivities(main, 0).filter { sameAppName(it.loadLabel(pm).toString()) }
+        val pkg = hit.map { it.activityInfo.packageName }.distinct().singleOrNull() ?: return null
+        return pm.getLaunchIntentForPackage(pkg)?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
 
     /** 콜 앱마다 화면에 보이는 새로고침 글자 노드 (아이콘의 숨은 이름표는 빼고, 맨 아래 것). 콜 앱이 아닌 앱은 빼고. */
     fun refreshButtons(s: Snapshot, words: List<String>): Map<String, Node> {
