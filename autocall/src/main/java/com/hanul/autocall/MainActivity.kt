@@ -38,12 +38,15 @@ class MainActivity : Activity() {
 
     private lateinit var scroll: ScrollView
     private lateinit var tabBar: LinearLayout
+    /** 메인 하단(탭 위) 사용 기간 띠 (홈 화면에서만) */
+    private lateinit var strip: FrameLayout
     /** 0 홈, 1 자동수락지역(누르면 지도 화면이 바로 열림), 2 상세 설명(설정 창 안 단추로 들어감), 4 기록 */
     private var tab = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tab = (savedInstanceState?.getInt("tab") ?: 0).coerceIn(0, 4)
+        tab = (savedInstanceState?.getInt("tab") ?: 0).coerceIn(0, 5)
+        if (intent?.getBooleanExtra(Trial.EXTRA_CODE_SCREEN, false) == true) tab = 5
         content = vbox(14).apply { setPadding(dp(20), dp(24), dp(20), dp(24)) }
         scroll = ScrollView(this).apply {
             clipToPadding = true
@@ -53,8 +56,13 @@ class MainActivity : Activity() {
             setBackgroundColor(Palette.CARD)
             elevation = dp(8).toFloat()
         }
+        strip = FrameLayout(this).apply {
+            setBackgroundColor(Palette.BG)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+        }
         val root = vbox().apply {
             addView(scroll, lp(MATCH, 0, 1f))
+            addView(strip, lp(MATCH, WRAP))
             addView(tabBar, lp(MATCH, WRAP))
         }
         val frame = FrameLayout(this).apply { addView(root, FrameLayout.LayoutParams(MATCH, MATCH)) }
@@ -105,8 +113,24 @@ class MainActivity : Activity() {
         super.onBackPressed()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(Trial.EXTRA_CODE_SCREEN, false)) { tab = 5; render() }
+    }
+
     override fun onResume() {
         super.onResume()
+        // 사용 기간: 만료 3일 전부터 그날 첫 실행에 알림 한 번, 요청을 보낸 상태면 코드가 왔는지 확인
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED &&
+            !Prefs.of(this).let { it.notifAsked }
+        ) {
+            Prefs.of(this).notifAsked = true
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 71)
+        }
+        Trial.maybeNotify(this)
+        if (Trial.hasPending(this) && tab != 5) Trial.poll(this) { applied -> if (applied) runOnUiThread { render() } }
         CallService.addListener(listener)
         Updater.addListener(listener)
         CallLog.addListener(listener)
@@ -131,7 +155,19 @@ class MainActivity : Activity() {
         if (editing) return
         content.removeAllViews()
         renderTabs()
+        strip.removeAllViews()
+        if (tab == 0) {
+            strip.visibility = View.VISIBLE
+            strip.addView(trialStrip { tab = 5; render(); scroll.scrollTo(0, 0) })
+        } else strip.visibility = View.GONE
         when (tab) {
+            5 -> {
+                content.addView(backHeader("코드 받기"))
+                content.addView(codeScreen {
+                    Toast.makeText(this, "사용 기간이 적용됐습니다", Toast.LENGTH_SHORT).show()
+                    tab = 0; render(); scroll.scrollTo(0, 0)
+                })
+            }
             0 -> {
                 content.addView(homeHeader())
                 (Updater.state as? Updater.State.Ready)?.let { content.addView(updateCard(it.release.version)) }
@@ -259,8 +295,9 @@ class MainActivity : Activity() {
         // 바로콜 마크 (선우 12-12): 작동 중이면 번개 반짝임, 아니면 마크만. 바탕 실전 빨강 / 수동 수락 녹색.
         val test = cfg.practice || cfg.tmapPractice
         val running = svc?.running == true
-        val markBg = if (test) TEST_GREEN else Palette.ACCENT
-        val soft = if (test) TEST_SOFT else Palette.ACCENT_SOFT
+        val locked = !Trial.canRun(context) // 사용 기간이 없으면 회색 (눌려도 시작 안 됨)
+        val markBg = if (locked) 0xFFB9B3A8.toInt() else if (test) TEST_GREEN else Palette.ACCENT
+        val soft = if (locked) 0xFFE6E2DA.toInt() else if (test) TEST_SOFT else Palette.ACCENT_SOFT
         val ring = FrameLayout(context).apply {
             clipChildren = false
             clipToPadding = false
@@ -268,7 +305,7 @@ class MainActivity : Activity() {
             background = oval(0, dp(7), if (running) (if (test) TEST_GLOW else LIVE_GLOW) else soft)
             val playing = svc?.showing == true
             // 퍼지는 후광 (선우 12-19): 자동·수동 수락 상태와 상관없이 메인 화면이 보이는 동안 늘 퍼져나간다.
-            addView(HaloView(context, if (test) TEST_GREEN else Palette.ACCENT), FrameLayout.LayoutParams(dp(200), dp(200), Gravity.CENTER))
+            if (!locked) addView(HaloView(context, if (test) TEST_GREEN else Palette.ACCENT), FrameLayout.LayoutParams(dp(200), dp(200), Gravity.CENTER))
             addView(FrameLayout(context).apply {
                 background = pressable(android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
@@ -287,7 +324,7 @@ class MainActivity : Activity() {
                     this.markBg = markBg
                     blinkMs = 1600L // 번개 반짝임: 1.6초 주기로 천천히, 100%↔35% (선우 12-18)
                     blinkMin = 0.35f
-                    blink = true // 번개 반짝임도 상태와 상관없이 늘 (선우 12-19)
+                    blink = !locked // 번개 반짝임도 상태와 상관없이 늘 (선우 12-19), 사용 기간이 없으면 멈춤
                 }, FrameLayout.LayoutParams(MATCH, MATCH))
             }, FrameLayout.LayoutParams(dp(126), dp(126), Gravity.CENTER))
         }
@@ -381,6 +418,10 @@ class MainActivity : Activity() {
     }
 
     private fun toggleMenu() {
+        if (!Trial.canRun(this)) {
+            Toast.makeText(this, "사용 기간이 없습니다. 아래 [코드 받기]를 누르십시오", Toast.LENGTH_SHORT).show()
+            return
+        }
         val s = CallService.instance
         if (s == null) {
             runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }

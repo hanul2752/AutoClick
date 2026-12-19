@@ -266,6 +266,10 @@ class CallService : AccessibilityService() {
 
     fun startRun(target: String? = null) {
         if (running) return
+        if (!Trial.canRun(this)) {
+            Toast.makeText(this, "사용 기간이 없습니다. 바로콜 앱에서 코드를 받으십시오", Toast.LENGTH_LONG).show()
+            return
+        }
         closeRestartAsk()
         stoppedOnAssigned = false
         stopWatch()

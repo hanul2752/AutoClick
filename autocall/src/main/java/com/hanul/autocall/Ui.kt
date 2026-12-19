@@ -155,6 +155,11 @@ class Prefs private constructor(private val p: SharedPreferences) {
         get() = p.getBoolean("ctrl_on", false)
         set(v) = p.edit().putBoolean("ctrl_on", v).apply()
 
+    /** 알림 권한(Android 13+)을 이미 물어봤는지 (한 번만 묻는다). */
+    var notifAsked: Boolean
+        get() = p.getBoolean("notif_asked", false)
+        set(v) = p.edit().putBoolean("notif_asked", v).apply()
+
     var controllerCollapsed: Boolean
         get() = p.getBoolean("ctrl_collapsed", false)
         set(v) = p.edit().putBoolean("ctrl_collapsed", v).apply()
