@@ -389,11 +389,11 @@ class MainActivity : Activity() {
         } else {
             s.showController()
             // 시작하기: 카카오 기사 앱을 앞으로 연다 (선우 12-19). 설치돼 있지 않으면 바로콜만 뒤로 보낸다.
-            val kakao = CallApps.kakaoLaunchIntent(packageManager, packageName)
+            val kakao = CallApps.kakaoLaunchIntent(packageManager)
             if (kakao != null && runCatching { startActivity(kakao) }.isSuccess) {
                 Toast.makeText(this, "콜 리스트 화면에서 ▶를 누르십시오", Toast.LENGTH_LONG).show()
             } else {
-                Toast.makeText(this, "카카오 기사 앱을 찾지 못했습니다. 콜 앱을 직접 여십시오", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "'${CallApps.KAKAO_APP_NAME}' 앱을 찾지 못했습니다. 콜 앱을 직접 여십시오", Toast.LENGTH_LONG).show()
                 moveTaskToBack(true)
             }
         }
