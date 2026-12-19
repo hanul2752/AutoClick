@@ -91,7 +91,10 @@ class Controller(private val service: CallService) {
         override fun run() {
             if (!shown) return
             val now = screen()
-            if (now != lastScreen) onScreenChanged() else if (offScreen()) clamp()
+            // 화면 크기가 1~2px만 달라진 것(잴 때의 반올림)은 바뀐 것으로 보지 않는다: 접힌 채 조금씩 흔들리지 않게.
+            val last = lastScreen
+            val changed = last == null || kotlin.math.abs(now.x - last.x) > 3 || kotlin.math.abs(now.y - last.y) > 3
+            if (changed) onScreenChanged() else if (offScreen()) clamp()
             root.postDelayed(this, 2000)
         }
     }
