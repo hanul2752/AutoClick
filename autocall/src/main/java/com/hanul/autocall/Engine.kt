@@ -106,8 +106,11 @@ class Engine(
         }
     }
 
+    private var lastTrialCheck = 0L
+
     fun start() {
         if (running) return
+        if (!Trial.canRun(ctx)) { onFinish(); return } // 사용 기간이 없거나 끝남
         running = true
         val first = callOnly(Snapshot.read(service))
         target = startTarget ?: refreshPackage(first, Text.words(ConfigStore.get(ctx).refreshText)) ?: first.packages.firstOrNull { CallApps.isCallApp(it, first) }
@@ -385,6 +388,15 @@ class Engine(
         handler.removeCallbacks(tick)
         val now = SystemClock.uptimeMillis()
         lastLoopAt = now
+        // 사용 기간 확인: 돌다가 기간이 끝나면 멈춘다 (20초마다)
+        if (now - lastTrialCheck >= 20_000L) {
+            lastTrialCheck = now
+            if (!Trial.canRun(ctx)) {
+                android.widget.Toast.makeText(ctx, "사용 기간이 끝났습니다", android.widget.Toast.LENGTH_LONG).show()
+                stop()
+                return
+            }
+        }
         val cfg = ConfigStore.get(ctx)
         // 팝업은 다른 창으로 뜰 수 있어 가끔(1초마다)은 모든 앱 창을 읽고, 그 사이에는 콜 앱 창만 읽는다.
         // 목록·새로고침은 시작한 앱에서만 누른다.
