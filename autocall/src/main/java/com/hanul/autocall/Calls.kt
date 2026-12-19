@@ -576,10 +576,10 @@ object Judge {
 
     /**
      * 시내로 보기 (선우 12-12): 넣은 지역명이 든 곳이 칠한 칸에 정확히 맞으면(번지·건물 이름) 시내 동처럼 본다.
-     * '남이면 가마리'처럼 동·리 이름만 나오면 아님. 상세 설정이 꺼지면 안 씀.
+     * '남이면 가마리'처럼 동·리 이름만 나오면 아님.
      */
     fun city(context: android.content.Context?, at: String, cfg: Config): Boolean {
-        if (!cfg.detailOn || cfg.city.isBlank() || at.isBlank()) return false
+        if (cfg.city.isBlank() || at.isBlank()) return false
         val w = Text.words(cfg.city)
         if (w.isEmpty()) return false
         val hit = place(at, w) != null || withDong(context, at).let { it != at && place(it, w) != null }
@@ -598,8 +598,8 @@ object Judge {
 
     /** 도착지가 든 비선호지역과 그 설정 금액 (여럿이면 가장 큰 금액). */
     fun dislike(context: android.content.Context?, dest: String, cfg: Config): FixedArea? =
-        // 상세 설정 꺼지면 비선호지역 안 씀 (선우). 시내로 보기에 맞은 곳도 안 씀.
-        if (!cfg.detailOn || city(context, dest, cfg)) null else cfg.dislikes.filter { it.enabled && it.price > 0 }.filter { d ->
+        // 시내로 보기에 맞은 곳은 비선호지역으로 안 봄 (선우).
+        if (city(context, dest, cfg)) null else cfg.dislikes.filter { it.enabled && it.price > 0 }.filter { d ->
             val w = Text.words(d.places)
             // 써서 넣은 지역명(예: 오창읍, 청원구)은 글자로, 예전 체크 목록 이름은 지역 표로 맞춘다.
             place(dest, w) != null || Korea.match(context, dest, w) != null ||
@@ -667,7 +667,7 @@ object Judge {
         val adj = if (dis != null || farPlace(context, c, cfg) != null) 0 else cfg.bandAdjust(c.minutes)
         val lim0 = if (adj != 0) maxOf(calc + adj, cfg.basePrice) else calc
         // 선호도착지 할인 요금 (선우 12-18): 선호도착지 콜은 기준 금액보다 정한 금액만큼 싸도 통과. 비선호지역 설정 금액은 그대로.
-        val prefOff = if (cfg.detailOn && cfg.preferDiscount > 0 && Ranking.preferred(c, cfg)) cfg.preferDiscount else 0
+        val prefOff = if (cfg.preferDiscount > 0 && Ranking.preferred(c, cfg)) cfg.preferDiscount else 0
         val lim = lim0 - prefOff
         val need = maxOf(lim, dis?.price ?: 0)
         val plus = far?.let { (r, v) -> " 시외 할증 '$r' +%,d원".format(v) } ?: ""
@@ -855,7 +855,6 @@ object Judge {
 
     /** 수동 수락으로 고른 콜 종류 (오픈콜·제휴콜): 열어서 판정만 하고 수락은 직접. 아니면 null. */
     fun manual(c: Call, cfg: Config): String? {
-        if (!cfg.detailOn) return null // 상세 설정 꺼짐
         val t = Text.norm(c.full)
         return when {
             cfg.manualOpen && t.contains("오픈콜") -> "오픈콜"
@@ -883,8 +882,7 @@ object Judge {
  * 1등이 비선호지역 도착이고 선호도착지 콜이 있으면 선호도착지 콜 (선우, 12-11).
  */
 object Ranking {
-    // 상세 설정 꺼지면 선호도착지 안 씀 (선우)
-    fun preferred(c: Call, cfg: Config) = cfg.detailOn && Judge.place(c.dest, Text.words(cfg.preferred)) != null
+    fun preferred(c: Call, cfg: Config) = Judge.place(c.dest, Text.words(cfg.preferred)) != null
 
     /** 잡는 순서 항목: 칸 글자 → 화면 이름. */
     val KEYS = linkedMapOf("price" to "금액 높은 순", "near" to "출발지 가까운 순")

@@ -45,8 +45,4 @@ class CityTest {
         assertFalse(Judge.city(null, "청주시 서원구 남이면 가마리 가마로 10", cfg("외천리")))
     }
 
-    @Test fun detailOffNotCity() {
-        val c = cfg("가마리").apply { detailOn = false }
-        assertFalse(Judge.city(null, "청주시 서원구 남이면 가마리 가마로 10", c))
-    }
 }
