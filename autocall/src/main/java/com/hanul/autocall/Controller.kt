@@ -27,6 +27,8 @@ class Controller(private val service: CallService) {
     private val sc = prefs.controllerScale / 100f
     private fun sdp(v: Int) = ctx.dp(v * sc)
     private var collapsed = prefs.controllerCollapsed
+    /** 접힌 동그라미 지름(dp 배율 적용). 펼친 메뉴의 시작 버튼 칸(50dp)과 같다. */
+    private val BUBBLE get() = sdp(50)
     private var running = false
 
     private val params = WindowManager.LayoutParams(
@@ -232,7 +234,7 @@ class Controller(private val service: CallService) {
         pill.setPadding(sdp(4), sdp(6), sdp(4), sdp(6))
         pill.elevation = sdp(10).toFloat()
         pill.gravity = Gravity.CENTER_HORIZONTAL
-        // 마크는 접힌 동그라미와 같은 크기 (선우): 안쪽 반지름이 둘 다 (54/2 - 7)dp = 20dp.
+        // 마크는 접힌 동그라미와 같은 크기 (선우): 안쪽 반지름이 둘 다 16dp (펼친 42/2-5, 접힌 50/2-9).
         playIcon = StateIcon(ctx, sdp(5).toFloat()).apply {
             shape = StateIcon.Shape.MARK
             color = Palette.CARD
@@ -262,7 +264,8 @@ class Controller(private val service: CallService) {
         bubbleSpin = Spinner(ctx, sdp(3).toFloat(), Palette.ON_DARK, idleColor = Palette.ON_DARK)
         bubble.addView(bubbleSpin, FrameLayout.LayoutParams(MATCH, MATCH))
         // 상태 모양: 테두리(3) 안쪽에 조금만 띄우고 꽉 차게.
-        bubbleIcon = StateIcon(ctx, sdp(3).toFloat() + sdp(4).toFloat())
+        // 마크 크기는 펼친 메뉴의 시작 버튼 마크와 같게: 버튼 42dp·여백 5dp → 반지름 16dp. 접힌 50dp 안에서는 여백 9dp.
+        bubbleIcon = StateIcon(ctx, sdp(9).toFloat())
         bubble.addView(bubbleIcon, FrameLayout.LayoutParams(MATCH, MATCH))
         bubbleText = ctx.label("", 12f * sc, Palette.ON_DARK, HEAVY).apply { gravity = Gravity.CENTER; visibility = View.GONE }
         bubble.addView(bubbleText, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -275,7 +278,7 @@ class Controller(private val service: CallService) {
         }
 
         root.addView(pill, FrameLayout.LayoutParams(WRAP, WRAP))
-        root.addView(bubble, FrameLayout.LayoutParams(sdp(54), sdp(54)))
+        root.addView(bubble, FrameLayout.LayoutParams(BUBBLE, BUBBLE))
     }
 
     /** 새로고침을 누를 때마다 횟수를 보인다. 버튼을 못 찾으면 그렇게 표시. */
@@ -317,8 +320,8 @@ class Controller(private val service: CallService) {
         if (collapsed == value) return
         if (!value) {
             // 펼치기 (오토클릭과 같게): 원 자리를 기억하고, 원이 붙어 있던 쪽에서 반대 방향으로 그 자리에서 펼친다.
-            val bw = bubble.width.takeIf { it > 0 } ?: sdp(54)
-            val bh = bubble.height.takeIf { it > 0 } ?: sdp(54)
+            val bw = bubble.width.takeIf { it > 0 } ?: BUBBLE
+            val bh = bubble.height.takeIf { it > 0 } ?: BUBBLE
             val ax = params.x
             val ay = params.y
             anchor = android.graphics.Point(ax, ay)
@@ -329,7 +332,10 @@ class Controller(private val service: CallService) {
                 val scr = screen()
                 params.x = if (ax + bw / 2 > scr.x / 2) ax + bw - root.width else ax
                 params.y = if (ay + bh / 2 > scr.y / 2) ay + bh - root.height else ay
-                clamp()
+                // 펼친 크기로 다시 잰 화면 차이(상태바·노치)로 맞춘 뒤 화면 안으로, 늦게 정해지는 폰은 조금 뒤 한 번 더.
+                measureOffset(); clamp()
+                root.removeCallbacks(reclamp)
+                root.postDelayed(reclamp, 150)
             }
         } else {
             // 접기: 펼친 뒤 옮기지 않았으면 원래 원 자리로, 옮겼으면 메뉴의 가까운 모서리로.
@@ -399,8 +405,8 @@ class Controller(private val service: CallService) {
      */
     private fun clamp() {
         val scr = screen()
-        val w = root.width.takeIf { it > 0 } ?: sdp(54)
-        val h = root.height.takeIf { it > 0 } ?: sdp(54)
+        val w = root.width.takeIf { it > 0 } ?: BUBBLE
+        val h = root.height.takeIf { it > 0 } ?: BUBBLE
         val top = ctx.dp(24)
         // 화면 끝은 실제 화면 좌표, 메뉴 자리(params)는 창 좌표라 둘의 차이(상태바·노치)를 뺀다.
         val maxX = scr.x - offX - w
