@@ -24,10 +24,10 @@ class PreferTest {
         // 금액은 구간 할인·할증 그대로: 운행 20분 기준 18,400원, 할인 800원 → 17,600원 이상 수락
         val c = cfg().apply { discounts += Discount(6, 23, 800) }
         assertEquals(Verdict.GRAB, v(3.4, 20, 17_600, c))
-        // 선호도착지는 금액이 기준 금액보다 낮아도 자동수락 (선우 12-19)
-        assertEquals(Verdict.GRAB, v(3.4, 20, 17_500, c))
+        // 선호도착지 할인 요금이 없으면 구간 할인만 적용: 17,500원은 창만
+        assertEquals(Verdict.OPEN, v(3.4, 20, 17_500, c))
         assertEquals(Verdict.GRAB, v(3.4, 20, 18_400, cfg()))
-        assertEquals(Verdict.GRAB, v(3.4, 20, 17_600, cfg()))
+        assertEquals(Verdict.OPEN, v(3.4, 20, 17_600, cfg()))
         // 선호도착지가 아니면 기준 금액 미만은 잡지 않음
         assertEquals(Verdict.SKIP, v(2.0, 20, 17_600, cfg(), "청주시 상당구 용암동 1"))
         // 기본요금 이하는 선호도착지여도 자동수락하지 않고 창만 (예전 기준 그대로)
@@ -40,11 +40,18 @@ class PreferTest {
         // 선호도착지 할인 요금 (선우 12-18): 운행 20분 기준 18,400원, 할인 800원 → 17,600원부터 자동 수락
         val c = cfg().apply { preferDiscount = 800 }
         assertEquals(Verdict.GRAB, v(3.4, 20, 17_600, c))
-        // 선호도착지는 기준 금액 미만이어도 자동수락하므로 할인 요금과 상관없이 같음 (선우 12-19)
-        assertEquals(Verdict.GRAB, v(3.4, 20, 17_500, c))
+        assertEquals(Verdict.OPEN, v(3.4, 20, 17_500, c))
+        // 선우 12-19: 기준 16,000원(14분), 할인 요금 800원 → 15,200원은 자동수락, 14,400원은 창만
+        val d = cfg().apply { preferDiscount = 800 }
+        assertEquals(16_000, FareTable.base(14))
+        assertEquals(Verdict.GRAB, v(3.4, 14, 15_200, d))
+        assertEquals(Verdict.OPEN, v(3.4, 14, 15_100, d))
+        assertEquals(Verdict.OPEN, v(3.4, 14, 14_400, d))
+        // 기본요금(12,000원) 이하는 할인 요금이 커도 자동수락 안 함
+        assertEquals(Verdict.OPEN, v(3.4, 5, 12_000, cfg().apply { preferDiscount = 2400 }))
         // 선호도착지가 아니면 할인 없음
         assertEquals(Verdict.SKIP, v(2.0, 20, 17_600, c, "청주시 상당구 용암동 1"))
-        assertEquals(Verdict.GRAB, v(3.4, 20, 17_600, cfg()))
+        assertEquals(Verdict.OPEN, v(3.4, 20, 17_600, cfg()))
     }
 
     @Test fun severalPlaces() {
