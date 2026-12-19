@@ -1101,6 +1101,8 @@ class MainActivity : Activity() {
         val basePrice = numberField(c.basePrice.toLong())
         val nearPrice = numberField(c.nearPrice.toLong())
         var nearOn = c.nearOn
+        var openApply = c.openApply
+        var affiliateApply = c.affiliateApply
         var returnOn = c.returnOn
         var restartAskOn = c.restartAskOn
         val baseMinField = numberField(Math.round(c.baseMinutes))
@@ -1253,7 +1255,7 @@ class MainActivity : Activity() {
             }
         val box = vbox(10).apply {
             setPadding(dp(16), dp(4), dp(16), dp(8))
-            addView(group("요금설정", 0xFFE6EEF8.toInt()) {
+            addView(group("", 0xFFE6EEF8.toInt()) {
                 addView(inlineRow("최대 출발지 거리", km, "km", 72).apply {
                     // 아래(−)·위(＋) 단추: 한 번에 100m(0.1km). 직접 입력도 그대로 (선우)
                     fun step(d: Double) {
@@ -1291,6 +1293,8 @@ class MainActivity : Activity() {
                     addView(nearPrice, 1, lp(dp(96), WRAP).apply { marginStart = dp(6); marginEnd = dp(4) })
                     addView(label("원", 16f, Palette.TEXT, BOLD), 2)
                 }, lp(MATCH, WRAP))
+                addView(excludeRow("오픈콜 적용", openApply, null, "") { openApply = it }, lp(MATCH, WRAP))
+                addView(excludeRow("제휴콜 적용", affiliateApply, null, "") { affiliateApply = it }, lp(MATCH, WRAP))
             }, lp(MATCH, WRAP))
             addView(group("귀환모드", 0xFFE8F2E4.toInt(), "+ 추가", { editFixed(null) { drawFixed() } }) {
                 // 메인 박스에서 옮겨 온 켜고 끄기 (선우 12-18). 지역별 체크는 아래 목록.
@@ -1429,6 +1433,8 @@ class MainActivity : Activity() {
                 c.city = Text.words(cityField.text.toString()).joinToString(", ")
                 c.nearPrice = nearPrice.longValue(0, 0, 100_000_000).toInt()
                 c.nearOn = nearOn
+                c.openApply = openApply
+                c.affiliateApply = affiliateApply
                 c.returnOn = returnOn
                 c.restartAskOn = restartAskOn
                 c.dislikes.clear()
