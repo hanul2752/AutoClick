@@ -24,7 +24,7 @@ class HaloView(context: Context, private val color: Int, private val baseDp: Int
         for (i in 0 until 3) {
             val p = ((now + i * 800L) % 2400L) / 2400f
             val q = 1f - (1f - p) * (1f - p) // 처음에 빨리 퍼지고 점점 느려진다
-            val a = 0.9f * (1f - p)
+            val a = 0.9f * (1f - q) // 크기와 같은 속도로 옅어진다 (예전 애니메이션과 같은 곡선)
             val r = baseDp / 2f * d * (1f + 0.55f * q)
             fill.color = color and 0xFFFFFF or ((0x1F * a).toInt() shl 24)
             edge.color = color and 0xFFFFFF or ((0x66 * a).toInt() shl 24)
