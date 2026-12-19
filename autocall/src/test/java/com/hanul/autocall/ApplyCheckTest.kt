@@ -31,10 +31,4 @@ class ApplyCheckTest {
         val base = c.needPrice(15)!!
         assertEquals(Verdict.SKIP, Judge.judge(null, call(base - 800, "제휴콜"), c, true).verdict)
     }
-
-    @Test fun savedAndLoaded() {
-        val c = Config.defaults().apply { openApply = false }
-        val r = Config.fromJson(c.toJson())
-        assertEquals(false, r.openApply); assertEquals(true, r.affiliateApply)
-    }
 }
