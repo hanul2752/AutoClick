@@ -843,6 +843,15 @@ object Judge {
      * 목록에 없던 글자만 본다: 콜 제외 단어, 제휴·경유, 오픈콜·제휴콜 수동 수락.
      * 제휴·경유가 목록과 다르면 처음부터 다시 판정한다. null이면 그대로 수락.
      */
+    /**
+     * 상세 판정이 '출발지 거리 초과' SKIP일 때 3초 보여 주지 않고 바로 닫을지 (선우 12-19).
+     * 바로콜이 방금 눌러 연 상세([fresh])이고, 연 콜([src])에서 출발지 거리를 못 읽어 상세 거리로 처음 알게 된 경우만.
+     * 사용자가 직접 연 상세([src]가 없거나 [fresh]가 아님)는 거리 초과여도 기존대로 3초 보여 준다.
+     */
+    fun closeAtOnce(src: Call?, detail: Call, j: Judgement, fresh: Boolean): Boolean =
+        fresh && src != null && src.startKm == null && detail.startKm != null &&
+            j.verdict == Verdict.SKIP && j.reason.startsWith("출발지 ")
+
     fun quick(context: android.content.Context?, list: Call, detail: Call, cfg: Config): Judgement? {
         Text.containsAny(detail.full, Text.words(cfg.activeNever))?.let { return Judgement(Verdict.SKIP, "콜 제외 단어 '$it'") }
         if (affiliate(detail) != affiliate(list) || via(detail) != via(list)) {
