@@ -664,7 +664,8 @@ object Judge {
         val dis = dislike(context, c.dest, cfg)
         // 구간 할인·할증 (선우 12-18): 운행 시간이 정한 구간이면 기준 금액에서 할인은 빼고 할증은 더한다 (기본요금 밑으로는 안 내려감).
         // 비선호지역은 따로 판단 (선우): 구간 조정을 하지 않는다. 시외 할증이 붙는 콜(출발·도착 중 하나라도 군·읍·면·리)도 하지 않는다 (선우 12-11, 할증 스위치와 상관없이).
-        val adj = if (dis != null || farPlace(context, c, cfg) != null) 0 else cfg.bandAdjust(c.minutes)
+        // 선호도착지 콜도 구간 조정을 하지 않는다: 할인 요금과 구간 할인·할증이 겹치지 않게 (선우 12-19).
+        val adj = if (dis != null || farPlace(context, c, cfg) != null || pref) 0 else cfg.bandAdjust(c.minutes)
         val lim0 = if (adj != 0) maxOf(calc + adj, cfg.basePrice) else calc
         // 선호도착지 할인 요금 (선우 12-18): 선호도착지 콜은 기준 금액보다 정한 금액만큼 싸도 통과. 비선호지역 설정 금액은 그대로.
         val prefOff = if (cfg.preferDiscount > 0 && Ranking.preferred(c, cfg)) cfg.preferDiscount else 0
@@ -674,11 +675,12 @@ object Judge {
         val bandName = if (adj > 0) "구간 할증" else "구간 할인"
         val downText = (if (adj != 0) " ($bandName %,d원)".format(lim0) else "") + (if (prefOff > 0) " (선호도착지 할인 −%,d원)".format(prefOff) else "")
         // 선호도착지 금액 (선우): 계산 금액보다 낮아도 이 금액 이상이면 수락.
-        // 선호도착지 (선우 12-19): 선호도착지로 가는 콜은 기준 금액보다 낮아도 자동수락한다 (콜 제외 단어·최대 출발지 거리+추가 거리·기본요금 이하·지도 규칙은 그대로).
-        if (c.price < lim && !pref) {
+        if (c.price < lim) {
             val why = "운행 ${c.minutes}분$plus → %,d원$downText 미만".format(calc)
             // 인접동 규칙 (선우 22번): 칠한 곳 + 내 위치 근처면 계산 금액보다 낮아도 정한 금액 이상이면 수락. 비선호지역·안 칠한 곳은 쓰지 않음.
             if (cell == "" && dis == null) nearGrab(context, c, cfg, final)?.let { return it }
+            // 선호도착지 열기(스위치): 출발지 거리는 맞고 금액만 모자라면 상세를 사용자 3초 판단 (선우).
+            if (cfg.preferOpen && Ranking.preferred(c, cfg)) return Judgement(Verdict.OPEN, "$why · 선호도착지 → 사용자 ${cfg.closeSec}초 판단")
             return Judgement(Verdict.SKIP, why)
         }
         // 비선호지역: 계산 금액은 넘지만 설정 금액(예: 2만원) 미만이면 수락하지 않고 상세를 열어 둔다 (선우).
@@ -692,8 +694,7 @@ object Judge {
         if (!final && (c.dest.endsWith("…") || c.dest.endsWith("..."))) return Judgement(Verdict.MAYBE, "도착지가 잘림")
         val label = (if (c.price < calc) "운행 ${c.minutes}분$plus %,d원 · 구간 할인 %,d원 이상".format(calc, need)
             else "운행 ${c.minutes}분$plus %,d원 이상".format(need)) +
-            (dis?.takeIf { it.price > lim }?.let { " (비선호 '${it.name}' 설정 금액)" } ?: "")+
-            (if (pref && c.price < lim) " · 선호도착지: 기준 금액 미만이어도 수락" else "")
+            (dis?.takeIf { it.price > lim }?.let { " (비선호 '${it.name}' 설정 금액)" } ?: "")
         // 기본요금(최소 금액, 예: 12,000원) 이하 콜은 조건이 맞아도 수락은 직접 (선우).
         lowPrice(c, cfg)?.let { return Judgement(Verdict.OPEN, "$label · $it → 사용자 ${cfg.closeSec}초 판단") }
         // 안 칠한 곳: 비선호지역(설정 금액 이상, 위에서 확인됨)이 아니면 수락은 직접.
