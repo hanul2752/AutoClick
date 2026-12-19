@@ -226,6 +226,13 @@ object Korea {
         return at
     }
 
+    /** 이름(시도·줄임말·시군구·'청주'처럼 시·군을 뗀 이름)이 가리키는 지역들. 같은 이름이 여럿이면 여럿. */
+    fun named(context: Context?, word: String): List<Region> {
+        val list = roots(context)
+        if (list.isEmpty()) return emptyList()
+        return keys(list)[word.trim()]?.map { it.r }?.distinct().orEmpty()
+    }
+
     /** 지역 [r]이 칸 글자 [token]의 지역 안인지. */
     fun inside(r: Region, token: String): Boolean {
         val t = token.trim()

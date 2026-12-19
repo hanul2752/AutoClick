@@ -18,11 +18,9 @@ class FixedArea(
     /** 지역 글자 (쉼표로 여러 개). */
     var places: String = "",
     var price: Int = 0,
-    /** 귀환모드 옵션: true면 이 지역 안에서도 콜수락지도에 칠한 곳으로 가는 콜만, false면 이 지역에 속한 모든 곳 (기본). */
-    var paintedOnly: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
-        .put("id", id).put("name", name).put("enabled", enabled).put("places", places).put("price", price).put("paintedOnly", paintedOnly)
+        .put("id", id).put("name", name).put("enabled", enabled).put("places", places).put("price", price)
 
     companion object {
         fun fromJson(o: JSONObject) = FixedArea(
@@ -31,7 +29,6 @@ class FixedArea(
             o.optBoolean("enabled", true),
             o.optString("places", ""),
             o.optInt("price", 0).coerceAtLeast(0),
-            o.optBoolean("paintedOnly", false),
         )
     }
 }

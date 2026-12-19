@@ -449,25 +449,30 @@ private fun View.formState(sb: StringBuilder = StringBuilder()): String {
     return sb.toString()
 }
 
+/** 입력 창 보호 창을 밖에서 닫을 때 쓰는 손잡이. */
+class GuardHandle { var closeThen: (() -> Unit) -> Unit = { it() } }
+
 /**
  * 입력 창 보호 (선우): 바깥을 누르거나 뒤로가기로 닫을 때, 입력을 고쳤으면 "저장하지 않고 닫을까요?"를 묻는다.
  * 고친 게 없으면 바로 닫힌다. 취소·저장 버튼은 그대로.
  */
-fun AlertDialog.Builder.showGuarded(root: View): AlertDialog {
+fun AlertDialog.Builder.showGuarded(root: View, handle: GuardHandle? = null): AlertDialog {
     val d = create()
     d.show()
     d.tint()
     val start = root.formState()
     val win = d.window ?: return d
     val cb = win.callback
-    fun guard() {
+    fun guard(after: (() -> Unit)? = null) {
         AlertDialog.Builder(d.context)
             .setTitle("저장하지 않고 닫을까요?")
             .setMessage("고친 내용이 사라집니다.")
-            .setPositiveButton("닫기") { _, _ -> d.dismiss() }
+            .setPositiveButton("닫기") { _, _ -> d.dismiss(); after?.invoke() }
             .setNegativeButton("계속 수정", null)
             .showTinted()
     }
+    // 창 안 단추로 창을 닫고 다른 화면으로 갈 때도 바깥을 눌러 닫을 때와 같은 규칙 (고쳤으면 먼저 묻는다).
+    handle?.closeThen = { after -> if (root.formState() != start) guard(after) else { d.dismiss(); after() } }
     win.callback = object : android.view.Window.Callback by cb {
         override fun dispatchKeyEvent(e: KeyEvent): Boolean {
             if (e.keyCode == KeyEvent.KEYCODE_BACK && root.formState() != start) {

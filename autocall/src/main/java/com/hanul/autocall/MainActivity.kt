@@ -38,7 +38,7 @@ class MainActivity : Activity() {
 
     private lateinit var scroll: ScrollView
     private lateinit var tabBar: LinearLayout
-    /** 0 홈, 1 자동수락지역(누르면 지도 화면이 바로 열림), 2 상세설명 */
+    /** 0 홈, 1 자동수락지역(누르면 지도 화면이 바로 열림), 2 상세 설명(설정 창 안 단추로 들어감), 4 기록 */
     private var tab = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -114,12 +114,7 @@ class MainActivity : Activity() {
         render()
     }
 
-    /** 메인 마크 후광 애니메이션 (작동 중에만). 앱이 뒤로 가면 멈춘다. */
-    private val haloAnims = mutableListOf<android.animation.Animator>()
-
     override fun onPause() {
-        haloAnims.forEach { it.cancel() }
-        haloAnims.clear()
         CallService.removeListener(listener)
         Updater.removeListener(listener)
         CallLog.removeListener(listener)
@@ -152,7 +147,7 @@ class MainActivity : Activity() {
             }
             2 -> {
                 content.addView(detailCard())
-                // 경고 문구는 상세설명 맨 아래 (선우)
+                // 경고 문구는 상세 설명 맨 아래 (선우)
                 content.addView(aboutCard())
             }
             else -> areaTab()
@@ -161,10 +156,9 @@ class MainActivity : Activity() {
 
     private fun renderTabs() {
         tabBar.removeAllViews()
-        val items = listOf("⚙" to "설정", "☰" to "자동수락지역", "?" to "도움말")
-        items.forEachIndexed { i, (icon, name) ->
-            // 탭 번호: 설정=3, 자동수락지역=1, 도움말=2
-            val target = when (i) { 0 -> 3; 1 -> 1; else -> 2 }
+        // 하단 탭: 설정 / 홈 / 자동수락지역 (선우 12-19). 탭 번호: 설정=3, 홈=0, 자동수락지역=1
+        val items = listOf(Triple("⚙", "설정", 3), Triple("⌂", "홈", 0), Triple("☰", "자동수락지역", 1))
+        items.forEach { (icon, name, target) ->
             val color = if (target == tab) Palette.ACCENT else Palette.TEXT2
             tabBar.addView(vbox().apply {
                 gravity = Gravity.CENTER
@@ -178,7 +172,9 @@ class MainActivity : Activity() {
                     if (target == 1) startActivity(android.content.Intent(this@MainActivity, GridActivity::class.java))
                     // 설정은 요금설정 카드를 누른 것과 같은 기본 설정 변경 창이 열린다 (선우).
                     else if (target == 3) editCommon()
-                    else if (tab != target) { tab = target; render(); scroll.scrollTo(0, 0) }
+                    // 홈: 이미 메인이면 맨 위로만 올라가고, 다른 화면(기록·상세 설명)이면 메인으로 돌아간다.
+                    else if (tab != 0) { tab = 0; render(); scroll.scrollTo(0, 0) }
+                    else scroll.smoothScrollTo(0, 0)
                 }
             }, lp(0, WRAP, 1f))
         }
@@ -271,35 +267,8 @@ class MainActivity : Activity() {
             // 원래 평면 마크 그대로 (2.54.0): 후광은 옅은 테두리 원. 작동 중이면 진한 테두리 빛.
             background = oval(0, dp(7), if (running) (if (test) TEST_GLOW else LIVE_GLOW) else soft)
             val playing = svc?.showing == true
-            // 퍼지는 후광 (선우 12-18): 작동 중일 때만, 3겹이 2.4초 주기로 0.8초씩 늦게 마크에서 바깥으로 퍼지며 옅어진다.
-            if (running && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                val haloColor = if (test) TEST_GREEN else Palette.ACCENT
-                haloAnims.forEach { it.cancel() }
-                haloAnims.clear()
-                for (i in 0 until 3) {
-                    val h = View(context).apply {
-                        background = oval(haloColor and 0xFFFFFF or 0x1F000000, dp(3), haloColor and 0xFFFFFF or 0x66000000)
-                        alpha = 0f
-                    }
-                    addView(h, FrameLayout.LayoutParams(dp(126), dp(126), Gravity.CENTER))
-                    val a = android.animation.ObjectAnimator.ofPropertyValuesHolder(
-                        h,
-                        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.55f),
-                        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.55f),
-                        android.animation.PropertyValuesHolder.ofFloat(View.ALPHA, 0.9f, 0f),
-                    ).apply {
-                        duration = 2400
-                        startDelay = i * 800L
-                        repeatCount = android.animation.ValueAnimator.INFINITE
-                        interpolator = android.view.animation.DecelerateInterpolator()
-                    }
-                    haloAnims += a
-                    addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                        override fun onViewAttachedToWindow(v: View) { if (!a.isStarted) a.start() }
-                        override fun onViewDetachedFromWindow(v: View) { a.cancel() }
-                    })
-                }
-            }
+            // 퍼지는 후광 (선우 12-19): 자동·수동 수락 상태와 상관없이 메인 화면이 보이는 동안 늘 퍼져나간다.
+            addView(HaloView(context, if (test) TEST_GREEN else Palette.ACCENT), FrameLayout.LayoutParams(dp(200), dp(200), Gravity.CENTER))
             addView(FrameLayout(context).apply {
                 background = pressable(android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.OVAL
@@ -318,7 +287,7 @@ class MainActivity : Activity() {
                     this.markBg = markBg
                     blinkMs = 1600L // 번개 반짝임: 1.6초 주기로 천천히, 100%↔35% (선우 12-18)
                     blinkMin = 0.35f
-                    blink = running
+                    blink = true // 번개 반짝임도 상태와 상관없이 늘 (선우 12-19)
                 }, FrameLayout.LayoutParams(MATCH, MATCH))
             }, FrameLayout.LayoutParams(dp(126), dp(126), Gravity.CENTER))
         }
@@ -485,65 +454,51 @@ class MainActivity : Activity() {
         })
     }
 
-    /** 바로콜 상세설명: 설정 칸 없이 늘 그렇게 동작하는 것들 (선우: 맨 아래에, 알 수 있게만). */
+    /** 바로콜 상세 설명 (선우 12-19): 맨 위에 콜을 잡는 기본 원리, 아래에 항목마다 한 줄. 설정 창 맨 아래 '상세 설명' 단추로 들어온다. */
     private fun detailCard() = card().apply {
-        addView(label("바로콜 상세설명", 17f, Palette.TEXT, HEAVY))
-        // 칸마다 이름 옆에 설명 (선우). 이름 null이면 설명만 한 줄.
-        val parts: List<Pair<String, List<Pair<String?, String>>>> = listOf(
-            "" to listOf(
-                "최대 출발지 거리" to "콜을 잡는 최대 거리입니다. 모든 콜에 적용됩니다(귀환모드 포함).",
-                "귀환모드" to "도착지에 넣은 글자(예: 청주시)가 있고 정한 금액 이상이면, 다른 조건은 보지 않고 출발지 거리만 보고 수락합니다. 지역 이름 하나로 그 안의 모든 구·동·읍·면·리가 잡힙니다(예: '청주시' 하나로 청주 전체, '진천읍'은 진천읍만). 도착지에 시·구 이름이 없어도 충북·충남·세종은 앱의 지역 목록으로 찾아 맞춥니다. 대전은 지역 목록이 없어 '대전시'와 함께 '대덕구, 유성구, 서구, 중구, 동구'도 넣어 주세요. 지역마다 '해당 시의 모든 지역'(기본) 또는 '콜수락지역만'(콜수락지도에 칠한 곳으로 가는 콜만, 칠한 칸이 없으면 모두)을 고릅니다. '요금설정' 바로 아래 칸에서 지역을 고치고, 켜고 끄는 것은 기본 설정 > 귀환모드의 '귀환모드 사용' 체크로만 합니다(상세 설정 체크와는 상관없습니다).",
-                "콜 제외 단어" to "해당 단어가 있으면 콜을 제외합니다. '탁송'·'예약'은 설정과 상관없이 늘 제외합니다.",
-                "동단위 색칠하기" to "지도 위 250m 칸을 눌러 가는 곳을 빨갛게 칠합니다. 칠한 곳으로 가는 콜은 조건이 맞으면 자동 수락합니다. 칠하지 않은 곳은 조건이 맞아도 상세 창만 띄워 두고 수락은 직접 누릅니다. 다만 비선호지역이고 설정 금액 이상이면 자동 수락합니다. 아래 '편집모드'를 켜야만 칠할 수 있습니다. 지도에 주황색 행정구역 경계가 보입니다. 아래 '동단위' 단추를 켜면 경계 안을 누를 때 그 동·리의 칸(경계가 지나가는 칸 포함)이 모두 칠해지거나 지워지고, 끄면 칸 하나씩 칠하고 지웁니다. 경계 정보가 없는 곳은 켜 둬도 칸 하나씩 칠합니다. '지도 세팅'에서 이름을 붙여 여러 개 저장하고 불러옵니다(삭제·같은 이름 덮어쓰기·칠한 칸을 저장하지 않고 불러올 때는 확인 창이 뜹니다). 지도 '저장'도 확인 후 저장됩니다. '현재위치'는 내 위치로 지도를 옮깁니다. 지도를 볼 때만 인터넷을 씁니다.",
-                "선호도착지" to "출발지 거리만 맞으면 금액이 모자라도 상세 창을 띄워 두고 기다립니다. 수락은 직접 누릅니다. 잡을 수 있는 콜이 여럿이면 자동 수락할 콜을 먼저 고릅니다. 다만 맨 앞이 비선호지역으로 가는 콜이면 선호도착지 콜을 잡습니다. (예: 선호도착지 12,000원, 일반 20,000원 → 20,000원)",
-                "선호도착지 할인 요금" to "선호도착지로 가는 콜은 기준 금액(구간 할인·할증 반영)보다 정한 금액(800·1,600·2,400원)만큼 싸도 자동 수락합니다. 선호도착지 전체에 값 하나입니다. 안 함이면 예전처럼 금액이 모자라면 상세를 열어 두고 수락은 직접 합니다. (예: 기준 20,000원, 할인 800원 → 19,200원부터 수락) 비선호지역 설정 금액과 기본요금 이하 수동 수락 규칙은 그대로입니다.",
-                "선호도착지 추가 거리" to "선호도착지 콜은 최대 출발지 거리보다 '추가 거리'만큼 더 멀어도 잡습니다. 금액은 다른 콜과 같게 판단합니다(구간 할인·할증 그대로). 비워 두면 쓰지 않습니다. (예: 최대 3km, 추가 0.5km → 선호도착지 콜은 3.5km까지)",
-            ),
-            "요금설정" to listOf(
-                "기본요금" to "금액이 기본요금(예: 12,000원) 이하인 콜은 상세 창만 띄워 두고 수락은 직접 합니다. 구간 할인을 해도 이 금액 밑으로는 내려가지 않습니다.",
-                "구간 할인·할증 설정" to "운행 시간이 구간 안이면 기준표 금액에서 할인은 빼고 할증은 더합니다. '+ 구간 추가'로 구간을 더 넣으면(앞 구간 끝 다음 분부터 시작해 겹치지 않습니다) 종류 버튼을 누르면 할인(녹색)과 할증(빨강)이 바뀝니다. 금액은 단계 버튼으로 고르며 1단계 800원, 2단계 1,600원, 3단계 2,400원입니다. 겹치는 시간은 금액이 모두 합산됩니다. (예: 6~20분 할인 1단계, 15~20분 할인 1단계 → 6~14분 800원, 15~20분 1,600원 할인) 줄 끝 적용 체크를 끄면 그 줄은 쓰지 않습니다. 줄을 길게 누르면 확인 후 지울 수 있습니다.",
-                "구간 조정 안 하는 콜" to "시외 콜(출발이나 도착이 군·읍·면·리)과 비선호지역 콜은 구간 할인·할증을 하지 않습니다. 시외 할증을 꺼 두어도 같습니다.",
-                "시외 할증" to "출발지나 도착지가 군·읍·면(리 포함)이면 기준표 금액에 총 운행 시간 1분당 정한 금액(기본 +100원)을 더합니다.",
-                "비선호지역" to "칸마다 지역명(쉼표로 여러 개, 글씨로 직접 입력)과 금액을 넣습니다. 정한 금액(예: 2만원) 이상이면 수락합니다. 그보다 적으면 상세 창만 띄워 두고 수락은 직접 누릅니다. 계산 금액(기준표 + 시외 할증)보다 적으면 잡지 않습니다. 계산 금액이 더 크면 계산 금액을 쓰고, 여러 칸에 들면 가장 큰 금액을 씁니다.",
-                "인접동" to "줄 끝 적용 체크를 끄면 쓰지 않습니다. 도착지가 칠한 곳이고 출발지 동과 같거나 맞닿은 동이면, 기준표 금액보다 낮아도 '금액' 이상이면 자동 수락합니다. 금액 0은 안 씀입니다. 비선호지역과 칠하지 않은 곳, 출발이나 도착에 군·읍·면·리가 있는 콜은 쓰지 않고 기존 최저 요금을 따릅니다.",
-                "시내로 보기" to "면·리지만 시내 바로 옆인 곳(예: 가마리)을 넣습니다. 도착지(출발지)가 그 지역의 칠한 칸에 맞으면 시내 동처럼 판단합니다. 비선호지역·군·읍·면 대기·시외 할증을 보지 않고 구간 할인·할증을 합니다. 번지 없이 '가마리'만 나오면 평소대로 판단합니다.",
-            ),
-            "상세 설정" to listOf(
-                "전체 스위치" to "끄면 상세 설정 안의 것만 꺼집니다(귀환모드는 영향 없음). 콜 제외 단어·선호도착지·비선호지역·시내로 보기를 쓰지 않습니다(탁송·예약은 늘 제외). 요금설정·앱 동작은 그대로입니다. 안에 넣어 둔 값은 기억해 두었다가 다시 켜면 그대로 씁니다.",
-            ),
-            "앱 동작" to listOf(
-                "시작" to "콜 리스트에 직접 들어간 뒤 ▶를 누릅니다. 바로콜은 콜 앱을 열거나 '콜 리스트'를 대신 누르지 않습니다.",
-                "찾는 순서" to "새로고침 → 팝업은 확인을 눌러 상세에서 판정 → 콜카드는 무조건 눌러 상세에서 판정 → 목록에서 맞을 만한 콜을 눌러 상세에서 판정합니다.",
-                "새로고침 간격" to "새로고침 버튼을 누르는 간격입니다(1~10초, 기본 3초). 눌렀다는 것을 들키지 않게 실제로는 여기에 0~1초가 더 붙습니다.",
-                "자동 닫기" to "안 맞는 콜과 창만 띄워 두는 콜은 정한 시간(기본 3초) 보여 준 뒤 닫습니다. 직접 다른 콜로 바꿔 열면 시간을 처음부터 다시 셉니다.",
-                "운행 끝난 뒤 재시작 창" to "켜 두면(기본) 운행이 끝나고 30초 뒤에 '바로콜을 재시작 하시겠습니까?' 창이 뜹니다. 끄면 창을 띄우지 않습니다.",
-                "귀가지원콜" to "귀가지원콜 창은 알아보기만 하고 아무것도 누르지 않습니다. 수락·거절은 직접 누릅니다.",
-                "본 콜" to "상세에서 본 콜은 5분 동안 다시 열지 않습니다. 금액이 오르면 다시 엽니다.",
-                "수락 뒤" to "수락하면 찾기를 멈추고 플로팅 메뉴에 '운행 중'이 표시됩니다. 접었다 펴도 계속 보입니다. 운행이 끝나면 대기 상태가 되고 30초 뒤에 '바로콜을 재시작 하시겠습니까?' 창이 뜹니다. 재시작을 누르면 다시 시작하고 취소는 닫기만 합니다.",
-                "플로팅 메뉴 위치 초기화" to "메뉴가 화면 밖으로 숨었을 때 누르면 처음 자리(오른쪽 위쪽)로 돌아옵니다. 저장을 누르지 않아도 바로 적용됩니다.",
-                "설정 프리셋" to "메인 화면에서 현재 설정 전체(지도 칸·지도 세팅 포함)를 이름을 붙여 저장해 두고, 이름 버튼을 누르면 바로 그 설정으로 바뀝니다. 불러오거나 저장한 프리셋이 ●로 표시되고, 설정을 고치면 '수정됨'이 뜹니다. '저장' 버튼은 확인 후 현재 설정을 그 프리셋에 바로 덮어씁니다(자동 저장은 아닙니다). 수정한 채 다른 프리셋을 누르면 수정이 사라진다고 먼저 묻습니다. 길게 누르면 덮어쓰기·이름 바꾸기·삭제. 카카오·티맵 수동 수락 스위치는 바뀌지 않습니다. 폰에만 저장됩니다.",
-                "설정 공유" to "기본 설정 맨 아래(앱 동작) 단추입니다. 콜수락지도·지역·요금 등 설정 전체를 파일 하나로 주고받습니다. '설정 가져오기'는 현재 설정을 바꾸지 않고 이름을 정해 새 프리셋으로 넣은 뒤 '바로 적용할까요?'를 묻습니다(같은 이름이면 덮어쓸지 확인). PC에서 칠한 칸 파일은 확인 후 칸만 바꿉니다.",
-                "확인 창" to "되돌리기 어려운 동작(프리셋·지도 세팅 저장·삭제·덮어쓰기, 구간·비선호지역 칸 삭제 등) 앞에서는 한 번 더 묻습니다. 기본설정·귀환모드 편집·프리셋 이름 창은 고친 뒤 바깥을 누르거나 뒤로가기로 닫을 때만 '저장하지 않고 닫을까요?'를 묻습니다. 콜 수락·누르기 같은 운행 중 동작에는 묻지 않습니다.",
-            ),
-            "창만 띄워 두는 콜 (수락은 직접)" to listOf(
-                "기본요금 이하" to "금액이 기본요금(예: 12,000원) 이하면 상세 창만 띄워 두고 기다립니다.",
-                "제휴 + 경유" to "제휴와 경유가 둘 다 있는 콜은 상세 창만 띄워 두고 기다립니다.",
-                "오픈콜·제휴콜 수동 수락" to "제휴콜은 '제휴' 표시나 '도착지를 확인해주세요!' 창이 뜨는 콜입니다. 적용에 체크하면 그 콜도 상세 창을 열어 조건을 봅니다. 조건이 맞아도 수락은 누르지 않고, 자동 닫기 시간(기본 3초) 뒤 닫습니다. 체크를 끄면 일반 콜과 같이 자동 수락합니다. 메인 화면의 '오픈콜 수동'·'제휴콜 수동' 박스와 같은 값입니다.",
-            ),
+        addView(label("바로콜 상세 설명", 17f, Palette.TEXT, HEAVY))
+        addView(label("기본 원리", 14f, Palette.TEXT, HEAVY).apply { setPadding(0, dp(14), 0, dp(6)) })
+        // 강조 문구: 연한 분홍 바탕 + 왼쪽 빨간 줄
+        addView(hbox().apply {
+            background = roundRect(0xFFFDECEC.toInt(), dp(10).toFloat())
+            addView(View(context).apply { setBackgroundColor(Palette.ACCENT) }, lp(dp(5), MATCH))
+            addView(vbox(2).apply {
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                addView(label("공통적용", 13f, Palette.ACCENT, HEAVY))
+                addView(label("설정에 맞는 콜은 자동수락하고,\n안 맞는 콜은 3초 후 창을 닫습니다.", 17f, Palette.TEXT, HEAVY).apply { setLineSpacing(0f, 1.2f) })
+            }, lp(0, WRAP, 1f))
+        }, lp(MATCH, WRAP))
+        addView(pillButton("기준 금액 보기 ›", Palette.SOFT, Palette.ACCENT, heightDp = 40) { showFareTable() }
+            .apply { setPadding(dp(16), 0, dp(16), 0) }, lp(WRAP, dp(40)).apply { topMargin = dp(10) })
+        listOf(
+            "최대 출발지 거리 안의 콜만 잡습니다.",
+            "운행 시간별 기준 금액 이상이면 자동수락합니다.",
+            "구간 할인·할증, 시외 할증은 기준 금액을 조정합니다.",
+            "귀환모드, 인접동은 기준 금액 대신 설정한 금액 이상이면 자동수락합니다.",
+            "비선호지역은 기준 금액 이상인 콜 중 설정한 금액 이상이면 자동수락하고, 미만이면 창만 띄웁니다.",
+            "콜 제외 단어가 있는 콜은 제외합니다.",
+            "수락하면 찾기를 멈추고 '운행 중'을 표시합니다.",
+        ).forEach { addView(label("•  $it", 14f, Palette.TEXT).apply { setLineSpacing(0f, 1.3f); setPadding(0, dp(6), 0, 0) }, lp(MATCH, WRAP)) }
+        addView(View(context).apply { setBackgroundColor(0xFFE8E2D8.toInt()) }, lp(MATCH, dp(1)).apply { topMargin = dp(16); bottomMargin = dp(8) })
+        // 항목마다 한 줄 (선호도착지는 앱 동작과 문구가 달라 사용자 확인 뒤에 넣는다)
+        val rows = listOf(
+            "기본요금" to "설정된 금액 이상의 콜만 자동수락합니다.",
+            "구간 할인·할증" to "운행 시간 구간별로 설정된 금액만큼 할인하거나 할증합니다.",
+            "시외 할증" to "군·읍·면·리 콜은 운행 1분당 설정된 금액을 추가합니다.",
+            "인접동" to "출발지와 같거나 맞닿은 동으로 가는 콜은 설정한 금액 이상이면 자동수락합니다.",
+            "최대 출발지 거리" to "설정된 거리까지 콜을 잡습니다.",
+            "귀환모드" to "설정한 금액 이상이면, 도착지에 넣은 지역의 콜은 모두 자동수락합니다.",
+            "비선호지역" to "설정한 지역은 설정한 금액 이상이면 자동수락합니다.",
+            "시내로 보기" to "설정한 면·리는 시내 동으로 봅니다.",
+            "콜 제외 단어" to "설정된 단어가 들어간 콜은 제외합니다.",
         )
-        parts.forEach { (title, rows) ->
-            if (title.isEmpty()) addView(View(context), lp(MATCH, dp(8)))
-            else addView(label(title, 14f, Palette.ACCENT, HEAVY).apply { setPadding(0, dp(14), 0, dp(4)) })
-            rows.forEach { (name, text) ->
-                if (name == null) {
-                    addView(label(text, 12f, Palette.TEXT2).apply { setLineSpacing(0f, 1.3f); setPadding(0, dp(2), 0, dp(4)) })
-                } else addView(hbox(10).apply {
-                    gravity = Gravity.TOP
-                    setPadding(0, dp(4), 0, dp(4))
-                    addView(label(name, 13f, Palette.TEXT, BOLD), lp(dp(100), WRAP))
-                    addView(label(text, 13f, Palette.TEXT2).apply { setLineSpacing(0f, 1.3f) }, lp(0, WRAP, 1f))
-                }, lp(MATCH, WRAP))
-            }
+        rows.forEach { (name, text) ->
+            addView(hbox(10).apply {
+                gravity = Gravity.TOP
+                setPadding(0, dp(4), 0, dp(4))
+                addView(label(name, 13f, Palette.TEXT, BOLD), lp(dp(100), WRAP))
+                addView(label(text, 13f, Palette.TEXT2).apply { setLineSpacing(0f, 1.3f) }, lp(0, WRAP, 1f))
+            }, lp(MATCH, WRAP))
         }
     }
 
@@ -762,30 +717,12 @@ class MainActivity : Activity() {
         val item = f ?: FixedArea()
         val places = textField(item.places, "예: 청주시, 세종시", multi = true)
         val price = numberField(item.price.toLong())
-        lateinit var allBox: CheckBox
-        lateinit var paintedBox: CheckBox
         val box = vbox(2).apply {
             setPadding(dp(22), dp(4), dp(22), 0)
             addView(fieldLabel("지역명 · 쉼표로 여러 개"))
             addView(places, lp(MATCH, WRAP))
             addView(fieldLabel("금액"))
             addView(unitRow(price, "원 이상이면 무조건 수락"), lp(MATCH, WRAP))
-            // 옵션 (선우): 이 지역에 속한 모든 곳 / 콜수락지도에 칠한 곳만. 둘 중 하나만 체크.
-            addView(fieldLabel("잡을 곳"))
-            fun check(text: String, on: Boolean) = CheckBox(context).apply {
-                this.text = text
-                isChecked = on
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                setTextColor(Palette.TEXT)
-                buttonTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
-                minHeight = dp(44)
-            }
-            allBox = check("해당 시에 속한 모든 지역", !item.paintedOnly)
-            paintedBox = check("해당 지역 콜수락지역만", item.paintedOnly)
-            allBox.setOnCheckedChangeListener { _, v -> if (v) paintedBox.isChecked = false else if (!paintedBox.isChecked) allBox.isChecked = true }
-            paintedBox.setOnCheckedChangeListener { _, v -> if (v) allBox.isChecked = false else if (!allBox.isChecked) paintedBox.isChecked = true }
-            addView(allBox, lp(MATCH, WRAP))
-            addView(paintedBox, lp(MATCH, WRAP))
         }
         val b = AlertDialog.Builder(this)
             .setTitle(if (f == null) "새 귀환모드 지역" else "귀환모드")
@@ -794,7 +731,6 @@ class MainActivity : Activity() {
                 item.places = places.text.toString().trim()
                 item.name = Text.words(item.places).firstOrNull() ?: "지역"
                 item.price = price.longValue(0, 0, 10_000_000).toInt()
-                item.paintedOnly = paintedBox.isChecked
                 if (f == null) cfg.fixedAreas += item
                 save()
                 render()
@@ -1144,6 +1080,7 @@ class MainActivity : Activity() {
 
     private fun editCommon() {
         val c = cfg
+        val guardHandle = GuardHandle()
         val km = decimalField(c.maxStartKm)
         val never = textField(c.never, "예: 예약, 대리운전 아님", multi = true)
         var ruralFareOn = c.ruralFareOn
@@ -1362,6 +1299,12 @@ class MainActivity : Activity() {
                     background = pressable(raised(Palette.RAISED_TOP, 0xFFFBEFEC.toInt(), Palette.ACCENT, dp(24).toFloat(), 0x14))
                 }, lp(MATCH, dp(48)).apply { topMargin = dp(12) })
                 addView(shareCard(), lp(MATCH, WRAP).apply { topMargin = dp(12) })
+                // 상세 설명은 여기서 들어간다 (선우 12-19). 고친 값이 있으면 닫기 전에 저장하지 않고 닫을지 먼저 묻는다.
+                addView(card().apply {
+                    addView(pillButton("상세 설명 ›", Palette.CARD, Palette.TEXT, heightDp = 48) {
+                        guardHandle.closeThen { tab = 2; render(); scroll.scrollTo(0, 0) }
+                    }, lp(MATCH, dp(48)))
+                }, lp(MATCH, WRAP).apply { topMargin = dp(12) })
             }, lp(MATCH, WRAP))
         }
         // 입력 칸 바탕은 모두 흰색 (선우)
@@ -1506,7 +1449,7 @@ class MainActivity : Activity() {
                 render()
             }
             .setNegativeButton("취소", null)
-            .showGuarded(box)
+            .showGuarded(box, guardHandle)
     }
 
     private fun pickLink(text: String, onClick: () -> Unit) = label(text, 14f, Palette.ACCENT, BOLD).apply {

@@ -796,6 +796,12 @@ object Judge {
 
     private val METRO_SUFFIX = Regex("(특별자치시|특별시|광역시)$")
 
+    /** 전국 지역 목록(시도·시군구·구·읍)으로: 이름이 지역 하나로 정해지는 글자만 쓰고, 도착지가 그 지역 안이면 true. */
+    private fun inKorea(context: android.content.Context?, dest: String, words: List<String>): Boolean {
+        val tokens = words.mapNotNull { w -> Korea.named(context, w).singleOrNull()?.token }
+        return tokens.isNotEmpty() && Korea.match(context, dest, tokens) != null
+    }
+
     /** 도착지가 가리키는 지역(동·읍·면·리 등)의 윗단계 중에 [words]의 지역이 있는지. 어느 지역인지 못 정하면 false. */
     private fun inTree(context: android.content.Context?, dest: String, words: List<String>): Boolean {
         val roots = (if (context != null) Regions.roots(context) else Regions.loaded()) ?: return false
@@ -815,17 +821,16 @@ object Judge {
         if (c.dest.isBlank() || !cfg.returnOn) return null // 기본 설정의 귀환모드 사용이 꺼지면 귀환모드 안 씀 (상세 설정 체크와는 따로)
         val on = cfg.fixedAreas.filter { it.enabled && it.price > 0 }
         if (on.isEmpty()) return null
-        // 귀환모드 옵션: '콜수락지역만'이면 이 지역 안에서도 지도에 칠한 곳으로 가는 콜만 (칠한 칸이 하나도 없으면 지도를 안 쓰는 것이라 모두).
-        // 맞지 않는 지역은 건너뛰고 뒤의 다른 지역을 본다 (앞의 '콜수락지역만' 칸이 뒤 칸을 가리지 않게).
-        fun eligible(a: FixedArea, dest: String) = !a.paintedOnly || cfg.cells.isEmpty() || CellBook.judge(context, dest, cfg.cells) == ""
         // 지역 이름 하나로 그 안의 모든 구·동·읍·면·리가 잡힌다 (선우): 글자가 도착지에 있으면 그대로 맞고,
         // 도착지에 윗단계(시·구)가 안 보이면 지역 목록에서 도착지의 동·읍·면·리를 찾아 그 윗단계들과 비교한다.
         // 도착지가 어느 지역인지 못 정하면(같은 이름이 여러 곳) 글자 비교만 쓴다.
         // '대전광역시'·'세종특별자치시'처럼 쓴 이름은 '대전시'로 보고, '청주'·'대전'처럼 시·군 글자 없이 쓴 이름도 같게 맞는다.
         fun words(a: FixedArea) = Text.words(a.places).map { it.replace(METRO_SUFFIX, "시") }
-        fun hit(a: FixedArea, d: String) = place(d, words(a)) != null || inTree(context, d, words(a))
-        val a = on.firstOrNull { hit(it, c.dest) && eligible(it, c.dest) }
-            ?: withDong(context, c.dest).takeIf { it != c.dest }?.let { d -> on.firstOrNull { hit(it, d) && eligible(it, c.dest) } }
+        // 전국 어디든 같게 (선우 12-19): '대전시'·'대전광역시'·'청주'처럼 쓴 이름은 전국 지역 목록으로 찾아, 도착지가 그 안(구·동·읍·면·리)이면 맞는다.
+        // 귀환모드는 콜수락지역 지도와 별개라서 칠한 칸은 보지 않는다.
+        fun hit(a: FixedArea, d: String) = place(d, words(a)) != null || inTree(context, d, words(a)) || inKorea(context, d, words(a))
+        val a = on.firstOrNull { hit(it, c.dest) }
+            ?: withDong(context, c.dest).takeIf { it != c.dest }?.let { d -> on.firstOrNull { hit(it, d) } }
             ?: return null
         return a to (c.price != null && c.price >= a.price)
     }
@@ -843,14 +848,7 @@ object Judge {
         }
         // 목록엔 없던 '오픈콜'·'제휴'가 상세에서 보이면 수동 수락 (목록 판정은 잡기였음).
         manual(detail, cfg)?.let { return Judgement(Verdict.OPEN, "$it 수동 수락 → 사용자 ${cfg.closeSec}초 판단") }
-        fixed(list, cfg, context)?.let { (a, ok) ->
-            if (ok) {
-                // '콜수락지역만' 규칙은 상세의 도착지(번지까지)로 한 번 더 확인한다. 목록엔 동까지만 나올 수 있다.
-                if (!a.paintedOnly || fixed(detail, cfg, context)?.second == true) return null
-                val withKm = if (detail.startKm == null && list.startKm != null) detail.withStartKm(list.startKm) else detail
-                return judge(context, withKm, cfg, final = true).takeIf { it.verdict != Verdict.GRAB }
-            }
-        }
+        if (fixed(list, cfg, context)?.second == true) return null
         openWord(detail)?.let { return Judgement(Verdict.OPEN, "'$it' → 수락은 직접") }
         return null
     }
