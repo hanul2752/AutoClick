@@ -57,6 +57,8 @@ class Engine(
     /** 목록·팝업에서 마지막으로 연 콜 (상세에서 거리 채우기·다시 안 열기용). */
     private var opened: Call? = null
     private var openedAt = 0L
+    /** 출발지 거리 초과로 바로 닫은 열기의 [openedAt]: 같은 열기에서 사용자가 다시 열어 본 상세는 바로 닫지 않는다. */
+    private var autoClosedFor = 0L
     /** 팝업에서 연 콜의 팝업 표식 (비었으면 목록에서 연 것이거나 글자를 못 읽은 팝업). */
     private var openedFromPopup = ""
     /** 상단 알림에서 연 콜인지. */
@@ -534,9 +536,11 @@ class Engine(
                 Verdict.OPEN, Verdict.MAYBE -> hold(Judgement(Verdict.OPEN, j.reason), call, s, close, now, accept.pkg, cfg.closeSec * 1000L)
                 // 안 맞는 콜: 바로 닫지 않고 자동 닫기 시간(설정, 기본 3초) 보여 준 뒤 닫는다.
                 Verdict.SKIP ->
-                    // 목록에서 출발지 거리를 못 읽어 연 콜이 상세에서 읽은 거리로 '최대 출발지 거리 초과'면 3초 보여 주지 않고 바로 닫는다
+                    // 바로콜이 방금 눌러 연(5초 안, 처음 뜬) 상세가 목록에서 거리를 못 읽은 콜이고 상세 거리로 '최대 출발지 거리 초과'면 3초 보여 주지 않고 바로 닫는다.
+                    // 사용자가 직접 열어 본 상세는 그대로 3초
                     // (선우 12-19: 상세가 열려 있으면 도착지·금액만 보고 멀리 있는 콜을 잘못 수락할 수 있음). 다른 SKIP 사유는 그대로 3초.
-                    if (src != null && src.startKm == null && call.startKm != null && j.reason.startsWith("출발지 ")) {
+                    if (Judge.closeAtOnce(src, call, j, now - openedAt < FAST_MS && autoClosedFor != openedAt)) {
+                        autoClosedFor = openedAt
                         markSeen(call, now)
                         record(j, call, s, "상세 → 출발지 거리 초과: 바로 닫음", pkg = accept.pkg)
                         closeDetail(call, close, now)
