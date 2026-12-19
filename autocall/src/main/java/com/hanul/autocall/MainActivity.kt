@@ -480,7 +480,7 @@ class MainActivity : Activity() {
             "수락하면 찾기를 멈추고 '운행 중'을 표시합니다.",
         ).forEach { addView(label("•  $it", 14f, Palette.TEXT).apply { setLineSpacing(0f, 1.3f); setPadding(0, dp(6), 0, 0) }, lp(MATCH, WRAP)) }
         addView(View(context).apply { setBackgroundColor(0xFFE8E2D8.toInt()) }, lp(MATCH, dp(1)).apply { topMargin = dp(16); bottomMargin = dp(8) })
-        // 항목마다 한 줄 (선호도착지는 앱 동작과 문구가 달라 사용자 확인 뒤에 넣는다)
+        // 항목마다 한 줄 (선우 12-19: 문구가 기준이고 앱이 그 문구대로 동작한다)
         val rows = listOf(
             "기본요금" to "설정된 금액 이상의 콜만 자동수락합니다.",
             "구간 할인·할증" to "운행 시간 구간별로 설정된 금액만큼 할인하거나 할증합니다.",
@@ -488,6 +488,7 @@ class MainActivity : Activity() {
             "인접동" to "출발지와 같거나 맞닿은 동으로 가는 콜은 설정한 금액 이상이면 자동수락합니다.",
             "최대 출발지 거리" to "설정된 거리까지 콜을 잡습니다.",
             "귀환모드" to "설정한 금액 이상이면, 도착지에 넣은 지역의 콜은 모두 자동수락합니다.",
+            "선호도착지" to "설정된 거리만큼 멀거나 금액이 낮아도 자동수락합니다.",
             "비선호지역" to "설정한 지역은 설정한 금액 이상이면 자동수락합니다.",
             "시내로 보기" to "설정한 면·리는 시내 동으로 봅니다.",
             "콜 제외 단어" to "설정된 단어가 들어간 콜은 제외합니다.",
