@@ -659,13 +659,15 @@ object Judge {
         val base = cfg.needPrice(c.minutes) ?: return later(final, "운행 시간을 못 읽음")
         // 기준 금액(기준표, 운행 시간별). 비선호지역이면 설정 금액이 더 크면 그 금액.
         // 시외 할증: 군·읍·면으로 가면 운행 1분당 100원 더함 (스위치).
-        val far = ruralFare(context, c, cfg)
+        // 오픈콜·제휴콜 '적용' 체크 (선우 12-19): 꺼져 있으면 그 콜은 구간 할인·할증, 시외 할증, 인접동 규칙 없이 기준표로만 판정한다.
+        val plain = plainCall(c, cfg)
+        val far = if (plain) null else ruralFare(context, c, cfg)
         val calc = base + (far?.second ?: 0)
         val dis = dislike(context, c.dest, cfg)
         // 구간 할인·할증 (선우 12-18): 운행 시간이 정한 구간이면 기준 금액에서 할인은 빼고 할증은 더한다 (기본요금 밑으로는 안 내려감).
         // 비선호지역은 따로 판단 (선우): 구간 조정을 하지 않는다. 시외 할증이 붙는 콜(출발·도착 중 하나라도 군·읍·면·리)도 하지 않는다 (선우 12-11, 할증 스위치와 상관없이).
         // 선호도착지 콜도 구간 조정을 하지 않는다: 할인 요금과 구간 할인·할증이 겹치지 않게 (선우 12-19).
-        val adj = if (dis != null || farPlace(context, c, cfg) != null || pref) 0 else cfg.bandAdjust(c.minutes)
+        val adj = if (plain || dis != null || farPlace(context, c, cfg) != null || pref) 0 else cfg.bandAdjust(c.minutes)
         val lim0 = if (adj != 0) maxOf(calc + adj, cfg.basePrice) else calc
         // 선호도착지 할인 요금 (선우 12-18): 선호도착지 콜은 기준 금액보다 정한 금액만큼 싸도 통과. 비선호지역 설정 금액은 그대로.
         val prefOff = if (cfg.preferDiscount > 0 && Ranking.preferred(c, cfg)) cfg.preferDiscount else 0
@@ -678,7 +680,7 @@ object Judge {
         if (c.price < lim) {
             val why = "운행 ${c.minutes}분$plus → %,d원$downText 미만".format(calc)
             // 인접동 규칙 (선우 22번): 칠한 곳 + 내 위치 근처면 계산 금액보다 낮아도 정한 금액 이상이면 수락. 비선호지역·안 칠한 곳은 쓰지 않음.
-            if (cell == "" && dis == null) nearGrab(context, c, cfg, final)?.let { return it }
+            if (cell == "" && dis == null && !plain) nearGrab(context, c, cfg, final)?.let { return it }
             // 선호도착지 열기(스위치): 출발지 거리는 맞고 금액만 모자라면 상세를 사용자 3초 판단 (선우).
             if (cfg.preferOpen && Ranking.preferred(c, cfg)) return Judgement(Verdict.OPEN, "$why · 선호도착지 → 사용자 ${cfg.closeSec}초 판단")
             return Judgement(Verdict.SKIP, why)
@@ -852,6 +854,12 @@ object Judge {
         if (fixed(list, cfg, context)?.second == true) return null
         openWord(detail)?.let { return Judgement(Verdict.OPEN, "'$it' → 수락은 직접") }
         return null
+    }
+
+    /** 오픈콜·제휴콜이고 그 '적용' 체크가 꺼져 있으면 true: 구간 할인·할증, 시외 할증, 인접동 규칙을 쓰지 않는다. */
+    fun plainCall(c: Call, cfg: Config): Boolean {
+        if (cfg.openApply && cfg.affiliateApply) return false
+        return (!cfg.openApply && Text.norm(c.full).contains("오픈콜")) || (!cfg.affiliateApply && affiliate(c))
     }
 
     /** 수동 수락으로 고른 콜 종류 (오픈콜·제휴콜): 열어서 판정만 하고 수락은 직접. 아니면 null. */
