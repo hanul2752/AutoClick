@@ -58,10 +58,10 @@ class SeenCallsTest {
     }
 }
 
-/** 탁송·예약은 늘 제외 (선우 12-12): 설정에서 지우거나 상세 설정을 꺼도. */
+/** 탁송·예약은 늘 제외 (선우 12-12): 설정에서 지워도. */
 class AlwaysNeverTest {
     @Test fun takSongAndReservedAlways() {
-        val cfg = Config.defaults().apply { never = ""; detailOn = false }
+        val cfg = Config.defaults().apply { never = "" }
         val words = Text.words(cfg.activeNever)
         assertTrue(words.contains("탁송"))
         assertTrue(words.contains("예약"))

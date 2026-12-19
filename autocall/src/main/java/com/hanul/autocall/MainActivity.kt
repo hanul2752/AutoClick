@@ -518,7 +518,6 @@ class MainActivity : Activity() {
                 "구간 할인·할증" to (if (c.stepDownOn && c.discounts.isNotEmpty()) Config.discountPlan(c.discounts).joinToString("\n") { (if (it.from == it.to) "${it.from}분" else "${it.from}~${it.to}분") + (if (it.plus) " 할증 " else " 할인 ") + "${Math.round(it.price / Discount.STEP.toDouble()).toInt().coerceAtLeast(1)}단계" }.ifEmpty { "안 함" } else "안 함"),
             ),
             "상세 설정" to listOf(
-                "상세 설정" to if (c.detailOn) "켜짐" else "꺼짐",
                 "선호도착지" to (Text.words(c.preferred).joinToString(", ").ifEmpty { "없음" } + (if (c.preferKm > 0) " · 추가 ${Text.km(c.preferKm)}km" else "") + (if (c.preferDiscount > 0) " · 할인 %,d원".format(c.preferDiscount) else "")),
                 "비선호지역" to (c.dislikes.filter { it.enabled }.takeIf { it.isNotEmpty() }?.joinToString("\n") { d -> Text.words(d.places).joinToString(", ") + " %,d원 이상".format(d.price) } ?: "없음"),
                 "콜 제외 단어" to Text.words(c.never).joinToString(", ").ifEmpty { "없음" },
@@ -1319,35 +1318,23 @@ class MainActivity : Activity() {
             } else if (v is android.view.ViewGroup) for (i in 0 until v.childCount) whiten(v.getChildAt(i))
         }
         whiten(box)
-        // 기본 설정(요금설정·귀환모드) / 상세 설정(선호/비선호·시내로 보기, 전체 스위치) / 앱 동작 으로 나눔 (선우 12-11). 항목·체크·스위치는 그대로, 자리만 옮김.
+        // 기본 설정(요금설정·귀환모드) / 상세 설정(선호/비선호·시내로 보기) / 앱 동작 으로 나눔 (선우 12-11). 상세 설정은 늘 켜짐 (선우 12-19: 끄기 삭제).
         val groups = (0 until box.childCount).map { box.getChildAt(it) }
         box.removeAllViews()
         box.addView(label("기본 설정", 22f, Palette.TEXT, HEAVY).apply { setPadding(dp(4), dp(6), 0, 0) })
         box.addView(groups[0], lp(MATCH, WRAP))
         // 귀환모드는 요금설정 바로 아래 (선우)
         box.addView(groups[1], lp(MATCH, WRAP))
-        var detailOn = c.detailOn
         val detailBody = vbox(10)
         val detail = vbox(10).apply {
             setPadding(dp(10), dp(10), dp(10), dp(10))
-            fun paint() {
-                background = roundRect(if (detailOn) 0xFFFFF8F6.toInt() else 0xFFEFEBE4.toInt(), dp(22).toFloat(), dp(2), if (detailOn) Palette.ACCENT else 0xFFCFC8BD.toInt())
-                detailBody.alpha = if (detailOn) 1f else 0.4f
-            }
+            background = roundRect(0xFFFFF8F6.toInt(), dp(22).toFloat(), dp(2), Palette.ACCENT)
             addView(hbox().apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(4), 0, 0, 0)
                 addView(label("상세 설정", 22f, Palette.TEXT, HEAVY), lp(0, WRAP, 1f))
-                // 켜고 끄는 모양은 앱 전체에서 오른쪽 빨간 체크 하나 (선우 12-12)
-                addView(CheckBox(context).apply {
-                    isChecked = detailOn
-                    buttonTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
-                    minHeight = dp(44)
-                    setOnCheckedChangeListener { _, v -> detailOn = v; paint() }
-                })
             }, lp(MATCH, WRAP))
             addView(detailBody, lp(MATCH, WRAP))
-            paint()
         }
         // 선호도착지·비선호지역·시내로 보기: 상세 설정 안에 나란히, 같은 모양 (선우 12-12). 저장은 아래 '저장'으로.
         val areaColor = 0xFFF2E6E1.toInt()
@@ -1424,7 +1411,6 @@ class MainActivity : Activity() {
                 c.basePrice = basePrice.longValue(0, 0, 100_000_000).toInt()
                 c.baseMinutes = baseMinField.longValue(0, 0, 10_000).toDouble()
                 c.stepDownOn = stepDownOn
-                c.detailOn = detailOn
                 c.preferKm = prefKm.text.toString().trim().toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
                 c.preferDiscount = prefDiscount
                 c.preferred = prefField.text.toString().trim()

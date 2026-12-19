@@ -173,13 +173,8 @@ class Config(
     /** 이 콜에 쓰는 최대 출발지 거리: 선호도착지면 둘 중 먼 쪽. */
     fun maxKmFor(preferred: Boolean): Double = if (preferred && preferKm > 0) maxStartKm + preferKm else maxStartKm
 
-    /**
-     * 상세 설정 전체 스위치 (선우, 12-11). 끄면 귀환모드·콜 종류 제외·
-     * 콜 제외 단어·선호도착지·비선호지역을 쓰지 않는다. 요금설정·앱 동작은 그대로. 각 값은 기억해 둔다.
-     */
-    var detailOn: Boolean = true
-    /** 콜 제외 단어 (상세 설정이 켜졌을 때). '탁송'은 설정과 상관없이 늘 제외 (선우: 어떤 콜이든 탁송이면 무조건 제외). */
-    val activeNever: String get() = ALWAYS_NEVER.fold(if (detailOn) never else "") { l, w -> addWord(l, w) }
+    /** 콜 제외 단어. '탁송'은 설정과 상관없이 늘 제외 (선우: 어떤 콜이든 탁송이면 무조건 제외). */
+    val activeNever: String get() = ALWAYS_NEVER.fold(never) { l, w -> addWord(l, w) }
 
     /** 선호도착지 열기 (선우, 늘 켜짐): 선호도착지로 가는 콜은 금액이 모자라도 상세를 열어 두고(자동 닫기 시간) 수락은 직접. */
     val preferOpen: Boolean get() = true
@@ -215,7 +210,7 @@ class Config(
         .put("tmapPractice", tmapPractice).put("closeSec", closeSec).put("refreshSec", (refreshMs / 1000).toInt()).put("ruralFareOn", ruralFareOn)
         .put("returnOn", returnOn).put("restartAskOn", restartAskOn)
         .put("stepDownOn", stepDownOn).put("ruralFare", ruralFare)
-        .put("preferKm", preferKm).put("preferDiscount", preferDiscount).put("detailOn", detailOn)
+        .put("preferKm", preferKm).put("preferDiscount", preferDiscount)
         .put("nearPrice", nearPrice)
         .put("nearOn", nearOn)
         .put("discounts", JSONArray().apply { discounts.forEach { put(JSONObject().put("from", it.from).put("to", it.to).put("price", it.price).put("on", it.on).put("plus", it.plus)) } })
@@ -245,7 +240,7 @@ class Config(
         const val REFRESH_MS = 3000L
         /** 콜 제외 단어 기본값. 예전 설정에도 한 번 넣어 준다 (지우면 다시 안 넣음). */
         const val DEFAULT_NEVER = "탁송"
-        /** 늘 제외하는 단어 (설정에서 지워도, 상세 설정을 꺼도, 귀환모드여도). 선우 12-12: 탁송·예약은 아예 안 잡음. */
+        /** 늘 제외하는 단어 (설정에서 지워도, 귀환모드여도). 선우 12-12: 탁송·예약은 아예 안 잡음. */
         val ALWAYS_NEVER = listOf("탁송", "예약")
 
         fun addWord(list: String, w: String): String =
@@ -297,7 +292,6 @@ class Config(
             if (o.optInt("v", 0) >= 11) o.optJSONArray("dislikes")?.let { a -> for (i in 0 until a.length()) c.dislikes += FixedArea.fromJson(a.getJSONObject(i)) }
             c.preferKm = o.dbl("preferKm", 0.0).coerceIn(0.0, 1000.0)
             c.preferDiscount = (Math.round(o.optInt("preferDiscount", 0) / 800.0).toInt() * 800).coerceIn(0, 2400)
-            c.detailOn = o.optBoolean("detailOn", true)
             c.nearPrice = o.optInt("nearPrice", 0).coerceIn(0, 100_000_000)
             c.nearOn = o.optBoolean("nearOn", true)
             // v14: 업데이트 때 한 번만 선우가 정한 청주 비선호지역 칸을 더한다 (이미 넣은 칸은 그대로).
