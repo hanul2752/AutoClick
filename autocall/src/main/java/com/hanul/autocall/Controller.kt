@@ -358,6 +358,7 @@ class Controller(private val service: CallService) {
                     val scr = screen()
                     params.x = if (mx + mw / 2 > scr.x / 2) mx + mw - root.width else mx
                     params.y = if (my + mh / 2 > scr.y / 2) my + mh - root.height else my
+                    update()
                     clamp()
                     savePos()
                 }
