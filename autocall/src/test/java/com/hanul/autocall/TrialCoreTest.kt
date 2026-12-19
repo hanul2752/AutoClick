@@ -43,10 +43,13 @@ class TrialCoreTest {
         // 2026-12-19 17:21 KST = 08:21Z
         val ms = java.time.Instant.parse("2026-12-19T08:21:00Z").toEpochMilli()
         assertEquals("2026.12.19", TrialCore.format(TrialCore.dayOf(ms)))
-        // 같은 날 23:59 KST와 다음 날 00:00 KST 경계
-        val a = java.time.Instant.parse("2026-12-19T14:59:59Z").toEpochMilli()
-        val b = java.time.Instant.parse("2026-12-19T15:00:00Z").toEpochMilli()
+        // 하루는 한국 시간 오전 8시에 바뀐다: 07:59:59 KST와 08:00:00 KST 경계
+        val a = java.time.Instant.parse("2026-12-19T22:59:59Z").toEpochMilli()
+        val b = java.time.Instant.parse("2026-12-19T23:00:00Z").toEpochMilli()
         assertEquals(1, TrialCore.dayOf(b) - TrialCore.dayOf(a))
+        // 자정(00:30 KST)은 아직 전날
+        val mid = java.time.Instant.parse("2026-12-19T15:30:00Z").toEpochMilli() // 12-20 00:30 KST
+        assertEquals("2026.12.19", TrialCore.format(TrialCore.dayOf(mid)))
     }
 
     @Test fun remainingDays() {

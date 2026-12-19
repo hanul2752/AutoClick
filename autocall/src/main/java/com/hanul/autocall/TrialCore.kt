@@ -25,12 +25,14 @@ object TrialCore {
 
     private const val EPOCH_DAY_2020 = 18262L // 1970-01-01부터 2020-01-01까지 일 수
     private const val KST_MS = 9 * 3600_000L
+    /** 하루가 바뀌는 시각: 한국 시간 오전 8시 (선우 12-20). 마지막 사용일은 다음 날 오전 8시까지 쓸 수 있다. */
+    private const val DAY_START_MS = 8 * 3600_000L
     private const val DAY_MS = 86_400_000L
 
     class Code(val kind: Int, val lastDay: Int)
 
-    /** 한국 시간 기준 날짜 번호 (2020-01-01 = 0). */
-    fun dayOf(epochMs: Long): Int = (Math.floorDiv(epochMs + KST_MS, DAY_MS) - EPOCH_DAY_2020).toInt()
+    /** 한국 시간 오전 8시 기준 날짜 번호 (2020-01-01 = 0). 오전 0~8시는 전날로 센다. */
+    fun dayOf(epochMs: Long): Int = (Math.floorDiv(epochMs + KST_MS - DAY_START_MS, DAY_MS) - EPOCH_DAY_2020).toInt()
 
     /** 날짜 번호 → "2027.01.18" */
     fun format(day: Int): String {
